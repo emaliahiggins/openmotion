@@ -400,7 +400,7 @@ export function createStudioRenderRoutes(deps: DisklessStudioDeps): Hono<{ Varia
     }
 
     if (lambdaDispatch) {
-      deps.queues?.onLambdaQueued?.();
+      deps.queues?.onLambdaQueued?.(jobId);
     } else if (deps.queues) {
       try {
         await deps.queues.enqueueRenderExport('export_render', {

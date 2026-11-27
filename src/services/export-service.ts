@@ -532,7 +532,7 @@ export class ExportService {
       const exportRoute: 'mcp' | 'studio' = opts.exportRoute ?? (ctx.entry === 'mcp' ? 'mcp' : 'studio');
       try {
         if (txOutcome.row.inputPayload?.lambdaDispatchPending === true) {
-          this.queues.onLambdaQueued?.();
+          this.queues.onLambdaQueued?.(txOutcome.row.id);
         } else {
           const enqueue = () => this.queues.enqueueRenderExport(
             'export_render',

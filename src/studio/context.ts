@@ -35,7 +35,7 @@ export interface StudioEventBusPort extends EventBusPort {
 
 export interface StudioQueuesPort {
   readonly lambdaProjects?: ReadonlySet<string>;
-  readonly onLambdaQueued?: () => void;
+  readonly onLambdaQueued?: (exportJobId?: string) => void;
   enqueueMediaIngest<K extends MediaIngestJobName>(
     name: K,
     payload: MediaIngestPayloadMap[K],

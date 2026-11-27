@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { Queue } from 'bullmq';
-import { availableRenderWakes, routesToLambda } from '../../src/infra/render-lambda-queue.ts';
+import { availableRenderWakes, routesToLambda, startRenderWakeDispatcher } from '../../src/infra/render-lambda-queue.ts';
+import { createLogger } from '../../src/infra/logger.ts';
 import { createRedisClient } from '../../src/infra/redis.ts';
 import { InvocationRenderWorker } from '../../src/workers/worker.ts';
 import { handler } from '../../src/entrypoints/render-lambda.ts';
@@ -22,6 +23,38 @@ test('invalid SQS envelopes fail before opening runtime connections', async () =
 });
 
 const redisUrl = process.env.TEST_REDIS_URL;
+test('a submission during repair dispatches its IDs before the next timer tick', { skip: !redisUrl, timeout: 3000 }, async () => {
+  const redis = createRedisClient(redisUrl!, 'command');
+  const queue = new Queue(`dispatch-${randomUUID()}`, { connection: redis });
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const calls: Array<string[] | undefined> = [];
+  const dispatcher = startRenderWakeDispatcher({
+    queue, redis, url: 'unused', region: 'us-east-1', concurrency: 1, logger: createLogger(),
+    async dispatch(_notify, ids) {
+      calls.push(ids);
+      if (!ids) {
+        started.resolve();
+        await resume.promise;
+      }
+    },
+  });
+  try {
+    await started.promise;
+    dispatcher.wake('first');
+    dispatcher.wake('first');
+    dispatcher.wake('second');
+    resume.resolve();
+    await dispatcher.close();
+    assert.deepEqual(calls, [undefined, ['first', 'second']]);
+  } finally {
+    resume.resolve();
+    await dispatcher.close();
+    await queue.close();
+    await redis.quit();
+  }
+});
+
 test('a wake claims one priority job, duplicate and empty wakes are harmless', { skip: !redisUrl }, async () => {
   const url = new URL(redisUrl!);
   const connection = { host: url.hostname, port: Number(url.port || 6379), password: url.password || undefined };
@@ -68,16 +101,20 @@ test('committed exports survive producer failure and timed-out invocations relea
     const payload = { format: 'mp4', outputName: 'test.mp4', lambdaDispatchPending: true };
     await db.pool.query(`INSERT INTO jobs(id,workspace_id,project_id,version_id,revision,kind,input_payload)
       VALUES($1,$2,$3,$4,$5,'export_render',$6)`, [id, randomUUID(), randomUUID(), randomUUID(), 'a'.repeat(64), payload]);
-    await reconcileLambdaExports(db.db, queue, { publish });
-    // Simulate Redis accepting a job before the dispatcher acknowledged it in PostgreSQL.
-    await db.pool.query('UPDATE jobs SET input_payload=$2 WHERE id=$1', [id, payload]);
-    await reconcileLambdaExports(db.db, queue, { publish });
+    const notify = async () => true;
+    await reconcileLambdaExports(db.db, queue, { publish }, notify, [randomUUID()]);
+    assert.equal(await queue.getPrioritizedCount(), 0);
+    await assert.rejects(reconcileLambdaExports(db.db, queue, { publish }, async () => {
+      throw new Error('SQS unavailable');
+    }, [id]), /SQS unavailable/);
+    assert.equal((await db.pool.query('SELECT input_payload FROM jobs WHERE id=$1', [id])).rows[0].input_payload.lambdaDispatchPending, true);
+    await reconcileLambdaExports(db.db, queue, { publish }, notify);
     const queued = await queue.getJob(id);
     assert.equal(queued?.data.outputName, 'test.mp4');
     assert.equal(await queue.getPrioritizedCount(), 1);
     assert.equal((await db.pool.query('SELECT input_payload FROM jobs WHERE id=$1', [id])).rows[0].input_payload.lambdaDispatchPending, undefined);
     await db.pool.query("UPDATE jobs SET state='running',worker_id='lambda-test',started_at=now()-interval '17 minutes' WHERE id=$1", [id]);
-    await reconcileLambdaExports(db.db, queue, { publish });
+    await reconcileLambdaExports(db.db, queue, { publish }, notify);
     assert.deepEqual((await db.pool.query('SELECT state,error_code FROM jobs WHERE id=$1', [id])).rows[0], { state: 'failed', error_code: 'EXPORT_WORKER_LOST' });
     assert.equal(events.length, 1);
   } finally {

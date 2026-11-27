@@ -184,7 +184,7 @@ While an API instance waits for its first validated Prism publication, lists tha
 
 ### Test Lambda render canary
 
-The API routes selected projects to `render-export-lambda`. PostgreSQL keeps the pending dispatch on the export job until Redis accepts its `jobId`. Replicated API dispatchers reconcile the queue, including delayed catalog work and stale locks, and send small wake messages to SQS. Each Lambda invocation claims at most one job. The existing EKS worker consumes `render-export`.
+The API routes selected projects to `render-export-lambda`. After the export commits, the API dispatches its job ID directly to Redis and checks whether SQS needs a wake. PostgreSQL retains the pending flag if that check or send fails. Every five seconds an API replica repairs missed dispatches and checks for runnable work, including delayed catalog jobs and stale locks. Each Lambda invocation claims at most one job. The existing EKS worker consumes `render-export`.
 
 1. Bootstrap the `infra/cloud` test stack and set the repository variable `OPENMOTION_RENDER_IMAGE_PUBLISH_ROLE_ARN` to its publisher role output. Run **OpenMotion test render Lambda image** for the tested main SHA and record the digest.
 2. Enable `renderLambda.redisAccess` in `infra/apps` with the dedicated NLB security group and the Lambda subnet CIDRs. Populate the render-only Secrets Manager secret with `DATABASE_URL` and `REDIS_URL` using the internal NLB hostname and Redis authentication. Keep secret values outside Helm and Terraform state.

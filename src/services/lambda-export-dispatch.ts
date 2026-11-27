@@ -15,8 +15,7 @@ async function publishTerminal(events: ProgressBus, row: typeof jobs.$inferSelec
   });
 }
 
-/** The jobs row is also the transactional outbox until BullMQ has accepted its UUID. */
-export async function reconcileLambdaExports(db: Database, queue: Queue, events: ProgressBus) {
+async function recoverAbandonedExports(db: Database, events: ProgressBus) {
   // A hard timeout cannot run the renderer's finally block. No invocation lives beyond 15 minutes.
   const terminalState = sql`case when ${jobs.state} = 'cancelling' then 'cancelled' else 'failed' end`;
   const abandoned = await db.update(jobs).set({
@@ -28,11 +27,18 @@ export async function reconcileLambdaExports(db: Database, queue: Queue, events:
     inArray(jobs.state, ['running', 'cancelling']), lt(jobs.startedAt, new Date(Date.now() - lambdaExecutionGraceMs)),
   )).returning();
   for (const row of abandoned) await publishTerminal(events, row);
+}
 
-  const pending = await db.select().from(jobs).where(and(
+/** An explicit submission dispatches just its committed rows. The timer repairs missed submissions. */
+export async function reconcileLambdaExports(db: Database, queue: Queue, events: ProgressBus,
+  notify: () => Promise<boolean>, jobIds?: string[]) {
+  if (!jobIds) await recoverAbandonedExports(db, events);
+  const pending = jobIds?.length === 0 ? [] : await db.select().from(jobs).where(and(
     eq(jobs.kind, 'export_render'), eq(jobs.state, 'queued'),
     sql`${jobs.inputPayload}->>'lambdaDispatchPending' = 'true'`,
-  )).orderBy(jobs.createdAt, jobs.id).limit(100);
+    jobIds ? inArray(jobs.id, jobIds) : undefined,
+  )).orderBy(jobs.createdAt, jobs.id).limit(jobIds?.length ?? 100);
+  const enqueued: string[] = [];
   for (const row of pending) {
     const payload = exportRenderPayloadSchema.safeParse({
       ...row.inputPayload, jobId: row.id, workspaceId: row.workspaceId, projectId: row.projectId,
@@ -47,7 +53,11 @@ export async function reconcileLambdaExports(db: Database, queue: Queue, events:
       continue;
     }
     await queue.add('export_render', payload.data, { jobId: row.id, priority: 1, attempts: 1 });
+    enqueued.push(row.id);
+  }
+  // The queue may also contain catalog work or a due retry without an export row.
+  if (await notify() && enqueued.length) {
     await db.update(jobs).set({ inputPayload: sql`${jobs.inputPayload} - 'lambdaDispatchPending'` })
-      .where(eq(jobs.id, row.id));
+      .where(inArray(jobs.id, enqueued));
   }
 }

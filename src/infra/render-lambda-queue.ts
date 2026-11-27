@@ -36,18 +36,18 @@ export function startRenderWakeDispatcher(options: {
   region: string;
   concurrency: number;
   logger: Logger;
-  repair: () => Promise<void>;
+  dispatch: (notify: () => Promise<boolean>, jobIds?: string[]) => Promise<void>;
 }) {
-  const { queue, redis, url, region, concurrency, logger, repair } = options;
+  const { queue, redis, url, region, concurrency, logger, dispatch } = options;
   const sqs = new SQSClient({ region });
   let pending: Promise<void> | undefined;
   let closed = false;
-  async function reconcile() {
-    // Only one API replica dispatches per interval. A crashed replica releases its lease automatically.
-    if (!await redis.set(queue.toKey('wake-dispatch'), '1', 'EX', 5, 'NX')) return;
-    await repair();
+  const submitted = new Set<string>();
+  let wakeRequested = false;
+  let repairRequested = false;
+  async function notify() {
     const needed = await availableRenderWakes(queue, redis, concurrency);
-    if (!needed) return;
+    if (!needed) return false;
     const { Attributes } = await sqs.send(new GetQueueAttributesCommand({
       QueueUrl: url, AttributeNames: ['ApproximateNumberOfMessages'],
     }));
@@ -56,22 +56,53 @@ export function startRenderWakeDispatcher(options: {
     for (let i = visible; i < needed; i++) {
       await sqs.send(new SendMessageCommand({ QueueUrl: url, MessageBody: RENDER_WAKE_MESSAGE }));
     }
+    return true;
   }
-  function wake() {
-    if (closed || pending) return;
-    pending = reconcile().catch(error => {
-      logger.warn('Render wake dispatch will retry', { error });
-    }).finally(() => { pending = undefined; });
+  async function drain() {
+    while (wakeRequested || repairRequested) {
+      try {
+        if (wakeRequested) {
+          wakeRequested = false;
+          const ids = [...submitted];
+          submitted.clear();
+          await dispatch(notify, ids);
+        } else {
+          repairRequested = false;
+          if (await redis.set(queue.toKey('wake-dispatch'), '1', 'EX', 5, 'NX')) {
+            await dispatch(notify);
+          }
+        }
+      } catch (error) {
+        logger.warn('Render wake dispatch will retry', { error });
+      }
+    }
   }
-  const timer = setInterval(wake, 5000);
+  function schedule() {
+    pending ??= Promise.resolve().then(drain).finally(() => {
+      pending = undefined;
+      if (wakeRequested || repairRequested) schedule();
+    });
+  }
+  function wake(exportJobId?: string) {
+    if (closed) return;
+    if (exportJobId) submitted.add(exportJobId);
+    wakeRequested = true;
+    schedule();
+  }
+  function repair() {
+    if (closed) return;
+    repairRequested = true;
+    schedule();
+  }
+  const timer = setInterval(repair, 5000);
   timer.unref();
-  wake();
+  repair();
   return {
     wake,
     async close() {
       closed = true;
       clearInterval(timer);
-      await pending;
+      while (pending) await pending;
       sqs.destroy();
     },
   };

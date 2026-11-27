@@ -3455,7 +3455,7 @@ export async function startApiServer(options: StartApiServerOptions = {}): Promi
     const dispatcher = startRenderWakeDispatcher({
       queue, redis: redisCmd, url: config.RENDER_WAKE_QUEUE_URL, region: config.S3_REGION,
       concurrency: config.RENDER_LAMBDA_CONCURRENCY, logger,
-      repair: () => reconcileLambdaExports(dbHandle.db, queue, eventBus),
+      dispatch: (notify, ids) => reconcileLambdaExports(dbHandle.db, queue, eventBus, notify, ids),
     });
     queues.onLambdaQueued = dispatcher.wake;
     shutdown.register('render-wake-dispatcher', () => dispatcher.close());

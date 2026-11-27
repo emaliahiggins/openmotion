@@ -177,7 +177,7 @@ export class QueueService {
 
   readonly lambdaRender?: Queue;
   readonly lambdaProjects?: ReadonlySet<string>;
-  onLambdaQueued?: () => void;
+  onLambdaQueued?: (exportJobId?: string) => void;
 
   constructor(redisUrl: string, lambdaProjects?: string, enableLambdaQueue = false) {
     this.lambdaProjects = new Set(lambdaProjects?.split(',').map(id => id.trim()).filter(Boolean));
