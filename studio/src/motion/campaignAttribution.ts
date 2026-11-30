@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isDesktopApp } from '../utils/platformHost';
+import type { CloudAccountSummary } from './AccountSettings';
+import { DEFAULT_CONSOLE_URL } from './accountOffer';
 import type { ExploreFilters } from './workspacePageRouting';
 
 /**
@@ -154,22 +156,69 @@ export function campaignPricingHref(
   const direct = campaignPricingUrl(locale, source, entryId);
   if (!useUpgradeHandoff) return direct;
   const parsedDirect = new URL(direct);
-  const baseOrigin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://app.open-design.ai';
-  const handoff = new URL('/auth/upgrade-handoff', baseOrigin);
-  handoff.searchParams.set('targetPath', locale.startsWith('zh') ? '/zh/pricing' : '/pricing');
+  const params = new URLSearchParams();
+  params.set('targetPath', locale.startsWith('zh') ? '/zh/pricing' : '/pricing');
   if (signedInBinding?.requireAuth) {
-    handoff.searchParams.set('requireAuth', '1');
+    params.set('requireAuth', '1');
     if (signedInBinding.expectedAppUserId) {
-      handoff.searchParams.set('expectedAppUserId', signedInBinding.expectedAppUserId);
+      params.set('expectedAppUserId', signedInBinding.expectedAppUserId);
     }
   }
   for (const [key, value] of parsedDirect.searchParams.entries()) {
-    handoff.searchParams.set(key, value);
+    params.set(key, value);
   }
-  return handoff.href;
+  const relative = `/auth/upgrade-handoff?${params.toString()}`;
+  const baseOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  return baseOrigin ? new URL(relative, baseOrigin).href : relative;
+}
+
+/** Whether an upgrade click from this account can open the OpenDesign plans dialog directly instead of public Pricing. */
+export function canOpenPlansDirectly(account: CloudAccountSummary | null | undefined): boolean {
+  return account?.state === 'signed-in' && account.authMode !== 'dev';
+}
+
+/**
+ * The plans dialog in the OpenDesign console (`/dashboard?billing=plan`) for a signed-in account, with the same
+ * attribution fields a Pricing link carries. Signed-in accounts skip public Pricing, where they would choose a plan
+ * and press subscribe again before reaching the same dialog. In browser cloud mode the address goes through
+ * same-origin `/auth/upgrade-handoff`, bound to the account the page expects, so the console opens on that account.
+ */
+export function campaignPlansHref(
+  source: CampaignEntrySource,
+  entryId: string,
+  account: CloudAccountSummary,
+  options: { desktop?: boolean; at?: Date } = {},
+): string {
+  const at = options.at ?? new Date();
+  const params = new URLSearchParams({ billing: 'plan' });
+  for (const [key, value] of new URL(campaignPricingUrl('en', source, entryId, at)).searchParams.entries()) {
+    params.set(key, value);
+  }
+  const useUpgradeHandoff = !(options.desktop ?? isDesktopApp()) && account.authMode === 'oidc' && account.upgradeHandoffEnabled !== false;
+  if (useUpgradeHandoff && typeof window !== 'undefined' && window.location?.origin) {
+    const handoff = new URL('/auth/upgrade-handoff', window.location.origin);
+    handoff.searchParams.set('targetPath', '/dashboard');
+    handoff.searchParams.set('requireAuth', '1');
+    if (account.appUserId) handoff.searchParams.set('expectedAppUserId', account.appUserId);
+    for (const [key, value] of params.entries()) handoff.searchParams.set(key, value);
+    return handoff.href;
+  }
+  const url = new URL(`${(account.consoleUrl || DEFAULT_CONSOLE_URL).replace(/\/+$/, '')}/dashboard`);
+  url.search = params.toString();
+  return url.href;
+}
+
+/**
+ * Where an upgrade click goes: the plans dialog for a signed-in account, public Pricing otherwise (a guest still sees
+ * the plans and signs in there). `pricing` builds the Pricing address the entry used before.
+ */
+export function campaignUpgradeHref(
+  source: CampaignEntrySource,
+  entryId: string,
+  account: CloudAccountSummary | null | undefined,
+  pricing: () => string,
+): string {
+  return account && canOpenPlansDirectly(account) ? campaignPlansHref(source, entryId, account) : pricing();
 }
 
 /**
