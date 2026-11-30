@@ -187,16 +187,17 @@ export function AdsTemplateRecreateDialog({
               <div className="om-ads-recreate-label-row">
                 <span>{isZh ? '商品图（可选）' : 'Product photo (optional)'}</span>
                 <div className="om-ads-recreate-samples">
-                  <button type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('serum')}>
+                  <Button variant="plain" type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('serum')}>
                     {isZh ? '试填：琥珀精华' : 'Try Serum'}
-                  </button>
+                  </Button>
                   <span aria-hidden="true">·</span>
-                  <button type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('tote')}>
+                  <Button variant="plain" type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('tote')}>
                     {isZh ? '皮质托特包' : 'Try Tote'}
-                  </button>
+                  </Button>
                 </div>
               </div>
-              <button
+              <Button
+                variant="plain"
                 type="button"
                 className="om-ads-recreate-upload"
                 data-filled={Boolean(uploadedPreview) || undefined}
@@ -221,7 +222,7 @@ export function AdsTemplateRecreateDialog({
                     </span>
                   </>
                 )}
-              </button>
+              </Button>
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={event => void handleFileChange(event)} />
               {uploadError && <p className="om-ads-recreate-note" role="alert">{uploadError}</p>}
             </div>
@@ -265,15 +266,16 @@ export function AdsTemplateRecreateDialog({
               </div>
               <div className="om-ads-recreate-ratios" role="group" aria-label={isZh ? '输出尺寸' : 'Output size'}>
                 {RATIO_CHOICES.map(choice => (
-                  <button
+                  <Button
                     key={choice.id}
+                    variant="plain"
                     type="button"
                     className="om-ads-recreate-ratio-btn"
                     aria-pressed={aspect === choice.id}
                     onClick={() => setAspect(choice.id)}
                   >
                     {isZh ? choice.zh : choice.en}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -299,7 +301,8 @@ export function AdsTemplateRecreateDialog({
                 <span>{uploading ? (isZh ? '正在上传商品图…' : 'Uploading…') : (isZh ? '生成同款单图' : 'Generate creative')}</span>
               </Button>
 
-              <button
+              <Button
+                variant="plain"
                 type="button"
                 className="om-ads-recreate-upsell"
                 disabled={uploading}
@@ -316,7 +319,7 @@ export function AdsTemplateRecreateDialog({
                   <small>{isZh ? '主图 · 详情页 · 短片 · 社媒' : 'Hero · Detail · Video · Social'}</small>
                 </span>
                 <RemixIcon name="arrow-right-line" size={16} />
-              </button>
+              </Button>
             </div>
           </div>
         </Dialog.Popup>

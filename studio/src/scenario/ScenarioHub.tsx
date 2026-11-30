@@ -4,6 +4,7 @@ import { IconButton } from 'open-design-ui/icon-button';
 import type { ScenarioCategory, ScenarioId } from '../../../shared/scenarios';
 import type { TechniqueStudio } from '../../../shared/studio-catalog';
 import { CoverPlaceholder } from '../components/ui/CoverPlaceholder';
+import { PanelEmptyState } from '../components/ui/PanelEmptyState';
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import type { AssetDraft } from '../motion/AssetComposer';
@@ -12,6 +13,7 @@ import {
   mediaEditorDestination,
   type StudioDestination,
 } from '../motion/creativeStudios';
+import { isDeferredP2Error } from '../motion/p2Deferred';
 import type { SkillParameters } from '../motion/skillCatalog';
 import { setAdsStudioSeed } from './adsStudioSeed';
 import { reportAdsClick, reportAdsHubPageView } from './adsTracking';
@@ -21,6 +23,7 @@ import { curatedAdArtwork, curatedAdTemplates, type CuratedAdTemplate } from './
 import { curatedAdTemplatesExtra } from './curatedAdTemplatesExtra';
 import { curatedConversionTemplates } from './curatedConversionTemplates';
 import { flagshipSuiteTemplates } from './sTierAdTemplates';
+import { scenarioClient } from './scenarioClient';
 import { scenarioCover } from './scenarioCovers';
 import {
   studioScenes,
@@ -199,12 +202,25 @@ export function ScenarioHub({
   const [kitsInView, setKitsInView] = useState(false);
   const [kitsHoveredId, setKitsHoveredId] = useState<ScenarioId | null>(null);
   const [kitSlideTick, setKitSlideTick] = useState(0);
+  const [deferredP2, setDeferredP2] = useState(false);
   const [heroRecreateTarget, setHeroRecreateTarget] = useState<CuratedAdTemplate | null>(null);
   const carouselRailRef = useRef<HTMLDivElement>(null);
   const carouselPausedRef = useRef(false);
   const carouselManualUntilRef = useRef(0);
   const bentoSectionRef = useRef<HTMLElement>(null);
   const kitsSectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    void scenarioClient.list({ limit: 1 }).then(
+      () => { if (!cancelled) setDeferredP2(false); },
+      err => {
+        if (!cancelled && isDeferredP2Error(err)) setDeferredP2(true);
+      },
+    );
+    return () => { cancelled = true; };
+  }, [active]);
 
   const templateById = useMemo(
     () =>
@@ -589,8 +605,9 @@ export function ScenarioHub({
                   aria-hidden={loopCopy === 1 || undefined}
                 >
                   {heroShowcaseStrip.map(({ template, wide }, stripIdx) => (
-                    <button
+                    <Button
                       key={`${loopCopy}:${template.id}`}
+                      variant="plain"
                       type="button"
                       tabIndex={loopCopy === 1 ? -1 : 0}
                       className={wide ? 'om-fr-showcase-card om-fr-showcase-card--wide' : 'om-fr-showcase-card'}
@@ -615,7 +632,7 @@ export function ScenarioHub({
                           <RemixIcon name="arrow-right-up-line" size={12} />
                         </span>
                       </span>
-                    </button>
+                    </Button>
                   ))}
                 </div>
               ))}
@@ -701,10 +718,20 @@ export function ScenarioHub({
         </header>
 
         <div className="om-fr-container om-fr-sections">
+          {deferredP2 && (
+            <div className="om-scenario-runs-empty" role="status" data-deferred-p2="true">
+              <PanelEmptyState
+                icon="route-line"
+                message={t('Workflows are coming in Phase 2.')}
+                description={t('Scenario workflows are scheduled for Phase 2 in OpenMotion Cloud.')}
+              />
+            </div>
+          )}
+
           {/* AGENT BENTO SHOWCASE — Scroll-Linked Multi-Stage Auto-Carousel + Sticky Right Agent Rail */}
           <section
             ref={bentoSectionRef}
-            className="om-fr-section om-fr-bento-section"
+            className="om-fr-section"
             aria-labelledby="om-ads-bento-heading"
           >
             <div className="om-fr-section-head">
@@ -785,8 +812,9 @@ export function ScenarioHub({
                         onClick={event => event.stopPropagation()}
                       >
                         {agentShowcaseVariants.map((item, dotIdx) => (
-                          <button
+                          <Button
                             key={item.id}
+                            variant="plain"
                             type="button"
                             className="om-fr-stage-dot"
                             aria-pressed={agentVariantIdx === dotIdx}
@@ -827,8 +855,9 @@ export function ScenarioHub({
                   aria-label={isZh ? '切换演示方向' : 'Switch preview direction'}
                 >
                   {agentShowcaseVariants.map((variant, idx) => (
-                    <button
+                    <Button
                       key={variant.id}
+                      variant="plain"
                       type="button"
                       role="tab"
                       aria-selected={agentVariantIdx === idx}
@@ -854,7 +883,7 @@ export function ScenarioHub({
                         <span>{isZh ? variant.tagZh : variant.tagEn}</span>
                       </span>
                       <RemixIcon name="arrow-right-line" size={13} className="om-fr-agent-switch-arrow" />
-                    </button>
+                    </Button>
                   ))}
                 </div>
 
@@ -874,7 +903,8 @@ export function ScenarioHub({
                   />
                   <div className="om-fr-agent-composer-foot">
                     <span className="om-fr-agent-model" lang="en">OpenDesign Agent</span>
-                    <button
+                    <Button
+                      variant="plain"
                       type="button"
                       className="om-fr-agent-send"
                       aria-label={isZh ? '立即生成' : 'Send'}
@@ -883,7 +913,7 @@ export function ScenarioHub({
                       }
                     >
                       <RemixIcon name="arrow-up-line" size={14} />
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </aside>
@@ -1019,7 +1049,7 @@ export function ScenarioHub({
           {/* SECTION 02 — 110+ Curated Commercial Templates */}
           <section
             ref={templatesSectionRef}
-            className="om-fr-section om-ads-templates-section"
+            className="om-fr-section"
             aria-labelledby="om-ads-templates-heading"
           >
             <div className="om-fr-section-head">

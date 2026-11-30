@@ -1355,7 +1355,7 @@ it.each([
 it('shows every Studio in Explore and opens the selected example or technique', async () => {
   await mount(); await click('Explore');
   const collections = () => [...container.querySelectorAll<HTMLElement>('.om-studio-collection')].map(section => section.dataset.studio);
-  expect(collections()).toEqual(['image', 'design', 'motion', 'cinema', 'sound', 'shorts', 'marketing', 'explainer', '3d', 'game']);
+  expect(collections()).toEqual(['image', 'design', 'motion', 'cinema', 'sound', 'shorts', 'ads', 'marketing', 'explainer', '3d', 'game']);
   const imageCollection = container.querySelector('.om-studio-collection[data-studio="image"]')!;
   expect(imageCollection.querySelector('h2')?.textContent).toBe('Image creation');
   expect(imageCollection.querySelector('[data-scene="image-edit"] .om-feed-card-label')).toBeNull();
@@ -1387,7 +1387,7 @@ it('shows every Studio in Explore and opens the selected example or technique', 
   expect(container.querySelector<HTMLInputElement>('[aria-label="Asset draft"]')?.value).toContain('Keep the speaker in place');
   await traverse(-1);
   await select('.om-studio-collection[data-studio="marketing"] .om-scene-tile');
-  expect(page()).toMatchObject({ specialty: { id: 'marketing' }, skill: 'openmotion-flat-lay-product' });
+  expect(page()).toMatchObject({ specialty: { id: 'ads' }, skill: 'openmotion-flat-lay-product' });
   await traverse(-1);
   await select('.om-studio-collection[data-studio="sound"] [data-scene="speech"]');
   expect(page().studio).toMatchObject({ studio: { id: 'sound' }, scene: { id: 'speech' } });
@@ -1398,7 +1398,7 @@ it('shows every Studio in Explore and opens the selected example or technique', 
   await act(async () => [...designCollection.querySelectorAll<HTMLButtonElement>('header button')].find(node => node.textContent === 'Design Studio')!.click());
   expect(page()).toMatchObject({ designScene: 'prototype', studio: null });
   await traverse(-1);
-  expect(collections()).toHaveLength(10);
+  expect(collections()).toHaveLength(11);
   await click('Creators');
   expect(page()).toMatchObject({ explore: true, templates: true, creators: true });
 });
@@ -1410,7 +1410,7 @@ it('opens a saved media collection and returns to the full feed from the global 
   expect([...container.querySelectorAll<HTMLElement>('.om-studio-collection')].map(section => section.dataset.studio)).toEqual(['sound']);
   await click('Explore');
   expect(page()).toMatchObject({ explore: true, community: null, medium: null });
-  expect(container.querySelectorAll('.om-studio-collection')).toHaveLength(10);
+  expect(container.querySelectorAll('.om-studio-collection')).toHaveLength(11);
 });
 
 it('rotates the visible Explore spotlight and plays visible Skill previews without hovering', async () => {

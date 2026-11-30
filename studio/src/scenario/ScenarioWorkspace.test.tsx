@@ -1333,7 +1333,7 @@ describe('ScenarioWorkspace', () => {
       await Promise.resolve();
     });
 
-    expect(container.querySelector('.om-fr-hero-title')?.textContent).toContain('整套商业卖货物料');
+    expect(container.querySelector('.om-fr-hero-title')?.textContent).toContain('整套广告投放物料');
     expect(container.querySelector<HTMLElement>('[data-scenario-card="black-friday"]')?.textContent).toContain('电商卖货全案');
   });
 

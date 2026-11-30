@@ -144,7 +144,7 @@ export const studioShowcaseKits: Record<ScenarioId, StudioShowcaseKit> = {
       domain: 'shop.northlinestudio.com',
       tagline: 'Quiet luxury leather carry for modern travel',
       zhTagline: '轻奢头层牛皮 · 现代极简出行品牌',
-      palette: ['#D97706', '#292524', '#F5EFE6'],
+      palette: ['oklch(0.67 0.16 64)', 'var(--motion-panel)', 'oklch(0.95 0.02 75)'],
     },
     steps: {
       'product-images': {
@@ -245,7 +245,7 @@ export const studioShowcaseKits: Record<ScenarioId, StudioShowcaseKit> = {
       domain: 'mia.opendesign.bio',
       tagline: 'Honest desk gear tests & minimal setup picks',
       zhTagline: '真实上手测评 · 极简桌搭与效率数码好物',
-      palette: ['#EC4899', '#1E1B4B', '#FCE7F3'],
+      palette: ['oklch(0.66 0.21 355)', 'var(--motion-bg)', 'oklch(0.94 0.03 350)'],
     },
     steps: {
       persona: {
@@ -348,7 +348,7 @@ export const studioShowcaseKits: Record<ScenarioId, StudioShowcaseKit> = {
       domain: 'aeronote.ai',
       tagline: 'Turn 1-hour reviews into specs in 10 seconds',
       zhTagline: 'AI 会议转需求文档 · 产品团队效率引擎',
-      palette: ['#6366F1', '#0F172A', '#E0E7FF'],
+      palette: ['oklch(0.59 0.2 277)', 'var(--motion-bg)', 'oklch(0.93 0.03 274)'],
     },
     steps: {
       'landing-page': {
@@ -454,7 +454,7 @@ export const studioShowcaseKits: Record<ScenarioId, StudioShowcaseKit> = {
       domain: 'bloomobjects.co',
       tagline: 'Tactile ceramic tools for morning rituals',
       zhTagline: '温润器物设计 · 清晨手冲生活美学',
-      palette: ['#EA580C', '#1C1917', '#FFEDD5'],
+      palette: ['oklch(0.65 0.2 41)', 'var(--motion-panel)', 'oklch(0.95 0.04 68)'],
     },
     steps: {
       storyboard: {
@@ -526,7 +526,7 @@ export const studioShowcaseKits: Record<ScenarioId, StudioShowcaseKit> = {
       domain: 'demo.opendesign.ai',
       tagline: 'Interactive 60fps creative coding experiments',
       zhTagline: '60fps 实时代码动效与创意实验',
-      palette: ['#22C55E', '#090D16', '#38BDF8'],
+      palette: ['var(--motion-accent)', 'var(--motion-bg)', 'var(--color-media)'],
     },
     steps: {
       'code-animation': {
@@ -773,7 +773,7 @@ const COHESIVE_PRODUCT_SUITES: readonly CohesiveProductSuite[] = [
     brand: 'SOLIS',
     zhBrand: 'SOLIS 护肤套盒',
     domain: 'solis-skin.com',
-    palette: ['#D6B58E', '#1F1B18', '#F2E7D9'],
+    palette: ['oklch(0.79 0.06 72)', 'var(--motion-panel)', 'oklch(0.93 0.02 72)'],
     hero: ALL_CURATED_POSTER_BY_ID.get('conv-offer-skincare') ?? suiteSolisDetailArt,
     detail: suiteSolisDetailArt,
     film: suiteSolisFilmArt,
@@ -786,7 +786,7 @@ const COHESIVE_PRODUCT_SUITES: readonly CohesiveProductSuite[] = [
     brand: 'BIOME DAILY',
     zhBrand: 'BIOME 益生菌',
     domain: 'biome.com',
-    palette: ['#1A3C2B', '#6D8B74', '#F3F1EA'],
+    palette: ['oklch(0.32 0.06 155)', 'oklch(0.6 0.05 148)', 'oklch(0.95 0.01 92)'],
     hero: ALL_CURATED_POSTER_BY_ID.get('conv-clinical-probiotic') ?? suiteBiomeDetailArt,
     detail: suiteBiomeDetailArt,
     film: suiteBiomeFilmArt,
@@ -799,7 +799,7 @@ const COHESIVE_PRODUCT_SUITES: readonly CohesiveProductSuite[] = [
     brand: 'AURA PRO',
     zhBrand: 'AURA PRO 降噪耳机',
     domain: 'aurapro.audio',
-    palette: ['#A1A1AA', '#27272A', '#F4F4F5'],
+    palette: ['var(--motion-muted)', 'var(--motion-raised)', 'var(--motion-strong)'],
     hero: ALL_CURATED_POSTER_BY_ID.get('conv-callout-headphones') ?? suiteAuraDetailArt,
     detail: suiteAuraDetailArt,
     film: suiteAuraFilmArt,
@@ -851,7 +851,7 @@ export function resolveCampaignIdentity(
     return {
       brandTitle: rawTitle,
       thumb: anchorPoster,
-      palette: [brandAccent, '#E4E4E7', '#3F3F46'],
+      palette: [brandAccent, 'var(--motion-text)', 'var(--motion-border-strong)'],
       isDerivedAnchor: true,
       isCohesiveSuite: false,
     };

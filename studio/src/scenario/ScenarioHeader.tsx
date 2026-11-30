@@ -238,15 +238,16 @@ export function ScenarioHeader({
                     </MenuGroupLabel>
                     <div className="om-scenario-draft-outputs">
                       {generatedOutputs.slice(0, 4).map(item => (
-                        <button
+                        <Button
                           key={item.id}
+                          variant="plain"
                           type="button"
                           className="om-scenario-draft-output-thumb"
                           title={item.label}
                           onClick={() => setPreviewItem(item)}
                         >
                           <PoolThumb item={item} run={run} size="lg" />
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </MenuGroup>

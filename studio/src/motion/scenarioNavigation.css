@@ -1,10 +1,10 @@
 .om-creative-menu-workflows {
   width: min(640px, calc(100vw - var(--motion-space-24)));
   background: var(--motion-bg);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid color-mix(in srgb, var(--motion-strong) 9%, transparent);
   border-radius: 16px;
   padding: 14px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.54);
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--motion-scrim-solid) 54%, transparent);
 }
 
 .om-scenario-mega {
@@ -414,7 +414,7 @@
 [data-motion-studio] .om-studio-mega-card[aria-current="page"],
 .om-studio-mega-card:hover,
 .om-studio-mega-card[aria-current="page"] {
-  background: rgba(255, 255, 255, 0.055);
+  background: color-mix(in srgb, var(--motion-strong) 6%, transparent);
 }
 
 .om-studio-mega-art {

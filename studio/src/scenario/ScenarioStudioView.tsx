@@ -147,11 +147,11 @@ function stepOutputs(step: ScenarioStepDefinition, state: ScenarioStepState | un
 
 /** Curated luxury editorial material tones matching OpenDesign's visual system. */
 const BRAND_PRESET_PALETTES: readonly { primary: string; en: string; zh: string }[] = [
-  { primary: '#e5e5e5', en: 'Editorial Ivory & Obsidian', zh: '极简象牙白与曜石黑' },
-  { primary: '#ffd9bd', en: 'Warm Silk Cream', zh: '暖米丝绸色调' },
-  { primary: '#c98a5b', en: 'Cognac Leather', zh: '焦糖暖棕色调' },
-  { primary: '#94a3b8', en: 'Architectural Slate', zh: '冷调建筑灰蓝' },
-  { primary: '#ff5e2b', en: 'Ember Vermilion Accent', zh: '炽橙高对比促单色调' },
+  { primary: 'var(--motion-strong)', en: 'Editorial Ivory & Obsidian', zh: '极简象牙白与曜石黑' },
+  { primary: 'oklch(0.9 0.06 58)', en: 'Warm Silk Cream', zh: '暖米丝绸色调' },
+  { primary: 'oklch(0.67 0.09 54)', en: 'Cognac Leather', zh: '焦糖暖棕色调' },
+  { primary: 'oklch(0.71 0.03 256)', en: 'Architectural Slate', zh: '冷调建筑灰蓝' },
+  { primary: 'oklch(0.68 0.21 37)', en: 'Ember Vermilion Accent', zh: '炽橙高对比促单色调' },
 ];
 
 const KIND_LABELS: Record<CampaignCreativeKind, { en: string; zh: string; icon: string }> = {
@@ -691,7 +691,8 @@ export function ScenarioStudioView({
         <section className="om-ads-canvas" aria-label={isZh ? 'Campaign 物料墙' : 'Campaign Board'}>
           <div className="om-ads-canvas-toolbar">
             <div className="om-ads-filter-row" role="tablist" aria-label={isZh ? '按物料类型筛选' : 'Filter by deliverable'}>
-              <button
+              <Button
+                variant="plain"
                 type="button"
                 role="tab"
                 aria-selected={activeKindFilter === 'all'}
@@ -700,12 +701,13 @@ export function ScenarioStudioView({
               >
                 <span>{isZh ? '全部' : 'All'}</span>
                 <small>{boardCards.length}</small>
-              </button>
+              </Button>
               {availableKinds.map(kind => {
                 const count = boardCards.filter(c => c.kind === kind).length;
                 return (
-                  <button
+                  <Button
                     key={kind}
+                    variant="plain"
                     type="button"
                     role="tab"
                     aria-selected={activeKindFilter === kind}
@@ -714,7 +716,7 @@ export function ScenarioStudioView({
                   >
                     <span>{isZh ? KIND_LABELS[kind].zh : KIND_LABELS[kind].en}</span>
                     <small>{count}</small>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -743,13 +745,14 @@ export function ScenarioStudioView({
                 ))}
               </span>
               {selectedStyleOption && (
-                <button
+                <Button
+                  variant="plain"
                   type="button"
                   className="om-ads-dna-style"
                   onClick={() => selectRailStep(2)}
                 >
                   {isZh ? selectedStyleOption.zhLabel : selectedStyleOption.label}
-                </button>
+                </Button>
               )}
             </div>
             <span className="om-ads-dna-meta">
@@ -814,14 +817,15 @@ export function ScenarioStudioView({
                           <div className="om-ads-real-copy-head">
                             <SocialPlatformGlyph platform={post.platform} size="sm" />
                             <strong>{post.title || post.platform}</strong>
-                            <button
+                            <Button
+                              variant="plain"
                               type="button"
                               className="om-ads-real-copy-btn"
                               onClick={() => void copyText(copyBody, post.platform)}
                             >
                               <RemixIcon name="file-copy-line" size={12} />
                               <span>{isZh ? '复制' : 'Copy'}</span>
-                            </button>
+                            </Button>
                           </div>
                           <p>{post.text}</p>
                         </article>
@@ -832,14 +836,15 @@ export function ScenarioStudioView({
                         <div className="om-ads-real-copy-head">
                           <RemixIcon name="file-text-line" size={14} />
                           <strong>{t(step.title)}</strong>
-                          <button
+                          <Button
+                            variant="plain"
                             type="button"
                             className="om-ads-real-copy-btn"
                             onClick={() => void copyText(scriptText, t(step.title))}
                           >
                             <RemixIcon name="file-copy-line" size={12} />
                             <span>{isZh ? '复制' : 'Copy'}</span>
-                          </button>
+                          </Button>
                         </div>
                         <p>{scriptText}</p>
                       </article>
@@ -962,15 +967,15 @@ export function ScenarioStudioView({
 
                     {/* Hover-Only Quick Actions Dock (Real Actions Only) */}
                     <div className="om-ads-hover-dock" onClick={event => event.stopPropagation()}>
-                      <button type="button" onClick={() => setLightboxCard(card)} title={isZh ? '放大预览' : 'Preview'}>
+                      <Button variant="plain" type="button" onClick={() => setLightboxCard(card)} title={isZh ? '放大预览' : 'Preview'}>
                         <RemixIcon name="fullscreen-line" size={13} />
                         <span>{isZh ? '预览' : 'Preview'}</span>
-                      </button>
+                      </Button>
                       {(card.kind === 'social' || card.kind === 'page') && (
-                        <button type="button" onClick={() => void copyText(fullCopy, card.channelLabel)} title={isZh ? '复制参考文案' : 'Copy copy'}>
+                        <Button variant="plain" type="button" onClick={() => void copyText(fullCopy, card.channelLabel)} title={isZh ? '复制参考文案' : 'Copy copy'}>
                           <RemixIcon name="file-copy-line" size={13} />
                           <span>{isZh ? '复制' : 'Copy'}</span>
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -1012,7 +1017,8 @@ export function ScenarioStudioView({
                           <RemixIcon name="arrow-right-s-line" size={13} />
                         </span>
                       )}
-                      <button
+                      <Button
+                        variant="plain"
                         type="button"
                         className="om-ads-flow-step"
                         data-active={isCurrent || undefined}
@@ -1024,7 +1030,7 @@ export function ScenarioStudioView({
                           {isDone ? <RemixIcon name="check-line" size={10} /> : step.num}
                         </i>
                         <span className="om-ads-flow-label">{isZh ? step.zh : step.en}</span>
-                      </button>
+                      </Button>
                     </Fragment>
                   );
                 })}
@@ -1038,14 +1044,15 @@ export function ScenarioStudioView({
                   <div className="om-onb-seed-copy">
                     <span>{seedNotice.title}</span>
                   </div>
-                  <button
+                  <Button
+                    variant="plain"
                     type="button"
                     className="om-onb-seed-close"
                     aria-label={isZh ? '关闭提示' : 'Dismiss'}
                     onClick={() => setSeedNotice(null)}
                   >
                     <RemixIcon name="close-line" size={14} />
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -1057,31 +1064,34 @@ export function ScenarioStudioView({
                       <span>{isZh ? '商品素材' : 'Product'}</span>
                       {usesProduct ? (
                         <div className="om-ads-source-switch" role="tablist" aria-label={isZh ? '商品导入方式' : 'Import mode'}>
-                          <button
+                          <Button
+                            variant="plain"
                             type="button"
                             role="tab"
                             aria-selected={sourceMode === 'upload'}
                             onClick={() => setSourceMode('upload')}
                           >
                             {isZh ? '传图' : 'Photo'}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
+                            variant="plain"
                             type="button"
                             role="tab"
                             aria-selected={sourceMode === 'url'}
                             onClick={() => setSourceMode('url')}
                           >
                             {isZh ? '贴链接' : 'URL'}
-                          </button>
+                          </Button>
                         </div>
                       ) : urlSamples[0] ? (
-                        <button
+                        <Button
+                          variant="plain"
                           type="button"
                           className="om-ads-rail-link"
                           onClick={() => handleImportUrl(urlSamples[0].url)}
                         >
                           {isZh ? '试填示例' : 'Sample'}
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
 
@@ -1103,23 +1113,25 @@ export function ScenarioStudioView({
                               }
                             }}
                           />
-                          <button
+                          <Button
+                            variant="plain"
                             type="button"
                             className="om-ads-compact-url-btn"
                             disabled={!quickUrl.trim()}
                             onClick={() => handleImportUrl()}
                           >
                             {isZh ? '应用' : 'Apply'}
-                          </button>
+                          </Button>
                         </div>
                         {(urlSamples[0] || presets.length > 0) && (
-                          <button
+                          <Button
+                            variant="plain"
                             type="button"
                             className="om-ads-rail-link om-ads-rail-link--sample"
                             onClick={() => (urlSamples[0] ? handleImportUrl(urlSamples[0].url) : applyFirstPreset())}
                           >
                             {isZh ? '没有链接？点此试填示例商品' : 'Try sample product'}
-                          </button>
+                          </Button>
                         )}
                       </div>
                     )}
@@ -1137,10 +1149,10 @@ export function ScenarioStudioView({
                   <div className="om-ads-rail-block">
                     <div className="om-ads-rail-subhead">
                       <span>{isZh ? '卖点描述' : 'Key selling point'}</span>
-                      <button type="button" className="om-ads-attach-link" onClick={() => fileInput.current?.click()}>
+                      <Button variant="plain" type="button" className="om-ads-attach-link" onClick={() => fileInput.current?.click()}>
                         <RemixIcon name="upload-2-line" size={12} />
                         {uploading ? t('Uploading…') : (isZh ? `参考图${references.length ? ` (${references.length})` : ''}` : `Refs${references.length ? ` (${references.length})` : ''}`)}
-                      </button>
+                      </Button>
                     </div>
                     <textarea
                       className="om-ads-clean-textarea"
@@ -1155,7 +1167,8 @@ export function ScenarioStudioView({
 
                   {scenario.id === 'black-friday' && (
                     <div className="om-ads-rail-block">
-                      <button
+                      <Button
+                        variant="plain"
                         type="button"
                         className="om-ads-offer-toggle"
                         aria-expanded={showOfferFields}
@@ -1168,7 +1181,7 @@ export function ScenarioStudioView({
                             : (isZh ? '选填' : 'Optional')}
                           <RemixIcon name={showOfferFields ? 'arrow-up-s-line' : 'arrow-down-s-line'} size={14} />
                         </span>
-                      </button>
+                      </Button>
                       {showOfferFields && (
                         <div className="om-studio-offer-grid">
                           <label>
@@ -1201,8 +1214,9 @@ export function ScenarioStudioView({
                       {studio.styleOptions.map(opt => {
                         const activeStyle = selectedStyleId === opt.id;
                         return (
-                          <button
+                          <Button
                             key={opt.id}
+                            variant="plain"
                             type="button"
                             className="om-ads-flow-style-item"
                             data-selected={activeStyle ? 'true' : undefined}
@@ -1216,7 +1230,7 @@ export function ScenarioStudioView({
                               <small>{isZh ? opt.zhHint : opt.hint}</small>
                             </span>
                             {activeStyle && <RemixIcon name="check-line" size={14} />}
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
@@ -1227,8 +1241,9 @@ export function ScenarioStudioView({
                       <span>{isZh ? '品牌主色' : 'Brand tone'}</span>
                       <div className="om-ads-swatches" role="group" aria-label={isZh ? '品牌色' : 'Brand color'}>
                         {BRAND_PRESET_PALETTES.map(palette => (
-                          <button
+                          <Button
                             key={palette.primary}
+                            variant="plain"
                             type="button"
                             className="om-ads-swatch"
                             title={isZh ? palette.zh : palette.en}
@@ -1261,8 +1276,9 @@ export function ScenarioStudioView({
                         const included = run?.steps[step.id]?.status !== 'skipped';
                         const meta = studio.deliverableMeta[step.id];
                         return (
-                          <button
+                          <Button
                             key={step.id}
+                            variant="plain"
                             type="button"
                             role="checkbox"
                             aria-checked={included}
@@ -1281,7 +1297,7 @@ export function ScenarioStudioView({
                             {meta && (
                               <small>{isZh ? meta.zhQuantity : meta.quantity}</small>
                             )}
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
@@ -1304,18 +1320,20 @@ export function ScenarioStudioView({
               <div className="om-ads-inspector-footer om-ads-inspector-footer--sticky">
                 <div className="om-ads-flow-cta-row">
                   {openRailStep > 1 && (
-                    <button
+                    <Button
+                      variant="plain"
                       type="button"
                       className="om-ads-flow-back-btn"
                       aria-label={isZh ? '上一步' : 'Back'}
                       onClick={() => selectRailStep(openRailStep === 3 ? 2 : 1)}
                     >
                       <RemixIcon name="arrow-left-line" size={15} />
-                    </button>
+                    </Button>
                   )}
 
                   {openRailStep < 3 ? (
-                    <button
+                    <Button
+                      variant="plain"
                       type="button"
                       className="om-ads-flow-primary-btn"
                       onClick={() => selectRailStep(openRailStep === 1 ? 2 : 3)}
@@ -1326,9 +1344,10 @@ export function ScenarioStudioView({
                           : (isZh ? '下一步：选成品' : 'Next: Output')}
                       </span>
                       <RemixIcon name="arrow-right-line" size={14} />
-                    </button>
+                    </Button>
                   ) : (
-                    <button
+                    <Button
+                      variant="plain"
                       type="button"
                       className="om-ads-flow-primary-btn"
                       disabled={making || agentWorking || toggling !== null}
@@ -1340,12 +1359,13 @@ export function ScenarioStudioView({
                           : `Generate Full Kit · ${boardCards.length}`}
                       </span>
                       <RemixIcon name="arrow-right-line" size={14} />
-                    </button>
+                    </Button>
                   )}
                 </div>
 
                 {openRailStep < 3 && (
-                  <button
+                  <Button
+                    variant="plain"
                     type="button"
                     className="om-ads-demo-link"
                     disabled={making || agentWorking || toggling !== null}
@@ -1354,7 +1374,7 @@ export function ScenarioStudioView({
                     <span>
                       {isZh ? '跳过，直接生成整套物料' : 'Skip & generate now'}
                     </span>
-                  </button>
+                  </Button>
                 )}
 
                 {agentTask && (
