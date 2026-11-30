@@ -52,8 +52,8 @@ export type ResumePlansDelivery = 'same_tab' | 'external' | 'new_tab' | 'popup_b
 export async function openResumePlans(url: string): Promise<ResumePlansDelivery> {
   if (isDesktopApp()) {
     try {
-      await openBillingAndRefreshOnFocus(url);
-      return 'external';
+      const { opened } = await openBillingAndRefreshOnFocus(url);
+      return opened ? 'external' : 'popup_blocked';
     } catch {
       // The system browser could not be started: keep the upgrade step in-app instead.
       return 'popup_blocked';

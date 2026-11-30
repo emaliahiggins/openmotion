@@ -31,6 +31,8 @@ describe('openResumePlans', () => {
     host.desktop = true;
     host.open.mockResolvedValueOnce({ opened: true });
     await expect(openResumePlans('https://x.test/')).resolves.toBe('external');
+    host.open.mockResolvedValueOnce({ opened: false });
+    await expect(openResumePlans('https://x.test/')).resolves.toBe('popup_blocked');
     host.open.mockRejectedValueOnce(new Error('no browser'));
     await expect(openResumePlans('https://x.test/')).resolves.toBe('popup_blocked');
   });
