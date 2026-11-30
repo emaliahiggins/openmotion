@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -812,6 +812,29 @@ describe('OpenGame Stage 1 — OAuth Consent De-Biasing, WorkBuddy OAuth, Redire
     });
     assert.equal(gameSubRedirect.status, 301);
     assert.equal(gameSubRedirect.headers.get('location'), '/studios/game/play/catch-goose-3d?mobile=1');
+  });
+
+  it('passes every reference ConfigMap key and the game/redirect variables through to the API process', async () => {
+    const k8sDir = path.join(REPO_ROOT, 'deploy/k8s');
+    const configmap = await readFile(path.join(k8sDir, 'configmap.yaml'), 'utf8');
+    const workloads = (await Promise.all(
+      (await readdir(k8sDir))
+        .filter((file) => file.endsWith('.yaml') && file !== 'configmap.yaml')
+        .map((file) => readFile(path.join(k8sDir, file), 'utf8')),
+    )).join('\n');
+    const referenced = new Set([...workloads.matchAll(/key:\s*([A-Z][A-Z0-9_]+)/g)].map((match) => match[1]));
+    const keys = [...configmap.matchAll(/^ {2}([A-Z][A-Z0-9_]+):/gm)].map((match) => match[1]);
+    assert.ok(keys.includes('GAME_PLAY_PUBLIC_ORIGIN') && keys.includes('APP_REDIRECT_FROM_HOSTS'));
+    assert.deepEqual(keys.filter((key) => !referenced.has(key)), [], 'ConfigMap keys that no workload reads');
+
+    const compose = await readFile(path.join(REPO_ROOT, 'deploy/docker-compose.yml'), 'utf8');
+    const apiStart = compose.indexOf('\n  api:\n');
+    assert.ok(apiStart >= 0, 'compose must define the api service');
+    const nextService = compose.slice(apiStart + 1).search(/\n {2}[a-z][a-z0-9-]*:\n/);
+    const apiService = nextService >= 0 ? compose.slice(apiStart, apiStart + 1 + nextService) : compose.slice(apiStart);
+    for (const key of ['GAME_PLAY_PUBLIC_ORIGIN', 'APP_REDIRECT_FROM_HOSTS']) {
+      assert.ok(apiService.includes(`\n      ${key}: \${${key}:-}`), `compose api service must forward ${key}`);
+    }
   });
 
   it('packages game templates, game-downloads.json, game-kits, skills, and install guide in deploy/Dockerfile and .dockerignore', async () => {
