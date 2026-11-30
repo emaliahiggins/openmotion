@@ -15,8 +15,8 @@ This runbook covers the deterministic, idempotent pipelines for OpenGame Stage 1
 | Total dirs in `opengame/templates/games/` | 277 | 274 listed + 3 withdrawn |
 | Withdrawn / blacklisted official templates | 3 | `school-tycoon-3d`, `arrow-pop-clear`, `shaman-block-pop` (excluded from catalog, R2 unified cloud manifest, and static playable routes) |
 | Listed official templates | **274** | 27 in-repo + 247 R2-hosted (`243` tagged `TOP赚钱`; `223` portrait, `51` landscape) |
-| In-repo official templates | **27** | Local `index.html` (`castle-crush`, `comet-guard`, `drift-dash`, `fruit-gym`, `gate-legion`, `glyph-garden`, `harbor-skirmish`, `jingyang-ridge`, `lane-turret`, `lantern-hop`, `last-light`, `lighthouse-log`, `merge-bakery`, `neon-drift`, `night-train`, `periscope-depth`, `pin-rescue`, `rooftop-roast`, `sky-runner`, `skyline-courier`, `slacking-evo`, `slime-swell`, `sort-stack`, `stack-the-moon`, `starlight-bastion`, `tidebreaker`, `tilt-temple`) |
-| R2-hosted official templates | **247** | Listed entries in `templates/game-downloads.json` (plus 3 withdrawn = 250 total objects, ~2.0 GB, all verified HTTP 200 on `open-game/games/objects/<sha256>.zip`) |
+| In-repo official templates | **27** | Local `index.html` (`castle-crush`, `comet-guard`, `drift-dash`, `fruit-gym`, `gate-legion`, `glyph-garden`, `harbor-skirmish`, `jingyang-ridge`, `lane-turret`, `lantern-hop`, `last-light`, `lighthouse-log`, `merge-bakery`, `neon-drift`, `night-train`, `periscope-depth`, `pin-rescue`, `rooftop-roast`, `sky-runner`, `skyline-courier`, `slacking-evo`, `slime-swell`, `sort-stack`, `stack-the-moon`, `starlight-bastion`, `tidebreaker`, `tilt-temple`). **26/27** are already live at HTTP 200 on R2 and recorded in `templates/game-downloads.json`; only `tidebreaker` (92,584 B, `e64ababa1ed4...`) remains to upload once R2 write creds are provided. |
+| R2-hosted official templates | **273 / 274** | Verified HTTP 200 entries in `templates/game-downloads.json` (273 listed + 3 withdrawn = 276 total objects, all verified HTTP 200 with exact `content-length` on `open-game/games/objects/<sha256>.zip`; only `tidebreaker` remains local-only until `--publish` runs with `CLOUDFLARE_R2_RELEASES_*` creds). |
 | Community external games | **23** | 17 in `studio/src/motion/game/community/more-games.json` + 6 in `gameCatalog.ts` (all verified HTTP 200) |
 | **Total playable catalog** | **297** | **288+ playable games** |
 
@@ -151,11 +151,18 @@ node --experimental-strip-types scripts/verify-static-game-templates.ts \
 
 ---
 
-## 4. Independent Cookieless Domain Edge Checklist
+## 4. Independent Cookieless Domain Provisioning Spec & Edge Checklist
 
-Before enabling `GAME_PLAY_PUBLIC_ORIGIN` in production:
+As of Stage 1 pre-launch audit, no dedicated cookieless static playable R2 bucket or custom domain is provisioned yet in `infra-cloud` / `infra/apps`. Provisioning requirements for ops (`infra/apps`):
 
-1. **Separate origin / zero cookies**: Bind the static bucket to a domain that is **not** `APP_PUBLIC_ORIGIN` and **not** a subdomain of `APP_PUBLIC_ORIGIN` (so auth session cookies are never sent to game frames). Ensure the CDN/edge emits **no `Set-Cookie`** headers.
+1. **Dedicated R2 bucket & custom domain (zero main-site cookies)**:
+   - Create a dedicated Cloudflare R2 bucket (e.g. `opengame-static-play`) and attach an independent custom domain (e.g. `play.open-design.ai` or a dedicated non-cookie domain; must NOT be `apps.open-design.ai` or a subdomain of `apps.open-design.ai`, and ensure main-site auth cookies are host-only on `apps.open-design.ai` rather than wildcard `.open-design.ai`).
+   - Emit **zero `Set-Cookie`** response headers on the static play domain.
 2. **Iframe & mobile compatibility**: Do **not** set `X-Frame-Options: DENY` or `SAMEORIGIN` on `/games/*`. Apply `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cross-Origin-Resource-Policy: cross-origin` (see generated `_headers`).
-3. **Cache policy**: `games/*/index.html` and `manifest.json` use `public, max-age=300, must-revalidate`; hashed/static assets use long-lived `public, max-age=31536000, immutable` or `public, max-age=86400`.
-4. **Rollback**: Because R2 zip objects (`open-game/games/objects/<sha256>.zip`) are immutable and content-addressed, reverting any template is simply re-running `deploy-static-game-play.ts --ids <id> --upload` against the previous `templates/game-downloads.json`.
+3. **Wire env vars in `infra/apps` (`kubernetes/charts/openmotion/templates/configmap.yaml` + `values.yaml`)**:
+   - Set `GAME_PLAY_PUBLIC_ORIGIN` to the provisioned cookieless static play origin.
+   - Set `APP_REDIRECT_FROM_HOSTS` (e.g. `app.open-design.ai`) for 301 redirect to `APP_PUBLIC_ORIGIN`.
+4. **R2 write credentials source**:
+   - Releases zip bucket (`releases.open-design.ai`): GitHub Actions secrets `CLOUDFLARE_R2_RELEASES_AK`, `CLOUDFLARE_R2_RELEASES_SK`, vars `CLOUDFLARE_R2_RELEASES_URL`, `CLOUDFLARE_R2_RELEASES_BUCKET` in `nexu-io/openmotion` (or `OPENGAME_R2_*` in `nexu-io/opengame`). Running Step 1 `--publish` with these creds uploads only the 1 remaining 92 KB `tidebreaker` zip and skips all 273 already-published zips idempotently.
+   - Static play bucket: issue a scoped R2 API token with write access to `<static-play-bucket>` and run Step 2 `--upload`, followed by Step 3 `--check-live --check-community`.
+5. **Cache policy & Rollback**: `games/*/index.html` and `manifest.json` use `public, max-age=300, must-revalidate`; hashed/static assets use `public, max-age=31536000, immutable` or `public, max-age=86400`. Because R2 zip objects (`open-game/games/objects/<sha256>.zip`) are immutable and content-addressed, reverting any template is simply re-running `deploy-static-game-play.ts --ids <id> --upload` against the previous `templates/game-downloads.json`.

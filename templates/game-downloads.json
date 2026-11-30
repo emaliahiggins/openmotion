@@ -181,6 +181,10 @@
       "sha256": "6a834d991eb885f7ff844d737b9843ea874a4cbdc6560170ae0e2c37440f1e17",
       "bytes": 5872839
     },
+    "castle-crush": {
+      "sha256": "93dcfde1106f489c26df399776ececf724b939b889f8de3a8d566c40337c79ea",
+      "bytes": 16897
+    },
     "catch-fish": {
       "sha256": "4bc53def8c048e34b9772fee4919e63b9dbfa1eb2de010f53ba54f89b15f86b6",
       "bytes": 10704792
@@ -253,6 +257,10 @@
       "sha256": "a752196a31bdc8d87d36e1c4012ae508e2746ecbf914f5e7135fd5cd026bd8b1",
       "bytes": 15176901
     },
+    "comet-guard": {
+      "sha256": "6f8d0e760a6ca758881097917bf4088e6f3d55e1220dfd7dd1a8d68540601802",
+      "bytes": 138347
+    },
     "corgi-dash-run": {
       "sha256": "908ac97c9583b19d62368ec4f46a98616fe9b34c88646fc89e65972253ece9f5",
       "bytes": 2991123
@@ -321,6 +329,10 @@
       "sha256": "caafa97d32a4a2af853092881f27d23205cc2146947fb4aec620c07f88313d35",
       "bytes": 11035516
     },
+    "drift-dash": {
+      "sha256": "ba07f8921da753025697addefa21fa95612b7f7a1fef8cd3bafa4a62caf095c2",
+      "bytes": 19564
+    },
     "drift-king-rush": {
       "sha256": "289a3bd39f820cfc14126a2197e8cb5658d3a46eb7dabfe7588856d5718d50f0",
       "bytes": 3437549
@@ -381,6 +393,10 @@
       "sha256": "41fda286b945a0b76e5ef27c71e239323f3f5868c5a1893663ec503cf1b76c27",
       "bytes": 3130562
     },
+    "fruit-gym": {
+      "sha256": "f05ec3bd4bd185e129fb08531a699f3ee6c2feb5f0399fd9c236cd9de89bfef5",
+      "bytes": 82272
+    },
     "fruit-link-match": {
       "sha256": "9487cb6fe6913579281ac2cb01466f6debc795757df26554a526e3d234deb03f",
       "bytes": 3228214
@@ -393,9 +409,17 @@
       "sha256": "ba8887804c127d833b8cdd0d38b828bf34594ff3285fa1f87acabeef2127ee5d",
       "bytes": 11543116
     },
+    "gate-legion": {
+      "sha256": "34e00a64df27ed30d4e1503298952494d103e974de100c7ff09a57a4ff0f0a78",
+      "bytes": 276310
+    },
     "giant-rush-3d": {
       "sha256": "3d74665efd928c510e86fafa54c3dceb1a26e26d4627528bd97e45dc00d01c87",
       "bytes": 14564939
+    },
+    "glyph-garden": {
+      "sha256": "adb2319b9f5b5ba33f8835e853dc3bf0ca754a9f5f1ddb8625ea1629ef6f23f3",
+      "bytes": 117735
     },
     "gold-miner": {
       "sha256": "310d27d042fa79248c1dc46f6525c166edb537fc7d91579e6a88806f738e9178",
@@ -436,6 +460,10 @@
     "happy-glass-draw": {
       "sha256": "8bd10121a8fa20364d3e9d56006a7732d49f47b27c52725a71f026f09de6f831",
       "bytes": 2778236
+    },
+    "harbor-skirmish": {
+      "sha256": "37c704b03e34f79ecc5fa929ad4370828885599fc5bbfd75e9e28b8b672b79c1",
+      "bytes": 225488
     },
     "haunted-dorm-clash": {
       "sha256": "dd23a6f4befcb68fb1d0c537b6ce6c54cebad9ae763ce644d59e4a5c3b4e91a8",
@@ -485,6 +513,10 @@
       "sha256": "f9b4d9ca15ed6e0b1f4817b17377ee41557575b06645a7a52c07e4b714ae6c21",
       "bytes": 14151599
     },
+    "jingyang-ridge": {
+      "sha256": "4d3d657fdd6602b5933e93043d85aa0c259e497e96536627a2338f8a26f0a9d3",
+      "bytes": 12613
+    },
     "judge-idiom-court": {
       "sha256": "187e6fedd038807fc638809f61d498b56791abf04abd1e6761540bc793f8cd77",
       "bytes": 5131035
@@ -525,6 +557,18 @@
       "sha256": "563eded799426d34ea5b8683a73c12f3f2ea1321cfdd16ac269c889ed7214f6d",
       "bytes": 3267720
     },
+    "lane-turret": {
+      "sha256": "5d7549e9cc3f330fb6a3bd3e24b40d41cf7157b1603cb57f04338fc98f74b5f1",
+      "bytes": 172951
+    },
+    "lantern-hop": {
+      "sha256": "f35898a65b27ceb6a416cab73f4507483ef09bdcca78afe40f229184037662c6",
+      "bytes": 129044
+    },
+    "last-light": {
+      "sha256": "0949311bd4d24595046d64497e26f2becbf85ab902e8ec71cb18c3ae259c7dc6",
+      "bytes": 64426
+    },
     "lazy-cat-runner": {
       "sha256": "44ca34a72757140159515eb04222cf5dd0fdcf15bf99b24a08ac4876725cc3c7",
       "bytes": 14104812
@@ -532,6 +576,10 @@
     "life-restart-sim": {
       "sha256": "eb711b52db6f9a5fdbd3355f365bb3f2753cd42b8f82031c8fb9d0bb4b15c3c3",
       "bytes": 3945578
+    },
+    "lighthouse-log": {
+      "sha256": "0c08aab0d73dd6d19b9f29bf3b3d265825f6faecabcd9718a0e3574cb2d06aa9",
+      "bytes": 124026
     },
     "lipstick-pin-hit": {
       "sha256": "09a2c1f15908357851c3d61dba17646b8313380e7accd018c4b899aeb59c14d1",
@@ -593,6 +641,10 @@
       "sha256": "2e647072201b154e1fe4d2ff5b9fd0a333d9600ad010b4a99248b4a5e6f3f905",
       "bytes": 4272607
     },
+    "merge-bakery": {
+      "sha256": "efa182be609cfa6459cda96fb0cccf6fe4fbda3aead2581b77717c95a4cc276b",
+      "bytes": 20357
+    },
     "merge-dream-home": {
       "sha256": "ea04b668e6d8b485e9e9cb98e29722a6e282b4ceb5fe9d0e5a5a354d594e66ad",
       "bytes": 11083957
@@ -637,6 +689,14 @@
       "sha256": "e53db059c24fd5ebc41d39a9786e6eb7ee088d8e09bc804f072cf74f6c9d2808",
       "bytes": 26938421
     },
+    "neon-drift": {
+      "sha256": "b23b4b7c83c99ae5f826072f8110ec4a62fedbe28912c90635ba1900ed5685c6",
+      "bytes": 102305
+    },
+    "night-train": {
+      "sha256": "6c49332d178a1a5dde22238c1e35802189e5ce65fa4e8dd70abe1a8839e7adba",
+      "bytes": 108141
+    },
     "number-link-2248": {
       "sha256": "4893c6c7056f7ab166d5df3fed56164444f89b24d497f94cb04cf2152731425c",
       "bytes": 10297503
@@ -665,6 +725,10 @@
       "sha256": "adbfba65f03d0202bdba39929ec1b4046d4d0c21129718644431bfbd234eea41",
       "bytes": 6519109
     },
+    "periscope-depth": {
+      "sha256": "f2d5276c20aed808a58e9aa6854f851f05a827f9a1d26d2f4d4abec9772025ed",
+      "bytes": 12244
+    },
     "phantom-shooter": {
       "sha256": "afe2f2f2bbc331a97952fa0454aee66995a0f5fbca6b10b96e1be034c1b0e7ce",
       "bytes": 19142857
@@ -676,6 +740,10 @@
     "pill-syringe-sort": {
       "sha256": "a3b4cc0961266d2891ab92987b48d8f596d89d7e76d9dd1f2531cf6c592a3436",
       "bytes": 3439277
+    },
+    "pin-rescue": {
+      "sha256": "236212030e04c01e7b2c346c9b90a18bbb866a47cf6b218680d3fcc298a74e6d",
+      "bytes": 239904
     },
     "pinball-bricks-2999": {
       "sha256": "17c725821ee595c59b26c27af809a19404e265f04891afcce39bc499c425acc3",
@@ -749,6 +817,10 @@
       "sha256": "f9d88892a1ee40fa1c5a4c2a255cb02d6ecfa50407fefd8c82f1f825b7fc6985",
       "bytes": 6964608
     },
+    "rooftop-roast": {
+      "sha256": "7113245b13c5ccc11ad9585309b01a489f808822c5e869d67c41f8798af5a091",
+      "bytes": 17523
+    },
     "rope-untangle-3d": {
       "sha256": "246916861604b5c3d2e55425ba12e2f8b2ced8295ee9f87ce0d0725959ea2cae",
       "bytes": 8461008
@@ -797,6 +869,22 @@
       "sha256": "41b5cb2b3ce188cfe92a863f2190ffc6f4a5aa1806b06c16633cac163ed7fdd1",
       "bytes": 5454072
     },
+    "sky-runner": {
+      "sha256": "3016d1b05c53c58fc7222f3c999686a46abb80209bba85f54062cb2ce1badd49",
+      "bytes": 175053
+    },
+    "skyline-courier": {
+      "sha256": "bf1cb79573b2bb85535789913fbae29730e62f87cf48974801f5bb2e52e66778",
+      "bytes": 62134
+    },
+    "slacking-evo": {
+      "sha256": "915c7e7cc8e8489a043c5181d801ea48eb2691030762eca71c98755740c4a1ab",
+      "bytes": 84396
+    },
+    "slime-swell": {
+      "sha256": "ed944048e7b8d9af323dffa7d4785355099561bf61592ea11b3d840c8ebaee38",
+      "bytes": 170184
+    },
     "snow-dash-runner": {
       "sha256": "fc1362747a565aa7c8a62b2dddad2425795c1b8a36fcf00ab16c58efc6c64083",
       "bytes": 12744506
@@ -809,6 +897,10 @@
       "sha256": "cd19ca1ec0112a605401f5e036caae8eebb5c767f575baaf809c25786c8cb1c6",
       "bytes": 24182736
     },
+    "sort-stack": {
+      "sha256": "ef10f236798cc421dc4a73dc94344b3157bfa5220c65ccce0ce90224605a0642",
+      "bytes": 17596
+    },
     "space-pinball-neon": {
       "sha256": "436db69bb277c195825ed6a528cc13461f9fbc9b396b04030ebb9e0dee3e5d39",
       "bytes": 3556353
@@ -817,6 +909,10 @@
       "sha256": "c558b09f478ab1e23acdb5c99393d129e1d9f7591fba56345adb1d83cf696cdd",
       "bytes": 3552813
     },
+    "stack-the-moon": {
+      "sha256": "dae838930f94046ff4cc3a54edfe1f8224be0691d8117463a7221810d8486ed6",
+      "bytes": 107344
+    },
     "star-escape-3d": {
       "sha256": "a269c997c77fca762003957fd8fc5c6dbbf20410da3fff45b1bb907948f7a034",
       "bytes": 9743902
@@ -824,6 +920,10 @@
     "star-frontier-war": {
       "sha256": "e38883ec1176d2febe047ef80e0afc287c45dcec083735a8baef63dfee08da24",
       "bytes": 8800819
+    },
+    "starlight-bastion": {
+      "sha256": "874cced1b94e33f1bbac35bfded75d584a7bdf7db1efd4e2b6d56f97c786edd7",
+      "bytes": 95606
     },
     "stay-in-the-bowl": {
       "sha256": "828102b0de6cc1acbac4d2f4c7cd087c3f297cfc3a9720ec61590ec8646f1594",
@@ -880,6 +980,10 @@
     "tile-stack": {
       "sha256": "c082779cc2b1d89d58bf74558128636aa1d486361e6307316a579ac70eb25da3",
       "bytes": 1480364
+    },
+    "tilt-temple": {
+      "sha256": "9cdb6619ae6f0fd62b0a941e384f2f45d36aee6f5c45b8500e11b9bac6301cbc",
+      "bytes": 20946
     },
     "tiny-hero-quest": {
       "sha256": "de862111cdb927c59ab77a6aabb5f074329537c9f2a89fa8a44e628d5f8d13a4",
