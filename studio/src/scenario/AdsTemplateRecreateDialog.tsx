@@ -23,6 +23,7 @@ export type RecreateSinglePayload = {
   sellingPoint: string;
   priceTag: string;
   aspect: string;
+  sizePack?: 'single' | 'multi-store' | 'multi-channel';
   customProductPreview?: string | null;
   uploadedReference?: { reference: AssetReference; name: string } | null;
 };
@@ -38,15 +39,19 @@ export function AdsTemplateRecreateDialog({
   initialAspect?: string;
   onClose: () => void;
   onCreateSingle: (payload: RecreateSinglePayload) => void;
-  onUpgradeToKit: (scenarioId: ScenarioId, payload: RecreateSinglePayload) => void;
+  onUpgradeToKit?: (scenarioId: ScenarioId, payload: RecreateSinglePayload) => void;
   onOpenSkill?: (skillId: string) => void;
 }) {
   const { locale } = useI18n();
   const isZh = locale.toLowerCase().startsWith('zh');
+  const isGameTemplate = template.id.startsWith('game-tpl-');
   const [brand, setBrand] = useState('');
   const [sellingPoint, setSellingPoint] = useState('');
   const [priceTag, setPriceTag] = useState('');
-  const [aspect, setAspect] = useState<string>(initialAspect ?? template.aspect ?? '3:4');
+  const [aspect, setAspect] = useState<string>(initialAspect ?? (isGameTemplate ? '16:9' : template.aspect ?? '3:4'));
+  const [sizePack, setSizePack] = useState<'single' | 'multi-store' | 'multi-channel'>(() =>
+    isGameTemplate ? 'multi-store' : 'single',
+  );
   const [uploadedPreview, setUploadedPreview] = useState<string | null>(null);
   const [uploadedName, setUploadedName] = useState<string>('');
   const [uploadedReference, setUploadedReference] = useState<{ reference: AssetReference; name: string } | null>(null);
@@ -95,7 +100,27 @@ export function AdsTemplateRecreateDialog({
     }
   };
 
-  const applySample = (kind: 'serum' | 'tote') => {
+  const applySample = (kind: 'serum' | 'tote' | 'monolith' | 'kitefall') => {
+    if (kind === 'monolith') {
+      setBrand('PALE MERIDIAN');
+      setSellingPoint(
+        isZh
+          ? '雪谷发光巨构与红围巾独行骑士，自动覆盖 1024×500 / 1:1 / 462×174 全商店比例'
+          : 'Colossal golden monolith & crimson-scarf rider across all store ratios',
+      );
+      setPriceTag(isZh ? '免费试玩' : 'Play Free');
+      return;
+    }
+    if (kind === 'kitefall') {
+      setBrand('KITEFALL');
+      setSellingPoint(
+        isZh
+          ? '御风女剑士跃过金色日落浮空岛，3 秒强动作钩子 + 立即试玩引导'
+          : 'Wind-borne swordswoman gliding over sunlit floating islands · 3s hook',
+      );
+      setPriceTag(isZh ? 'TapTap 预约' : 'Wishlist Now');
+      return;
+    }
     if (kind === 'serum') {
       setBrand(isZh ? 'LUMEN 琥珀焕亮精华' : 'LUMEN Amber Glow Serum');
       setSellingPoint(isZh ? '3 秒吸收不粘腻，早 C 晚 A 焕亮礼盒限时立减' : 'Instant glow hydration · Limited gift edition');
@@ -115,6 +140,7 @@ export function AdsTemplateRecreateDialog({
     sellingPoint: sellingPoint.trim() || (isZh ? template.subZh : template.subEn),
     priceTag: priceTag.trim(),
     aspect,
+    sizePack,
     customProductPreview: uploadedPreview,
     uploadedReference,
   };
@@ -124,7 +150,7 @@ export function AdsTemplateRecreateDialog({
   return (
     <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="om-design-dialog-backdrop om-ads-recreate-backdrop" />
+        <Dialog.Backdrop forceRender className="om-ads-recreate-backdrop" />
         <Dialog.Popup
           className="om-ads-recreate-dialog"
           aria-label={isZh ? `做同款：${template.titleZh}` : `Recreate: ${template.titleEn}`}
@@ -172,7 +198,13 @@ export function AdsTemplateRecreateDialog({
               <div>
                 <h2 className="om-ads-recreate-title">{isZh ? '一键做同款' : 'Recreate this template'}</h2>
                 <p className="om-ads-recreate-sub">
-                  {isZh ? '换上你的商品图和卖点，自动沿用原模板光影与构图' : 'Swap in your product and copy while keeping the layout'}
+                  {isGameTemplate
+                    ? isZh
+                      ? '换上你的游戏画面与卖点，自动沿用构图并延展全部商店比例'
+                      : 'Swap in your game visuals & copy — sized cleanly across store placements'
+                    : isZh
+                      ? '换上你的商品图和卖点，自动沿用原模板光影与构图'
+                      : 'Swap in your product and copy while keeping the layout'}
                 </p>
               </div>
               <IconButton
@@ -182,18 +214,40 @@ export function AdsTemplateRecreateDialog({
               />
             </header>
 
-            {/* Upload Product Photo + Inline Sample Fill */}
+            {/* Upload Product / Game Photo + Inline Sample Fill */}
             <div className="om-ads-recreate-group">
               <div className="om-ads-recreate-label-row">
-                <span>{isZh ? '商品图（可选）' : 'Product photo (optional)'}</span>
+                <span>
+                  {isGameTemplate
+                    ? isZh
+                      ? '游戏画面 / 角色图（可选）'
+                      : 'Game capture / art (optional)'
+                    : isZh
+                      ? '商品图（可选）'
+                      : 'Product photo (optional)'}
+                </span>
                 <div className="om-ads-recreate-samples">
-                  <Button variant="plain" type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('serum')}>
-                    {isZh ? '试填：琥珀精华' : 'Try Serum'}
-                  </Button>
-                  <span aria-hidden="true">·</span>
-                  <Button variant="plain" type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('tote')}>
-                    {isZh ? '皮质托特包' : 'Try Tote'}
-                  </Button>
+                  {isGameTemplate ? (
+                    <>
+                      <Button variant="plain" type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('monolith')}>
+                        {isZh ? '试填：Pale Meridian' : 'Try Pale Meridian'}
+                      </Button>
+                      <span aria-hidden="true">·</span>
+                      <Button variant="plain" type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('kitefall')}>
+                        {isZh ? 'Kitefall' : 'Try Kitefall'}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button variant="plain" type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('serum')}>
+                        {isZh ? '试填：琥珀精华' : 'Try Serum'}
+                      </Button>
+                      <span aria-hidden="true">·</span>
+                      <Button variant="plain" type="button" className="om-ads-recreate-sample-link" onClick={() => applySample('tote')}>
+                        {isZh ? '皮质托特包' : 'Try Tote'}
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
               <Button
@@ -207,7 +261,7 @@ export function AdsTemplateRecreateDialog({
                   <>
                     <img src={uploadedPreview} alt="" className="om-ads-recreate-upload-thumb" />
                     <span className="om-ads-recreate-upload-copy">
-                      <strong>{uploadedName || (isZh ? '已上传商品图' : 'Product uploaded')}</strong>
+                      <strong>{uploadedName || (isZh ? '已上传参考图' : 'Image uploaded')}</strong>
                       <small>{uploading ? (isZh ? '正在上传至素材库…' : 'Uploading to library…') : (isZh ? '点击更换' : 'Replace image')}</small>
                     </span>
                   </>
@@ -217,8 +271,8 @@ export function AdsTemplateRecreateDialog({
                       <RemixIcon name="upload-2-line" size={16} />
                     </span>
                     <span className="om-ads-recreate-upload-copy">
-                      <strong>{isZh ? '上传商品图' : 'Upload product image'}</strong>
-                      <small>{isZh ? '支持透明底或实拍图' : 'PNG cutout or studio photo'}</small>
+                      <strong>{isGameTemplate ? (isZh ? '上传游戏截图 / 角色' : 'Upload game screenshot') : isZh ? '上传商品图' : 'Upload product image'}</strong>
+                      <small>{isGameTemplate ? (isZh ? '也可进工作台 0 上传直选 OpenGame 游戏' : 'Or pick your OpenGame directly in studio') : isZh ? '支持透明底或实拍图' : 'PNG cutout or studio photo'}</small>
                     </span>
                   </>
                 )}
@@ -230,7 +284,7 @@ export function AdsTemplateRecreateDialog({
             {/* Minimal Pure-Outline Inputs */}
             <div className="om-ads-recreate-group">
               <div className="om-ads-recreate-label-row">
-                <span>{isZh ? '商品信息' : 'Product details'}</span>
+                <span>{isGameTemplate ? (isZh ? '游戏信息' : 'Game details') : isZh ? '商品信息' : 'Product details'}</span>
               </div>
               <div className="om-ads-recreate-inputs">
                 <div className="om-ads-recreate-two-col">
@@ -238,14 +292,22 @@ export function AdsTemplateRecreateDialog({
                     type="text"
                     className="om-ads-recreate-input"
                     value={brand}
-                    placeholder={isZh ? `品牌 / 商品名（如 ${template.brand}）` : `Brand / product (${template.brand})`}
+                    placeholder={
+                      isGameTemplate
+                        ? isZh
+                          ? `游戏名（如 ${template.brand}）`
+                          : `Game title (${template.brand})`
+                        : isZh
+                          ? `品牌 / 商品名（如 ${template.brand}）`
+                          : `Brand / product (${template.brand})`
+                    }
                     onChange={e => setBrand(e.target.value)}
                   />
                   <input
                     type="text"
                     className="om-ads-recreate-input"
                     value={priceTag}
-                    placeholder={isZh ? '价格标签（选填）' : 'Offer badge (optional)'}
+                    placeholder={isGameTemplate ? (isZh ? '行动角标（如 免费试玩）' : 'CTA badge (optional)') : isZh ? '价格标签（选填）' : 'Offer badge (optional)'}
                     onChange={e => setPriceTag(e.target.value)}
                   />
                 </div>
@@ -253,16 +315,56 @@ export function AdsTemplateRecreateDialog({
                   type="text"
                   className="om-ads-recreate-input"
                   value={sellingPoint}
-                  placeholder={isZh ? '核心卖点（选填，不填自动沿用模板风格）' : 'Key selling point (optional)'}
+                  placeholder={
+                    isGameTemplate
+                      ? isZh
+                        ? '主角、场景与氛围（选填，不填自动沿用模板风格）'
+                        : 'Hero, setting, and mood (optional)'
+                      : isZh
+                        ? '核心卖点（选填，不填自动沿用模板风格）'
+                        : 'Key selling point (optional)'
+                  }
                   onChange={e => setSellingPoint(e.target.value)}
                 />
               </div>
             </div>
 
-            {/* Device & Output Aspect Ratio */}
+            {/* Device & Output Aspect Ratio + Multi-Size Pack */}
             <div className="om-ads-recreate-group">
               <div className="om-ads-recreate-label-row">
                 <span>{isZh ? '输出尺寸' : 'Output size'}</span>
+                <span className="om-ads-recreate-pack-hint">
+                  {sizePack === 'multi-store'
+                    ? '1024×500 · 462×174 · 1:1 · 9:16'
+                    : sizePack === 'multi-channel'
+                      ? '16:9 · 3:4 · 9:16'
+                      : isZh
+                        ? '单张规格'
+                        : 'Single ratio'}
+                </span>
+              </div>
+              <div className="om-ads-recreate-pack-row" role="group" aria-label={isZh ? '多尺寸套餐' : 'Multi-size pack'}>
+                <Button
+                  variant="plain"
+                  type="button"
+                  className="om-ads-recreate-pack-btn"
+                  aria-pressed={sizePack !== 'single'}
+                  onClick={() => {
+                    const targetPack = isGameTemplate ? 'multi-store' : 'multi-channel';
+                    setSizePack(prev => (prev === 'single' ? targetPack : 'single'));
+                  }}
+                >
+                  <RemixIcon name="stack-line" size={13} />
+                  <span>
+                    {isGameTemplate
+                      ? isZh
+                        ? '一图出全商店 4 尺寸'
+                        : 'All 4 Store Sizes'
+                      : isZh
+                        ? '一图出全渠道 3 尺寸'
+                        : 'All 3 Channel Sizes'}
+                  </span>
+                </Button>
               </div>
               <div className="om-ads-recreate-ratios" role="group" aria-label={isZh ? '输出尺寸' : 'Output size'}>
                 {RATIO_CHOICES.map(choice => (
@@ -271,8 +373,11 @@ export function AdsTemplateRecreateDialog({
                     variant="plain"
                     type="button"
                     className="om-ads-recreate-ratio-btn"
-                    aria-pressed={aspect === choice.id}
-                    onClick={() => setAspect(choice.id)}
+                    aria-pressed={sizePack === 'single' && aspect === choice.id}
+                    onClick={() => {
+                      setSizePack('single');
+                      setAspect(choice.id);
+                    }}
                   >
                     {isZh ? choice.zh : choice.en}
                   </Button>
@@ -298,28 +403,62 @@ export function AdsTemplateRecreateDialog({
                   onCreateSingle(payload);
                 }}
               >
-                <span>{uploading ? (isZh ? '正在上传商品图…' : 'Uploading…') : (isZh ? '生成同款单图' : 'Generate creative')}</span>
+                <span>
+                  {uploading
+                    ? isZh
+                      ? '正在上传参考图…'
+                      : 'Uploading…'
+                    : sizePack === 'multi-store'
+                      ? isZh
+                        ? '生成全商店 4 尺寸'
+                        : 'Generate 4 store sizes'
+                      : sizePack === 'multi-channel'
+                        ? isZh
+                          ? '生成全渠道 3 尺寸'
+                          : 'Generate 3 channel sizes'
+                        : isZh
+                          ? '生成同款单图'
+                          : 'Generate creative'}
+                </span>
               </Button>
 
-              <Button
-                variant="plain"
-                type="button"
-                className="om-ads-recreate-upsell"
-                disabled={uploading}
-                onClick={() => {
-                  reportAdsClick('ads_recreate', 'open_studio', {
-                    templateId: template.id,
-                    sceneId: targetScenarioId,
-                  });
-                  onUpgradeToKit(targetScenarioId, payload);
-                }}
-              >
-                <span className="om-ads-recreate-upsell-copy">
-                  <strong>{isZh ? '扩展为整套卖货物料' : 'Expand into full campaign kit'}</strong>
-                  <small>{isZh ? '主图 · 详情页 · 短片 · 社媒' : 'Hero · Detail · Video · Social'}</small>
-                </span>
-                <RemixIcon name="arrow-right-line" size={16} />
-              </Button>
+              {onUpgradeToKit && (
+                <Button
+                  variant="plain"
+                  type="button"
+                  className="om-ads-recreate-upsell"
+                  disabled={uploading}
+                  onClick={() => {
+                    reportAdsClick('ads_recreate', 'open_studio', {
+                      templateId: template.id,
+                      sceneId: targetScenarioId,
+                    });
+                    onUpgradeToKit(targetScenarioId, payload);
+                  }}
+                >
+                  <span className="om-ads-recreate-upsell-copy">
+                    <strong>
+                      {isGameTemplate
+                        ? isZh
+                          ? '扩展为游戏宣发全套'
+                          : 'Expand into full game launch kit'
+                        : isZh
+                          ? '扩展为整套卖货物料'
+                          : 'Expand into full campaign kit'}
+                    </strong>
+                    <small>
+                      {isGameTemplate
+                        ? isZh
+                          ? '商店封面 · 实机截图 · 预告片 · 社媒'
+                          : 'Covers · Store Shots · Trailer · Social'
+                        : isZh
+                          ? '主图 · 详情页 · 短片 · 社媒'
+                          : 'Hero · Detail · Video · Social'}
+                    </small>
+                  </span>
+                  <RemixIcon name="arrow-right-line" size={16} />
+                </Button>
+              )}
             </div>
           </div>
         </Dialog.Popup>

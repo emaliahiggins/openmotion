@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { Button } from 'open-design-ui/button';
 import type { ScenarioId } from '../../../shared/scenarios';
 import { useI18n } from '../i18n/I18n';
@@ -13,6 +13,7 @@ import { AdsTemplateRecreateDialog, type RecreateSinglePayload } from './AdsTemp
 import { curatedAdTemplates, type CuratedAdTemplate } from './curatedAdTemplates';
 import { curatedAdTemplatesExtra } from './curatedAdTemplatesExtra';
 import { curatedConversionTemplates } from './curatedConversionTemplates';
+import { GAME_WIDE_TEMPLATE_IDS, gameMarketingTemplates } from './gameMarketingTemplates';
 import {
   flagshipSuiteTemplates,
   S_TIER_ORDER_INDEX,
@@ -65,6 +66,7 @@ const CURATED_MOBILE_TALL_IDS = new Set([
 
 export type AdsCollectionTabId =
   | 'all'
+  | 'game'
   | 'acquire'
   | 'convert'
   | 'promo'
@@ -78,6 +80,7 @@ type CollectionTab = {
 
 const COLLECTION_TABS: readonly CollectionTab[] = [
   { id: 'all', zhLabel: '全部', enLabel: 'All' },
+  { id: 'game', zhLabel: '游戏宣发', enLabel: 'Game Marketing' },
   { id: 'acquire', zhLabel: '拉新种草', enLabel: 'Acquire & UGC' },
   { id: 'convert', zhLabel: '卖点转化', enLabel: 'Convert & Proof' },
   { id: 'promo', zhLabel: '大促逼单', enLabel: 'Promo & Offers' },
@@ -85,7 +88,7 @@ const COLLECTION_TABS: readonly CollectionTab[] = [
 ];
 
 /** Classifies every S-tier commercial template into one mutually exclusive marketing stage. */
-function classifyCuratedStage(item: CuratedAdTemplate): Exclude<AdsCollectionTabId, 'all'> {
+function classifyCuratedStage(item: CuratedAdTemplate): Exclude<AdsCollectionTabId, 'all' | 'game'> {
   return S_TIER_STAGE_BY_ID.get(item.id) ?? 'launch';
 }
 
@@ -185,7 +188,7 @@ function resolveItemFormat(item: UnifiedCollectionItem): TemplateFormatSpec {
       ? FORMAT_SPECS['mobile-9-16']
       : FORMAT_SPECS['desktop-16-9'];
   }
-  if (WIDE_CURATED_SUITE_IDS.has(item.curated.id)) {
+  if (WIDE_CURATED_SUITE_IDS.has(item.curated.id) || GAME_WIDE_TEMPLATE_IDS.has(item.curated.id)) {
     return FORMAT_SPECS['desktop-16-9'];
   }
   if (CURATED_SQUARE_IDS.has(item.curated.id) || SQUARE_CURATED_SUITE_IDS.has(item.curated.id)) {
@@ -423,6 +426,7 @@ function CollectionCinemaCard({
 }
 
 export function AdsTemplateCollection({
+  defaultTab = 'all',
   onSelectSkill,
   onOpenScenario,
   onCreate,
@@ -430,13 +434,18 @@ export function AdsTemplateCollection({
   root?: RefObject<HTMLElement | null>;
   active?: boolean;
   activeSkillId?: string | null;
+  defaultTab?: AdsCollectionTabId;
   onSelectSkill: (skillId: string) => void;
   onOpenScenario?: (id: ScenarioId) => void;
   onCreate?: (destination: StudioDestination, draft?: AssetDraft) => void;
 }) {
   const { locale } = useI18n();
   const isZh = locale.toLowerCase().startsWith('zh');
-  const [tab, setTab] = useState<AdsCollectionTabId>('all');
+  const [tab, setTab] = useState<AdsCollectionTabId>(defaultTab);
+  useEffect(() => {
+    setTab(defaultTab);
+    setExpanded(false);
+  }, [defaultTab]);
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [recreateTarget, setRecreateTarget] = useState<{
@@ -458,10 +467,12 @@ export function AdsTemplateCollection({
       curated: item,
     });
 
-    const curatedByStage = (stage: Exclude<AdsCollectionTabId, 'all'>): UnifiedCollectionItem[] =>
+    const curatedByStage = (stage: Exclude<AdsCollectionTabId, 'all' | 'game'>): UnifiedCollectionItem[] =>
       sTierCuratedPool
         .filter(item => classifyCuratedStage(item) === stage)
         .map(toCuratedItem);
+
+    const gameItems: UnifiedCollectionItem[] = gameMarketingTemplates.map(toCuratedItem);
 
     const cinemaItems: UnifiedCollectionItem[] = productCinemas.map(cinema => ({
       key: `cinema:${cinema.id}`,
@@ -521,6 +532,7 @@ export function AdsTemplateCollection({
 
     return {
       all: featuredMix,
+      game: gameItems,
       acquire: acquireItems,
       convert: convertItems,
       promo: promoItems,
@@ -567,11 +579,22 @@ export function AdsTemplateCollection({
 
   const handleCreateSingleFromModal = (payload: RecreateSinglePayload) => {
     const basePrompt = isZh ? payload.template.promptZh : payload.template.promptEn;
+    const sizePackLine =
+      payload.sizePack === 'multi-store'
+        ? isZh
+          ? '多尺寸套餐：全商店 4 尺寸（1024×500 / 462×174 / 1:1 / 9:16）'
+          : 'Size pack: All 4 store sizes (1024×500, 462×174, 1:1, 9:16)'
+        : payload.sizePack === 'multi-channel'
+          ? isZh
+            ? '多尺寸套餐：全渠道 3 尺寸（16:9 / 3:4 / 9:16）'
+            : 'Size pack: All 3 channel ratios (16:9, 3:4, 9:16)'
+          : '';
     const customLines = [
       isZh ? `品牌 / 商品：${payload.brand}` : `Brand / Product: ${payload.brand}`,
       payload.sellingPoint ? (isZh ? `核心卖点：${payload.sellingPoint}` : `Selling point: ${payload.sellingPoint}`) : '',
       payload.priceTag ? (isZh ? `价格/优惠标：${payload.priceTag}` : `Offer badge: ${payload.priceTag}`) : '',
       isZh ? `输出比例：${payload.aspect}` : `Aspect ratio: ${payload.aspect}`,
+      sizePackLine,
       basePrompt,
     ].filter(Boolean).join('\n');
     setRecreateTarget(null);
@@ -601,6 +624,8 @@ export function AdsTemplateCollection({
       idea: payload.sellingPoint,
       salePrice: payload.priceTag || undefined,
       aspect: payload.aspect,
+      sizePack: payload.sizePack,
+      isGameSeed: payload.template.id.startsWith('game-tpl-'),
       sourceTemplateId: payload.template.id,
       sourceTemplateTitle: isZh ? payload.template.titleZh : payload.template.titleEn,
       sourceTemplatePoster: payload.template.poster,
@@ -745,7 +770,7 @@ export function AdsTemplateCollection({
           initialAspect={recreateTarget.aspect}
           onClose={() => setRecreateTarget(null)}
           onCreateSingle={handleCreateSingleFromModal}
-          onUpgradeToKit={handleUpgradeToKitFromModal}
+          onUpgradeToKit={onOpenScenario ? handleUpgradeToKitFromModal : undefined}
           onOpenSkill={onSelectSkill}
         />
       )}

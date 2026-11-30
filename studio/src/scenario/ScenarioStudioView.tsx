@@ -36,6 +36,79 @@ import {
   reportAdsReferenceUpload,
   reportAdsWorkbenchPageView,
 } from './adsTracking';
+import { gameMarketingArtwork } from './gameMarketingTemplates';
+
+type OpenGameQuickItem = {
+  id: string;
+  title: string;
+  genreZh: string;
+  genreEn: string;
+  poster: string;
+  heroZh: string;
+  heroEn: string;
+  settingZh: string;
+  settingEn: string;
+  moodZh: string;
+  moodEn: string;
+};
+
+const OPENGAME_QUICK_GAMES: readonly OpenGameQuickItem[] = [
+  {
+    id: 'pale-meridian',
+    title: 'PALE MERIDIAN',
+    genreZh: '暗黑科幻冒险',
+    genreEn: 'Dark Sci-Fi',
+    poster: gameMarketingArtwork.monolithCover,
+    heroZh: '红围巾雪地独行骑士',
+    heroEn: 'crimson-scarf lone rider',
+    settingZh: '暴雪峡谷与发光黄金巨构',
+    settingEn: 'snowy canyon & golden monolith',
+    moodZh: '宏大孤寂 · 史诗商店封面',
+    moodEn: 'epic atmospheric key art',
+  },
+  {
+    id: 'emberfall',
+    title: 'EMBERFALL',
+    genreZh: '魂系动作 RPG',
+    genreEn: 'Action RPG',
+    poster: gameMarketingArtwork.emberfallPromo,
+    heroZh: '熔岩巨剑暗黑骑士',
+    heroEn: 'molten-blade dark knight',
+    settingZh: '火山遗迹与灰烬巨人 Boss',
+    settingEn: 'volcanic ruins & ash-golem boss',
+    moodZh: '高燃 Boss 战 · 实机商店卖点',
+    moodEn: 'intense boss fight showcase',
+  },
+  {
+    id: 'kitefall',
+    title: 'KITEFALL',
+    genreZh: '浮空岛冒险',
+    genreEn: 'Sky Adventure',
+    poster: gameMarketingArtwork.kitefallStore,
+    heroZh: '御风女剑士与光刃',
+    heroEn: 'wind-borne swordswoman',
+    settingZh: '金色日落浮空岛与古遗迹',
+    settingEn: 'sunlit floating sky islands',
+    moodZh: '轻快自由 · 30s 横竖预告片',
+    moodEn: 'joyful golden-hour trailer',
+  },
+  {
+    id: 'starfall-moba',
+    title: 'STARFALL MOBA',
+    genreZh: '竞技试玩买量',
+    genreEn: 'Arena Playable',
+    poster: gameMarketingArtwork.starfallShot,
+    heroZh: '星际英雄小队团战',
+    heroEn: 'sci-fi arena squad clash',
+    settingZh: '霓虹星陨竞技场',
+    settingEn: 'neon starfall battleground',
+    moodZh: '3 秒强钩子 · 15s 可玩试玩广告',
+    moodEn: '3s hook · 15s playable UA ad',
+  },
+];
+
+type OutputSizePackId = 'single' | 'multi-store' | 'multi-channel';
+type OutputLocalePackId = 'default' | 'bilingual' | 'global-3';
 
 const AUTOSAVE_DELAY_MS = 800;
 const hiddenStudioPresets = new Set(['bf-keyboard', 'design-saas', 'motion-reel', 'gemini-3d', 'inf-review']);
@@ -212,7 +285,13 @@ export function ScenarioStudioView({
   const [brandAccent, setBrandAccent] = useState<string>(BRAND_PRESET_PALETTES[0].primary);
   const [activeKindFilter, setActiveKindFilter] = useState<'all' | CampaignCreativeKind>('all');
   const [openRailStep, setOpenRailStep] = useState<1 | 2 | 3>(1);
-  const [sourceMode, setSourceMode] = useState<'upload' | 'url'>(() => (usesProduct ? 'upload' : 'url'));
+  const [sourceMode, setSourceMode] = useState<'upload' | 'url' | 'game'>(() => (usesProduct ? 'upload' : 'url'));
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
+  const [gameHero, setGameHero] = useState('');
+  const [gameSetting, setGameSetting] = useState('');
+  const [gameMood, setGameMood] = useState('');
+  const [outputSizePack, setOutputSizePack] = useState<OutputSizePackId>('single');
+  const [outputLocalePack, setOutputLocalePack] = useState<OutputLocalePackId>('default');
   const [showOfferFields, setShowOfferFields] = useState(false);
   const [lightboxCard, setLightboxCard] = useState<CampaignCreativeCard | null>(null);
   const [previewPoolItem, setPreviewPoolItem] = useState<PoolItem | null>(null);
@@ -259,13 +338,33 @@ export function ScenarioStudioView({
     }
 
     const patch: Record<string, string> = {};
-    if (seed.url) {
+    if (seed.isGameSeed) {
+      setSourceMode('game');
+      const matchedGame =
+        OPENGAME_QUICK_GAMES.find(g => g.title.toLowerCase() === (seed.brand ?? '').toLowerCase()) ??
+        OPENGAME_QUICK_GAMES[0];
+      setSelectedGameId(matchedGame.id);
+      setGameHero(isZh ? matchedGame.heroZh : matchedGame.heroEn);
+      setGameSetting(isZh ? matchedGame.settingZh : matchedGame.settingEn);
+      setGameMood(isZh ? matchedGame.moodZh : matchedGame.moodEn);
+      setOutputSizePack(
+        seed.sizePack === 'multi-store' || seed.sizePack === 'multi-channel'
+          ? seed.sizePack
+          : 'multi-store',
+      );
+    } else if (seed.url) {
       setQuickUrl(seed.url);
       setSourceMode('url');
       const parsed = parseQuickProductUrl(seed.url, scenario.id, isZh);
       if (parsed) Object.assign(patch, parsed.patch);
+      setOutputSizePack(seed.sizePack === 'multi-channel' ? 'multi-channel' : 'single');
     } else {
       setSourceMode(usesProduct ? 'upload' : 'url');
+      setOutputSizePack(
+        seed.sizePack === 'multi-store' || seed.sizePack === 'multi-channel'
+          ? seed.sizePack
+          : 'single',
+      );
     }
     setShowOfferFields(false);
     if (seed.brand) {
@@ -486,6 +585,50 @@ export function ScenarioStudioView({
     }
   };
 
+  const applyOpenGamePreset = (game: OpenGameQuickItem) => {
+    setSelectedGameId(game.id);
+    const heroText = isZh ? game.heroZh : game.heroEn;
+    const settingText = isZh ? game.settingZh : game.settingEn;
+    const moodText = isZh ? game.moodZh : game.moodEn;
+    setGameHero(heroText);
+    setGameSetting(settingText);
+    setGameMood(moodText);
+    setOutputSizePack('multi-store');
+    const composedIdea = isZh
+      ? `${game.title}（${game.genreZh}）：主角 ${heroText}，场景 ${settingText}，氛围 ${moodText}；一次输出全商店比例（1024×500 / 462×174 / 1:1 / 9:16）。`
+      : `${game.title} (${game.genreEn}): hero ${heroText}, setting ${settingText}, mood ${moodText}; generate all store ratios (1024×500, 462×174, 1:1, 9:16).`;
+    const patch: Record<string, string> = { idea: composedIdea };
+    if (briefFieldIds.has('productName')) patch.productName = game.title;
+    if (briefFieldIds.has('brandName')) patch.brandName = game.title;
+    if (briefFieldIds.has('personaName')) patch.personaName = game.title;
+    update(patch);
+    const nextVisual: PersistedVisualSeed = {
+      sourceTemplateId: `opengame:${game.id}`,
+      sourceTemplateTitle: game.title,
+      sourceTemplatePoster: game.poster,
+      brand: game.title,
+    };
+    setVisualSeed(nextVisual);
+    saveRunVisualSeed(scenario.id, nextVisual);
+    toast.showToast(
+      isZh ? `已从 OpenGame 载入「${game.title}」（0 次上传）` : `Loaded "${game.title}" from OpenGame (0 uploads)`,
+      'info',
+      'feedback',
+    );
+  };
+
+  const syncGameBlanksToIdea = (nextHero: string, nextSetting: string, nextMood: string) => {
+    const title = customBrandLabel || 'GAME';
+    const pieces = [
+      nextHero ? (isZh ? `主角：${nextHero}` : `Hero: ${nextHero}`) : '',
+      nextSetting ? (isZh ? `场景：${nextSetting}` : `Setting: ${nextSetting}`) : '',
+      nextMood ? (isZh ? `氛围：${nextMood}` : `Mood: ${nextMood}`) : '',
+    ].filter(Boolean);
+    if (pieces.length) {
+      update({ idea: `${title} — ${pieces.join(' · ')}` });
+    }
+  };
+
   const applyFirstPreset = () => {
     const preset = presets[0];
     if (!preset) return;
@@ -618,8 +761,29 @@ export function ScenarioStudioView({
         toast.showToast(t('Could not save brief revision.'), 'error', 'feedback');
         return;
       }
+      const packSpec =
+        outputSizePack === 'multi-store'
+          ? isZh
+            ? '【多尺寸套餐】一次延展全商店 4 尺寸：1024×500 横幅、462×174 商店横图、1:1 图标方图、9:16 竖版封面。'
+            : '[Size Pack] Output all 4 store placements: 1024×500 hero, 462×174 capsule, 1:1 square icon, 9:16 vertical.'
+          : outputSizePack === 'multi-channel'
+            ? isZh
+              ? '【多尺寸套餐】一次延展全渠道 3 尺寸：16:9 Web 官网、3:4 小红书种草、9:16 抖音/TikTok 竖屏。'
+              : '[Size Pack] Output all 3 channel ratios: 16:9 Web hero, 3:4 social card, 9:16 vertical feed.'
+            : '';
+      const localeSpec =
+        outputLocalePack === 'bilingual'
+          ? isZh
+            ? '【本地化版本】同步输出中文 + 英文双语排版版本。'
+            : '[Localization] Deliver synchronized Chinese + English typography variants.'
+          : outputLocalePack === 'global-3'
+            ? isZh
+              ? '【出海多语本地化】同步输出 EN / JP / KR 三语投放版本。'
+              : '[Localization] Deliver global EN / JP / KR localized ad variants.'
+            : '';
+      const effectiveIdea = [latest.current.idea?.trim(), packSpec, localeSpec].filter(Boolean).join('\n');
       if (onRunInSuperAgent) {
-        const started = await onRunInSuperAgent(latest.current.idea);
+        const started = await onRunInSuperAgent(effectiveIdea);
         if (started) {
           reportAdsClick('ads_workbench', 'create_asset', { sceneId: scenario.id });
           const task: AgentTask = { chatId: started.chatId, runId: started.runId, state: 'running' };
@@ -631,7 +795,7 @@ export function ScenarioStudioView({
         }
         return;
       }
-      if (await onCopyAgentPrompt(latest.current.idea)) {
+      if (await onCopyAgentPrompt(effectiveIdea)) {
         reportAdsClick('ads_workbench', 'create_asset', { sceneId: scenario.id });
         setHandedOffAt(Date.now());
       }
@@ -1004,7 +1168,7 @@ export function ScenarioStudioView({
               {/* Clean Inline 3-Step Flow Trail (No Stacked Horizontal Bars) */}
               <nav className="om-ads-flow-stepper" aria-label={isZh ? '生成步骤' : 'Creation steps'}>
                 {([
-                  { num: 1 as const, zh: '放商品', en: 'Product' },
+                  { num: 1 as const, zh: sourceMode === 'game' ? '选游戏' : '放商品', en: sourceMode === 'game' ? 'Game' : 'Product' },
                   { num: 2 as const, zh: '选风格', en: 'Style' },
                   { num: 3 as const, zh: '选成品', en: 'Output' },
                 ]).map((step, idx) => {
@@ -1061,9 +1225,9 @@ export function ScenarioStudioView({
                 <div className="om-ads-flow-pane">
                   <div className="om-ads-rail-block">
                     <div className="om-ads-rail-subhead">
-                      <span>{isZh ? '商品素材' : 'Product'}</span>
-                      {usesProduct ? (
-                        <div className="om-ads-source-switch" role="tablist" aria-label={isZh ? '商品导入方式' : 'Import mode'}>
+                      <span>{sourceMode === 'game' ? (isZh ? 'OpenGame 直选' : 'OpenGame') : isZh ? '商品素材' : 'Product'}</span>
+                      <div className="om-ads-source-switch" role="tablist" aria-label={isZh ? '素材导入方式' : 'Import mode'}>
+                        {usesProduct && (
                           <Button
                             variant="plain"
                             type="button"
@@ -1073,29 +1237,101 @@ export function ScenarioStudioView({
                           >
                             {isZh ? '传图' : 'Photo'}
                           </Button>
-                          <Button
-                            variant="plain"
-                            type="button"
-                            role="tab"
-                            aria-selected={sourceMode === 'url'}
-                            onClick={() => setSourceMode('url')}
-                          >
-                            {isZh ? '贴链接' : 'URL'}
-                          </Button>
-                        </div>
-                      ) : urlSamples[0] ? (
+                        )}
                         <Button
                           variant="plain"
                           type="button"
-                          className="om-ads-rail-link"
-                          onClick={() => handleImportUrl(urlSamples[0].url)}
+                          role="tab"
+                          aria-selected={sourceMode === 'url'}
+                          onClick={() => setSourceMode('url')}
                         >
-                          {isZh ? '试填示例' : 'Sample'}
+                          {isZh ? '贴链接' : 'URL'}
                         </Button>
-                      ) : null}
+                        <Button
+                          variant="plain"
+                          type="button"
+                          role="tab"
+                          aria-selected={sourceMode === 'game'}
+                          onClick={() => setSourceMode('game')}
+                        >
+                          {isZh ? '我的游戏' : 'Games'}
+                        </Button>
+                      </div>
                     </div>
 
-                    {sourceMode === 'upload' && usesProduct ? (
+                    {sourceMode === 'game' ? (
+                      <div className="om-ads-game-picker-wrap">
+                        <div className="om-ads-game-picker" role="listbox" aria-label={isZh ? '选择我的游戏' : 'Pick your game'}>
+                          {OPENGAME_QUICK_GAMES.map(game => {
+                            const activeGame = selectedGameId === game.id;
+                            return (
+                              <Button
+                                key={game.id}
+                                variant="plain"
+                                type="button"
+                                role="option"
+                                aria-selected={activeGame}
+                                className="om-ads-game-option"
+                                onClick={() => applyOpenGamePreset(game)}
+                              >
+                                <img src={game.poster} alt="" className="om-ads-game-option-thumb" />
+                                <span className="om-ads-game-option-copy">
+                                  <strong>{game.title}</strong>
+                                  <small>{isZh ? game.genreZh : game.genreEn}</small>
+                                </span>
+                              </Button>
+                            );
+                          })}
+                        </div>
+                        <div className="om-ads-game-blanks">
+                          <label className="om-ads-game-blank-row">
+                            <span className="om-ads-game-blank-tag">{isZh ? '主角' : 'Hero'}</span>
+                            <input
+                              type="text"
+                              className="om-ads-game-blank-input"
+                              aria-label={isZh ? '主角或核心画面' : 'Hero / focal visual'}
+                              value={gameHero}
+                              placeholder={isZh ? '主角 / 核心画面（如 御风女剑士）' : 'Hero / focal visual'}
+                              onChange={event => {
+                                const next = event.target.value;
+                                setGameHero(next);
+                                syncGameBlanksToIdea(next, gameSetting, gameMood);
+                              }}
+                            />
+                          </label>
+                          <label className="om-ads-game-blank-row">
+                            <span className="om-ads-game-blank-tag">{isZh ? '场景' : 'World'}</span>
+                            <input
+                              type="text"
+                              className="om-ads-game-blank-input"
+                              aria-label={isZh ? '游戏场景' : 'Setting'}
+                              value={gameSetting}
+                              placeholder={isZh ? '世界观场景（如 金色日落浮空岛）' : 'World setting'}
+                              onChange={event => {
+                                const next = event.target.value;
+                                setGameSetting(next);
+                                syncGameBlanksToIdea(gameHero, next, gameMood);
+                              }}
+                            />
+                          </label>
+                          <label className="om-ads-game-blank-row">
+                            <span className="om-ads-game-blank-tag">{isZh ? '氛围' : 'Mood'}</span>
+                            <input
+                              type="text"
+                              className="om-ads-game-blank-input"
+                              aria-label={isZh ? '视觉氛围与卖点' : 'Mood'}
+                              value={gameMood}
+                              placeholder={isZh ? '视觉氛围（如 史诗暗黑 / 3 秒动作钩子）' : 'Visual mood & hook'}
+                              onChange={event => {
+                                const next = event.target.value;
+                                setGameMood(next);
+                                syncGameBlanksToIdea(gameHero, gameSetting, next);
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    ) : sourceMode === 'upload' && usesProduct ? (
                       <StudioProductPicker selected={product} onSelect={next => void selectProduct(next)} toast={toast} />
                     ) : (
                       <div className="om-ads-url-wrap">
@@ -1104,7 +1340,7 @@ export function ScenarioStudioView({
                           <input
                             type="text"
                             value={quickUrl}
-                            placeholder={isZh ? '粘贴官网 / 电商商品链接…' : 'Paste product or store URL…'}
+                            placeholder={isZh ? '粘贴官网 / 电商或 Steam / TapTap 链接…' : 'Paste product, store, or game URL…'}
                             onChange={event => setQuickUrl(event.target.value)}
                             onKeyDown={event => {
                               if (event.key === 'Enter') {
@@ -1303,9 +1539,67 @@ export function ScenarioStudioView({
                     </div>
                   </div>
 
+                  {/* Multi-Size Pack & Localization (Rezona + Layer + Playturbo) */}
+                  <div className="om-ads-rail-block">
+                    <div className="om-ads-rail-subhead">
+                      <span>{isZh ? '多尺寸套餐' : 'Multi-size pack'}</span>
+                      <span className="om-ads-pack-spec-hint">
+                        {outputSizePack === 'multi-store'
+                          ? '1024×500 · 462×174 · 1:1 · 9:16'
+                          : outputSizePack === 'multi-channel'
+                            ? '16:9 · 3:4 · 9:16'
+                            : isZh
+                              ? '默认比例'
+                              : 'Default ratio'}
+                      </span>
+                    </div>
+                    <div className="om-ads-pack-chips" role="group" aria-label={isZh ? '多尺寸套餐' : 'Output size pack'}>
+                      {([
+                        { id: 'single' as const, zh: '标准单比例', en: 'Single' },
+                        { id: 'multi-store' as const, zh: '全商店 4 尺寸', en: '4 Store Sizes' },
+                        { id: 'multi-channel' as const, zh: '全渠道 3 尺寸', en: '3 Channel Sizes' },
+                      ]).map(pack => (
+                        <Button
+                          key={pack.id}
+                          variant="plain"
+                          type="button"
+                          className="om-ads-pack-chip"
+                          aria-pressed={outputSizePack === pack.id}
+                          onClick={() => setOutputSizePack(pack.id)}
+                        >
+                          {isZh ? pack.zh : pack.en}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="om-ads-rail-block">
+                    <div className="om-ads-rail-subhead">
+                      <span>{isZh ? '出海多语本地化' : 'Localization'}</span>
+                    </div>
+                    <div className="om-ads-pack-chips" role="group" aria-label={isZh ? '出海多语本地化' : 'Localization'}>
+                      {([
+                        { id: 'default' as const, zh: '原语言', en: 'Original' },
+                        { id: 'bilingual' as const, zh: '中英双语', en: 'EN + ZH' },
+                        { id: 'global-3' as const, zh: 'EN · JP · KR', en: 'EN · JP · KR' },
+                      ]).map(loc => (
+                        <Button
+                          key={loc.id}
+                          variant="plain"
+                          type="button"
+                          className="om-ads-pack-chip"
+                          aria-pressed={outputLocalePack === loc.id}
+                          onClick={() => setOutputLocalePack(loc.id)}
+                        >
+                          {isZh ? loc.zh : loc.en}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="om-ads-flow-recap">
                     <div>
-                      <span>{isZh ? '商品' : 'Product'}</span>
+                      <span>{sourceMode === 'game' ? (isZh ? '游戏' : 'Game') : isZh ? '商品' : 'Product'}</span>
                       <strong>{values.productName?.trim() || values.brandName?.trim() || visualSeed?.brand || (isZh ? '默认示例' : 'Sample')}</strong>
                     </div>
                     <div>

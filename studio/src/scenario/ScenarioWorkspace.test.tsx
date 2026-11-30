@@ -8,6 +8,7 @@ import type { ScenarioRun, ScenarioRunSummary, StepIteration } from '../../../sh
 import { findScenario, scenarioDefinitions, scenarioSkills } from '../../../shared/scenarios';
 import { studioScenes } from '../../../shared/studio-catalog';
 import { I18nProvider } from '../i18n/I18n';
+import { setCloudFeatureOverridesForTest } from '../utils/cloudFeatures';
 import { IterationHistory } from './IterationHistory';
 import { ScenarioHub } from './ScenarioHub';
 import { buildShowcaseSlides } from './ScenarioStage';
@@ -1651,5 +1652,59 @@ describe('ScenarioWorkspace', () => {
 
     expect(totalSteps).toBe(27);
     expect(seenPosters.size).toBe(27);
+  });
+
+  it('routes Ads Studio CTAs to media creation instead of gated /scenarios/* when Cloud P1 disables workflows', async () => {
+    setCloudFeatureOverridesForTest({ workflows: false });
+    const onOpenScenario = vi.fn();
+    const onCreate = vi.fn();
+    try {
+      await act(async () => {
+        root.render(
+          <I18nProvider initialLocale="zh-CN">
+            <ScenarioHub
+              category={null}
+              active
+              isMarketingRoute
+              onCategory={vi.fn()}
+              onOpenScenario={onOpenScenario}
+              onExplore={vi.fn()}
+              onCreate={onCreate}
+            />
+          </I18nProvider>,
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const heroPrimary = container.querySelector<HTMLButtonElement>('.om-fr-hero-actions .om-fr-primary-cta');
+      expect(heroPrimary).toBeTruthy();
+      await act(async () => {
+        heroPrimary!.click();
+      });
+      expect(onOpenScenario).not.toHaveBeenCalled();
+      expect(onCreate).toHaveBeenCalledTimes(1);
+      expect(onCreate.mock.calls[0][0].scene.id).toBe('text-to-image');
+
+      const kitCard = container.querySelector<HTMLElement>('[data-scenario-card="motion-full-chain"]');
+      expect(kitCard).toBeTruthy();
+      await act(async () => {
+        kitCard!.click();
+      });
+      expect(onOpenScenario).not.toHaveBeenCalled();
+      expect(onCreate).toHaveBeenCalledTimes(2);
+      expect(onCreate.mock.calls[1][0].scene.id).toBe('text-to-video');
+
+      // Opening a template recreate dialog in Cloud P1 hides the workflow upsell button.
+      const showcaseCard = container.querySelector<HTMLButtonElement>('.om-fr-showcase-card');
+      expect(showcaseCard).toBeTruthy();
+      await act(async () => {
+        showcaseCard!.click();
+      });
+      expect(document.querySelector('.om-ads-recreate-dialog')).toBeTruthy();
+      expect(document.querySelector('.om-ads-recreate-upsell')).toBeNull();
+    } finally {
+      setCloudFeatureOverridesForTest(null);
+    }
   });
 });

@@ -10,6 +10,7 @@ export const studioScenes = [
   { id: 'marketing', label: 'Marketing', zhLabel: '新品发布', icon: 'sparkling-line' },
   { id: 'social', label: 'Social', zhLabel: '达人口播', icon: 'user-3-line' },
   { id: 'film', label: 'Film', zhLabel: '品牌短片', icon: 'film-line' },
+  { id: 'game', label: 'Game Launch', zhLabel: '游戏宣发', icon: 'gamepad-line' },
 ] as const;
 
 export type StudioSceneId = typeof studioScenes[number]['id'];
@@ -76,7 +77,7 @@ export const scenarioStudios: Record<ScenarioId, ScenarioStudio> = {
     zhEtaLabel: '约 2–3 分钟',
     inputHint: 'Drop a product link or photo and set your offer. Swap your product straight into the full sales kit.',
     zhInputHint: '上传商品图或贴商品链接，定好折扣卖点，直接替换成你的全套带货物料。',
-    scenes: ['ecommerce', 'marketing'],
+    scenes: ['ecommerce', 'marketing', 'game'],
     styleLabel: 'Visual direction',
     zhStyleLabel: '电商视觉风格',
     styleOptions: [
@@ -137,7 +138,7 @@ export const scenarioStudios: Record<ScenarioId, ScenarioStudio> = {
     zhEtaLabel: '约 3 分钟',
     inputHint: 'Describe your product launch or drop your site link to assemble a cohesive launch page, visuals, and video.',
     zhInputHint: '填好产品卖点或官网链接，一次生成风格统一的新品落地页、配图、宣传片与首发文案。',
-    scenes: ['marketing', 'ecommerce'],
+    scenes: ['marketing', 'ecommerce', 'game'],
     styleLabel: 'Landing page aesthetic',
     zhStyleLabel: '落地页设计风格',
     styleOptions: [
@@ -168,7 +169,7 @@ export const scenarioStudios: Record<ScenarioId, ScenarioStudio> = {
     zhEtaLabel: '约 3–4 分钟',
     inputHint: 'Describe the mood and story arc. We assemble storyboard frames, motion film, soundtrack, and posts.',
     zhInputHint: '输入故事主线与画面调性，自动串联分镜、动效成片、配乐与宣发帖。',
-    scenes: ['film', 'social'],
+    scenes: ['film', 'social', 'game'],
     styleLabel: 'Film look',
     zhStyleLabel: '成片视觉调性',
     styleOptions: [
@@ -198,7 +199,7 @@ export const scenarioStudios: Record<ScenarioId, ScenarioStudio> = {
     zhEtaLabel: '约 2–3 分钟',
     inputHint: 'Describe the interactive visual or shader effect to get runnable code animation, stills, and video.',
     zhInputHint: '描述你想做的交互粒子、数据或代码动效，一次拿到可运行代码页、关键帧与分享视频。',
-    scenes: ['film', 'marketing'],
+    scenes: ['film', 'marketing', 'game'],
     styleLabel: 'Visual shader style',
     zhStyleLabel: '动效风格预设',
     styleOptions: [

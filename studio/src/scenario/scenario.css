@@ -9747,8 +9747,8 @@ div.om-studio-output:hover {
 
 @keyframes om-fr-card-swap {
   from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
+    opacity: 0.78;
+    transform: translateY(5px) scale(0.992);
   }
   to {
     opacity: 1;
@@ -10746,7 +10746,7 @@ div.om-studio-output:hover {
 .om-ads-recreate-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 220;
   background: color-mix(in srgb, var(--motion-scrim-solid) 78%, transparent);
   backdrop-filter: blur(8px);
 }
@@ -10759,7 +10759,7 @@ div.om-studio-output:hover {
   top: calc(50% + var(--om-desktop-safe-top, 0px) / 2);
   left: 50%;
   transform: translate(-50%, -50%);
-  z-index: 81;
+  z-index: 221;
   width: min(860px, calc(100vw - 32px));
   max-height: min(calc(88dvh - var(--om-desktop-safe-top, 0px)), 660px);
   display: grid;
@@ -10767,7 +10767,7 @@ div.om-studio-output:hover {
   gap: 28px;
   padding: 24px;
   border-radius: 20px;
-  background: var(--motion-bg);
+  background: var(--motion-raised, var(--motion-bg));
   color: var(--motion-text);
   border: 1px solid var(--om-fr-whisper);
   box-shadow: 0 32px 80px color-mix(in srgb, var(--motion-scrim-solid) 56%, transparent);
@@ -11537,6 +11537,7 @@ div.om-studio-output:hover {
 .om-ads-source-switch {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 2px;
   padding: 2px;
   border-radius: 7px;
@@ -11544,7 +11545,7 @@ div.om-studio-output:hover {
 }
 
 .om-ads-source-switch button {
-  padding: 3px 8px;
+  padding: 3px 7px;
   border: 0;
   border-radius: 5px;
   background: transparent;
@@ -11552,6 +11553,7 @@ div.om-studio-output:hover {
   font-family: inherit;
   font-size: 11px;
   font-weight: var(--motion-weight-medium);
+  white-space: nowrap;
   cursor: pointer;
   transition: background 140ms var(--motion-ease-out), color 140ms var(--motion-ease-out);
 }
@@ -14145,4 +14147,225 @@ div.om-studio-output:hover {
   flex: 1;
   height: 1px;
   background: color-mix(in srgb, var(--motion-strong) 8%, transparent);
+}
+
+/* --- P0/P1 Upgrades: Hero Quick Samples, Multi-Size Packs & OpenGame 0-Upload Picker --- */
+.om-fr-proof-samples {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.om-fr-proof-samples-label {
+  color: var(--motion-dim);
+  font-size: var(--motion-text-xs);
+}
+
+.om-fr-proof-sample-chip {
+  height: 24px !important;
+  padding: 0 9px !important;
+  border-radius: var(--motion-radius-pill) !important;
+  border: 1px solid var(--om-fr-whisper) !important;
+  background: color-mix(in srgb, var(--motion-strong) 4%, transparent) !important;
+  color: var(--motion-muted) !important;
+  font-size: var(--motion-text-xs) !important;
+  font-weight: var(--motion-weight-medium) !important;
+  cursor: pointer;
+  transition: background var(--motion-duration-fast) var(--motion-ease-out),
+    border-color var(--motion-duration-fast) var(--motion-ease-out),
+    color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-fr-proof-sample-chip:hover {
+  background: color-mix(in srgb, var(--motion-strong) 9%, transparent) !important;
+  border-color: var(--om-fr-whisper-strong) !important;
+  color: var(--motion-strong) !important;
+}
+
+/* Recreate Dialog: Multi-Size Pack Toggle */
+.om-ads-recreate-pack-hint {
+  font-family: var(--motion-font-mono);
+  font-size: 10.5px;
+  color: var(--motion-dim);
+}
+
+.om-ads-recreate-pack-row {
+  display: flex;
+  margin-bottom: 6px;
+}
+
+.om-ads-recreate-pack-btn {
+  width: 100%;
+  height: 34px !important;
+  padding: 0 12px !important;
+  border-radius: 9px !important;
+  border: 1px solid color-mix(in srgb, var(--motion-strong) 14%, transparent) !important;
+  background: color-mix(in srgb, var(--motion-strong) 4%, transparent) !important;
+  color: var(--motion-text) !important;
+  font-size: var(--motion-text-xs) !important;
+  font-weight: var(--motion-weight-semibold) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color var(--motion-duration-fast) var(--motion-ease-out),
+    background var(--motion-duration-fast) var(--motion-ease-out),
+    color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-ads-recreate-pack-btn[aria-pressed="true"] {
+  background: var(--motion-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--motion-accent) 44%, transparent) !important;
+  color: var(--motion-accent) !important;
+}
+
+/* Workbench Step 1: OpenGame 0-Upload Quick Picker & Rezona-Style 3-Blank Game Fields */
+.om-ads-game-picker-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.om-ads-game-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.om-ads-game-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px !important;
+  border-radius: 10px !important;
+  border: 1px solid color-mix(in srgb, var(--motion-strong) 10%, transparent) !important;
+  background: color-mix(in srgb, var(--motion-strong) 3%, transparent) !important;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color var(--motion-duration-fast) var(--motion-ease-out),
+    background var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-ads-game-option:hover {
+  border-color: color-mix(in srgb, var(--motion-strong) 22%, transparent) !important;
+  background: color-mix(in srgb, var(--motion-strong) 6%, transparent) !important;
+}
+
+.om-ads-game-option[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--motion-accent) 48%, transparent) !important;
+  background: var(--motion-accent-soft) !important;
+}
+
+.om-ads-game-option-thumb {
+  width: 38px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: none;
+  background: var(--motion-inset);
+}
+
+.om-ads-game-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.om-ads-game-option-copy strong {
+  color: var(--motion-strong);
+  font-size: 11px;
+  font-weight: var(--motion-weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.om-ads-game-option-copy small {
+  color: var(--motion-muted);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.om-ads-game-blanks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.om-ads-game-blank-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--motion-strong) 4.5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--motion-strong) 8%, transparent);
+  transition: border-color 140ms var(--motion-ease-out), background 140ms var(--motion-ease-out);
+}
+
+.om-ads-game-blank-row:focus-within {
+  border-color: color-mix(in srgb, var(--motion-strong) 22%, transparent);
+  background: color-mix(in srgb, var(--motion-strong) 7%, transparent);
+}
+
+.om-ads-game-blank-tag {
+  flex: none;
+  color: var(--motion-dim);
+  font-size: 11px;
+  font-weight: var(--motion-weight-medium);
+  min-width: 28px;
+}
+
+.om-ads-game-blank-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--motion-strong);
+  font-family: var(--motion-font-sans);
+  font-size: 12px;
+  outline: none;
+}
+
+.om-ads-game-blank-input::placeholder {
+  color: var(--motion-dim);
+}
+
+/* Workbench Step 3: Output Multi-Size & Localization Chips */
+.om-ads-pack-spec-hint {
+  font-family: var(--motion-font-mono);
+  font-size: 10px;
+  color: var(--motion-dim);
+}
+
+.om-ads-pack-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.om-ads-pack-chip {
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid color-mix(in srgb, var(--motion-strong) 12%, transparent) !important;
+  background: color-mix(in srgb, var(--motion-strong) 3%, transparent) !important;
+  color: var(--motion-muted) !important;
+  font-size: 11.5px !important;
+  font-weight: var(--motion-weight-medium) !important;
+  cursor: pointer;
+}
+
+.om-ads-pack-chip[aria-pressed="true"] {
+  background: var(--motion-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--motion-accent) 44%, transparent) !important;
+  color: var(--motion-accent) !important;
+  font-weight: var(--motion-weight-semibold) !important;
 }

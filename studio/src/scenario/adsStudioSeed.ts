@@ -15,6 +15,8 @@ export type AdsStudioSeed = {
   originalPrice?: string;
   promoCode?: string;
   aspect?: string;
+  sizePack?: string;
+  isGameSeed?: boolean;
   batchCount?: number;
   sourceTemplateId?: string;
   sourceTemplateTitle?: string;
