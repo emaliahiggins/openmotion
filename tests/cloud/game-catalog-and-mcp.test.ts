@@ -594,7 +594,7 @@ describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmo
       [{ id: 'polyfork:crate', provider: 'polyfork', url: 'https://polyfork.dev/asset/crate', thumbnailUrl: 'https://polyfork.dev/t.png' }, 'model'],
       [{ id: 'threedassets:tree', provider: 'threedassets', url: 'https://3dassets.dev/assets/tree', thumbnailUrl: 'https://cdn.3dassets.dev/t.png' }, 'model'],
       [{ id: 'grab3d:car', provider: 'grab3d', url: 'https://grab3d.com/models/vehicles/car/', thumbnailUrl: 'https://grab3d.com/t.png' }, 'model'],
-      [{ id: 'blenderkit:lamp', provider: 'blenderkit', url: 'https://www.blenderkit.com/asset-gallery-detail/lamp/', thumbnailUrl: 'https://public.blenderkit.com/t.png' }, 'model'],
+      [{ id: 'blenderkit:lamp', provider: 'blenderkit', url: 'https://www.blendkit.com/asset-gallery-detail/lamp/', thumbnailUrl: 'https://public.blenderkit.com/t.png' }, 'model'],
       [{ id: 'gazebofuel:robot', provider: 'gazebofuel', url: 'https://app.gazebosim.org/owner/models/robot', thumbnailUrl: 'https://fuel.gazebosim.org/t.png' }, 'model'],
       [{ id: 'wikimediacommons:statue', provider: 'wikimediacommons', url: 'https://commons.wikimedia.org/wiki/File:Statue.glb', thumbnailUrl: 'https://thumb.wikimedia.org/t.png' }, 'model'],
       [{ id: 'opengameart:sword', provider: 'opengameart', url: 'https://opengameart.org/content/sword', thumbnailUrl: 'https://opengameart.org/t.png' }, 'sprite'],
@@ -605,6 +605,19 @@ describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmo
       const links = validateFreeAssetListingLinks(row, kind);
       assert.ok(links, `Expected valid allowlisted links for ${String(row.provider)}`);
     }
+
+    // A BlenderKit row exactly as the live upstream catalog returns it (2026-11-30): the page host is
+    // www.blendkit.com, which www.blenderkit.com now redirects to. It must survive validation.
+    const liveBlenderKitRow = {
+      id: 'blenderkit:7bea2b93-30ac-4ee2-8414-c5e1f712911e',
+      provider: 'blenderkit',
+      url: 'https://www.blendkit.com/asset-gallery-detail/7bea2b93-30ac-4ee2-8414-c5e1f712911e/',
+      thumbnailUrl: 'https://public.blenderkit.com/thumbnails/assets/8c2e3c079b2740348a466bf501b8a5f6/files/thumbnail_2fa6891f-27bc-4104-86a2-6f246b0be5d4.jpg',
+    };
+    assert.deepEqual(validateFreeAssetListingLinks(liveBlenderKitRow, 'model'), {
+      sourceUrl: liveBlenderKitRow.url,
+      thumbnailUrl: liveBlenderKitRow.thumbnailUrl,
+    });
 
     // Disallowed hosts, non-HTTPS, credentialed URLs, explicit ports, and provider mismatch must all return null
     const invalidCases: Array<[Record<string, unknown>, 'model' | 'sprite' | 'ui']> = [

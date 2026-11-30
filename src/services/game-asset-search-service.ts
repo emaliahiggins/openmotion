@@ -51,7 +51,9 @@ export const FREE_ASSET_PROVIDER_HOST_ALLOWLIST: Readonly<
     imageHosts: ['grab3d.com'],
   },
   blenderkit: {
-    pageHosts: ['www.blenderkit.com'],
+    // BlenderKit asset pages now live on www.blendkit.com (www.blenderkit.com answers 301 there),
+    // and the upstream catalog returns that host; thumbnails stay on public.blenderkit.com.
+    pageHosts: ['www.blendkit.com'],
     imageHosts: ['public.blenderkit.com'],
   },
   gazebofuel: {
@@ -128,7 +130,7 @@ export function validateFreeAssetListingLinks(
     let expectedPage: string;
     let imageHost: string;
     if (provider === 'blenderkit') {
-      expectedPage = `https://www.blenderkit.com/asset-gallery-detail/${slug}/`;
+      expectedPage = `https://www.blendkit.com/asset-gallery-detail/${slug}/`;
       imageHost = 'public.blenderkit.com';
     } else if (provider === 'polyfork') {
       expectedPage = `https://polyfork.dev/asset/${slug}`;
@@ -586,7 +588,7 @@ export class GameAssetSearchService {
       items,
       nextCursor,
       downloadPolicy:
-        'Direct download only: fetch assets directly from the verified publisher sourceUrl/downloadUrl into the local game workspace and retain attribution/license metadata. Cloud MCP does not proxy asset binary downloads.',
+        'Direct download only: fetch assets directly from the verified publisher sourceUrl/downloadUrl into the local game workspace and retain attribution/license metadata. Some sources (for example OpenGameArt and itch.io) return no license field: read the license on sourceUrl before use, and do not ship an asset whose license cannot be confirmed. Cloud MCP does not proxy asset binary downloads.',
     };
   }
 }
