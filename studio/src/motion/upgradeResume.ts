@@ -49,6 +49,13 @@ let inMemoryIntent: UpgradeResumeIntent | null = null;
 // True when the last save could not reach storage (quota, privacy mode); then the in-memory copy is the only record.
 let storageWriteFailed = false;
 
+/** Agent media gate entries (`entry_from`) whose sign-in should continue to the upgrade step: media needs Plus or above. */
+const AGENT_MEDIA_UPGRADE_ENTRIES: ReadonlySet<string> = new Set(['agent_media_signed_out', 'agent_media_upgrade_free', 'agent_media_upgrade_go']);
+
+export function isAgentMediaUpgradeEntry(entry: string | null | undefined): boolean {
+  return Boolean(entry && AGENT_MEDIA_UPGRADE_ENTRIES.has(entry));
+}
+
 export function rememberUpgradeIntent(
   hookId: EntitlementHookId,
   attribution?: EntitlementAttributionContext,

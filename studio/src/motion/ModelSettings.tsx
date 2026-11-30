@@ -17,6 +17,7 @@ import { buildLoginUrl, useAccountSummary } from './AccountSettings';
 import { hasEntitlementModalListeners, openEntitlementModal, useCloudWebMode } from './entitlementModalBus';
 import { useOptionalWorkspaceChrome } from './WorkspaceChromeContext';
 import { isDesktopApp, startDesktopBrowserLogin } from '../utils/platformHost';
+import { isAgentMediaUpgradeEntry, rememberUpgradeIntent } from './upgradeResume';
 
 export { kindLabels, modelKindLabel } from './ModelEditor';
 
@@ -177,14 +178,19 @@ export function ModelSettingsSignInGuide({ openAccount }: { openAccount?: () => 
   const { t } = useI18n();
   const cloudWeb = useCloudWebMode();
   const startSignIn = () => {
+    // Reached from an Agent media gate: media needs Plus, so this sign-in keeps the upgrade step for afterwards.
+    const agentMedia = isAgentMediaUpgradeEntry(tracking.settingsEntryFrom());
     if (cloudWeb && !isDesktopApp() && hasEntitlementModalListeners()) {
-      openEntitlementModal({ mode: 'guest', hookId: 'settings_signin' });
+      openEntitlementModal(agentMedia
+        ? { mode: 'guest', hookId: 'agent_media_gate', attribution: { gateReason: 'guest_signin' } }
+        : { mode: 'guest', hookId: 'settings_signin' });
       return;
     }
     if (openAccount) {
       openAccount();
       return;
     }
+    if (agentMedia) rememberUpgradeIntent('agent_media_gate', { gateReason: 'guest_signin' });
     const loginUrl = buildLoginUrl();
     if (isDesktopApp()) {
       void startDesktopBrowserLogin({ loginUrl });
