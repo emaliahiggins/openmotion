@@ -16,7 +16,7 @@ import {
 import { featureDeferredP2 } from '../contracts/errors.ts';
 import {
   GatewayError,
-  OUTCOME_UNKNOWN_CODES,
+  buildGatewayPollError,
   normalizeGatewayErrorMessage,
   type GatewayBillingSummary,
   type GatewayCallContext,
@@ -711,14 +711,11 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
       return {
         remoteTaskId: input.remoteTaskId,
         status: status === 'failed' ? 'failed' : 'cancelled',
-        error: {
+        error: buildGatewayPollError({
+          modality: input.modality,
           code,
-          message: normalizeGatewayErrorMessage(code),
           retryable: typeof errObj?.retryable === 'boolean' ? errObj.retryable : false,
-          outcomeUnknown: OUTCOME_UNKNOWN_CODES.has(code),
-          // The media API settles an audio task once and never resubmits it, so querying it again returns the same result.
-          ...(input.modality === 'audio' ? { remoteTerminal: true } : {}),
-        },
+        }),
       };
     }
 

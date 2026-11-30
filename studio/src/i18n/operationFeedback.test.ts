@@ -107,11 +107,18 @@ it('keeps audio, ripple and remaining audited feedback readable in Chinese and E
   }
 });
 
-it('explains audio tasks that cannot be checked again instead of asking for another attempt', () => {
-  const refused = 'This task can no longer be checked. Check its latest status, or generate again to create a new request.';
+it('explains audio tasks and split resume rejections in every interface language', () => {
+  const resumeRefusals = [
+    'This task is not in a failed state and cannot be resumed. Check its latest status.',
+    'This task already finished and is waiting to be saved. Use retry_save to retry saving the existing result.',
+    'This task can no longer be checked. Generate again to create a new request.',
+    'This task has no remote task to check. Check its latest status before retrying.',
+  ];
   const settled = 'OpenDesign could not confirm whether this audio was generated. The original task has ended and cannot be checked again. Generate again to create a new request.';
-  expect(toastErrorMessage(refused)).toBe(refused);
-  for (const source of [refused, settled]) {
+  for (const refused of resumeRefusals) {
+    expect(toastErrorMessage(refused)).toBe(refused);
+  }
+  for (const source of [...resumeRefusals, settled]) {
     for (const { locale } of languages) {
       const message = translate(locale, source);
       if (locale === 'en') expect(message).toBe(source);
@@ -119,10 +126,13 @@ it('explains audio tasks that cannot be checked again instead of asking for anot
     }
   }
   expect(translate('zh-CN', settled)).toContain('无法再次查询');
+  expect(translate('zh-CN', resumeRefusals[1])).toContain('retry_save');
 });
 
-it('localizes the result of checking an original task in every interface language', () => {
+it('localizes check-original-task controls and results in every interface language', () => {
   for (const source of [
+    'Check original task',
+    'Checking original task…',
     'Original task checked. The result has been saved to your assets.',
     'Original task checked. The result is ready but could not be saved. Retry saving.',
     'Original task checked. Its result is still not confirmed. You can check again later.',
@@ -134,5 +144,7 @@ it('localizes the result of checking an original task in every interface languag
       else expect(message).not.toBe(source);
     }
   }
+  expect(translate('zh-CN', 'Check original task')).toBe('查询原任务');
+  expect(translate('zh-CN', 'Checking original task…')).toBe('正在查询原任务…');
   expect(translate('zh-CN', 'Original task checked. Its result is still not confirmed. You can check again later.')).toBe('已查询原任务：结果仍未确认，可稍后再查。');
 });

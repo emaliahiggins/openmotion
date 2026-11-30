@@ -180,6 +180,25 @@ describe('MockModelGateway Deterministic Valid PNG/MP4/WAV Generation', () => {
     assert.equal(unknownPoll.status, 'failed');
     assert.equal(unknownPoll.error?.code, 'audio_outcome_unknown');
     assert.equal(unknownPoll.error?.outcomeUnknown, true);
+    assert.equal(unknownPoll.error?.remoteTerminal, true);
+
+    const unknownVideoSub = await vidGateway.submitTask(
+      { workspaceId: ctx.workspaceId, idempotencyKey: 'idem-unk-vid' },
+      {
+        jobId: 'job-unk-vid-1',
+        modality: 'video',
+        mode: 'text-to-video',
+        modelId: 'mock-video-1',
+        prompt: '[mock:fail=media_execution_unknown] clip',
+        parameters: {},
+        inputs: [],
+      },
+    );
+    const unknownVideoPoll = await vidGateway.pollTask(ctx, { modality: 'video', remoteTaskId: unknownVideoSub.remoteTaskId });
+    assert.equal(unknownVideoPoll.status, 'failed');
+    assert.equal(unknownVideoPoll.error?.code, 'media_execution_unknown');
+    assert.equal(unknownVideoPoll.error?.outcomeUnknown, true);
+    assert.equal(unknownVideoPoll.error?.remoteTerminal, undefined);
   });
 });
 

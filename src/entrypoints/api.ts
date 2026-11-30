@@ -999,10 +999,31 @@ function createCloudMediaJobsPort(deps: {
     if (existing.projectId && auth.authMethod === 'oauth_bearer') {
       await loadProjectOrThrow(deps.db, auth.workspaceId, existing.projectId, { allowTrashed: true, auth });
     }
-    if (!existing.remoteId || existing.remoteTerminal || settledAudioFailure(existing) || existing.savePending || existing.state !== 'failed') {
+    if (existing.state !== 'failed') {
       throw new CloudError(
         'INVALID_ARGUMENT',
-        'This task can no longer be checked. Check its latest status, or generate again to create a new request.',
+        'This task is not in a failed state and cannot be resumed. Check its latest status.',
+        { status: 409, applied: false },
+      );
+    }
+    if (existing.savePending) {
+      throw new CloudError(
+        'INVALID_ARGUMENT',
+        'This task already finished and is waiting to be saved. Use retry_save to retry saving the existing result.',
+        { status: 409, applied: false },
+      );
+    }
+    if (existing.remoteTerminal || settledAudioFailure(existing)) {
+      throw new CloudError(
+        'INVALID_ARGUMENT',
+        'This task can no longer be checked. Generate again to create a new request.',
+        { status: 409, applied: false },
+      );
+    }
+    if (!existing.remoteId) {
+      throw new CloudError(
+        'INVALID_ARGUMENT',
+        'This task has no remote task to check. Check its latest status before retrying.',
         { status: 409, applied: false },
       );
     }

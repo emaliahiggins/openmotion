@@ -213,6 +213,25 @@ export function normalizeGatewayErrorMessage(code?: string, status?: number): st
   return GATEWAY_ERROR_MESSAGES.provider_error;
 }
 
+/**
+ * The media API settles an audio task once and never resubmits it, so querying
+ * a failed or cancelled audio task again returns the same result.
+ */
+export function buildGatewayPollError(input: {
+  modality: Modality;
+  code: string;
+  retryable?: boolean;
+  message?: string;
+}): GatewayTaskError {
+  return {
+    code: input.code,
+    message: input.message ?? normalizeGatewayErrorMessage(input.code),
+    retryable: input.retryable ?? false,
+    outcomeUnknown: OUTCOME_UNKNOWN_CODES.has(input.code),
+    ...(input.modality === 'audio' ? { remoteTerminal: true } : {}),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Gateway Factory & Unified Single-Provider Status Builder
 // ---------------------------------------------------------------------------
