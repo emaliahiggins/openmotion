@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from 'open-design-ui/button';
 import { useI18n } from '../i18n/I18n';
 import { buildLoginUrl } from './AccountSettings';
-import { campaignPricingUrl, newCampaignEntryId, useBlackFridayActive } from './campaignAttribution';
+import { campaignPricingUrl, campaignUpgradeHref, newCampaignEntryId, useBlackFridayActive } from './campaignAttribution';
+import { useAccountSummary } from './AccountSettings';
 import {
   entitlementAttributionFields,
   markExternalCheckoutPending,
@@ -70,6 +71,7 @@ export function EntitlementPromoModal({
 }: EntitlementPromoModalProps) {
   const { t, locale } = useI18n();
   const blackFridayActive = useBlackFridayActive();
+  const { account } = useAccountSummary({ eager: false });
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [entryId, setEntryId] = useState(() => initialEntryId ?? newCampaignEntryId());
   const [busy, setBusy] = useState(false);
@@ -132,7 +134,7 @@ export function EntitlementPromoModal({
       return;
     }
     markExternalCheckoutPending(hookId, entryId, attribution);
-    const pricingUrl = campaignPricingUrl(locale, 'openmotion_header_pricing', entryId);
+    const pricingUrl = campaignUpgradeHref('openmotion_header_pricing', entryId, account, () => campaignPricingUrl(locale, 'openmotion_header_pricing', entryId));
     const page = window.open(pricingUrl, '_blank');
     if (page) page.opener = null;
     setBusy(false);

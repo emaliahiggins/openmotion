@@ -20,7 +20,7 @@ import type { AssetDraft } from './AssetComposer';
 import { findModelHub, type HubShowcaseCase } from './modelHubs';
 import { HubVideoWall } from './HubVideoWall';
 import { reportHubCardImpression, reportHubClick, reportHubPageView } from './exploreTracking';
-import { BLACK_FRIDAY_CAMPAIGN, campaignPricingUrl, newCampaignEntryId, pricingLinkTargetProps, useBlackFridayActive } from './campaignAttribution';
+import { BLACK_FRIDAY_CAMPAIGN, campaignPricingUrl, campaignUpgradeHref, newCampaignEntryId, pricingLinkTargetProps, useBlackFridayActive } from './campaignAttribution';
 import { hasEntitlementModalListeners, markExternalCheckoutPending, openEntitlementModal, useCloudWebMode } from './entitlementModalBus';
 import { useTemplateImpressions } from './useTemplateImpressions';
 import { BackToExploreButton } from './BackToExploreButton';
@@ -402,7 +402,8 @@ export function ModelHub({ id, onExplore, onProvider, onOpenMcp, onModel, onUse,
   const summaryText = t(hub.summary);
   const primaryCtaText = hub.primaryCta ? t(hub.primaryCta) : t('Open in {studio}', { studio: t('Motion Studio') });
   const promoBadgeText = hub.promoBadge ? t(hub.promoBadge) : undefined;
-  const pricingHref = campaignPricingUrl(locale, 'openmotion_bf_hub', entryId);
+  const upgradeHref = (id: string) => campaignUpgradeHref('openmotion_bf_hub', id, account.account, () => campaignPricingUrl(locale, 'openmotion_bf_hub', id));
+  const pricingHref = upgradeHref(entryId);
 
   const showcaseTags = Array.from(new Map(
     (hub.cases ?? []).map(item => [item.tag, t(item.tag)])
@@ -420,7 +421,7 @@ export function ModelHub({ id, onExplore, onProvider, onOpenMcp, onModel, onUse,
       entryId: clickedEntryId,
       interactionMethod: event.detail === 0 ? 'keyboard' : 'pointer',
     });
-    const targetUrl = campaignPricingUrl(locale, 'openmotion_bf_hub', clickedEntryId);
+    const targetUrl = upgradeHref(clickedEntryId);
     event.currentTarget.href = targetUrl;
     window.setTimeout(() => setEntryId(newCampaignEntryId()), 0);
     if (isDesktopApp() && (event.button === 0 || event.button === 1)) {
