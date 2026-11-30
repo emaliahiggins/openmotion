@@ -18,8 +18,12 @@ import { useCloudFeatureEnabled } from '../utils/cloudFeatures';
 import { AudioNavMenu, ImageMegaMenu, VideoMegaMenu, ScenarioMegaMenu, preloadOnIntent, workspaceMenuImports } from './workspaceFeatureImports';
 import { Skeleton } from '../components/ui/Skeleton';
 
-// The top navigation leads with Game Studio; the shared catalog order used by Explore, search and MCP is unchanged.
-const navStudios = [...creativeStudios.filter(studio => studio.id === 'game'), ...creativeStudios.filter(studio => studio.id !== 'game')];
+// The top navigation leads with Game Studio, then Motion Studio; the shared catalog order used by Explore, search and MCP is unchanged.
+const navLeadStudios: readonly string[] = ['game', 'motion'];
+const navStudios = [
+  ...navLeadStudios.flatMap(id => creativeStudios.filter(studio => studio.id === id)),
+  ...creativeStudios.filter(studio => !navLeadStudios.includes(studio.id)),
+];
 
 export type CreativeNavigationProps = {
   onChooseStudio: (studio: CreativeStudio, kind?: Modality) => void;
@@ -118,7 +122,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
       if (!available) return;
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
       const widths = items.map(item => item.getBoundingClientRect().width);
-      // Keep only the first three studios (Game, Design, Motion) in the primary row; place the rest under More.
+      // Keep only the first three studios (Game, Motion, Design) in the primary row; place the rest under More.
       const maxVisible = Math.min(widths.length, studioStart + 3);
       const total = widths.slice(0, maxVisible).reduce((sum, width) => sum + width, 0) + gap * Math.max(0, maxVisible - 1);
       let nextCount = maxVisible;

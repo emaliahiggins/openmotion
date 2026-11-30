@@ -232,20 +232,20 @@ function studioSlotLabels() {
   return slots.slice(start).map(slot => slot.querySelector<HTMLButtonElement>('button')?.getAttribute('aria-label'));
 }
 
-it('leads the studio group with Game Studio and keeps every other studio after it', async () => {
+it('leads the studio group with Game Studio then Motion Studio and keeps every other studio after them', async () => {
   await renderNav();
   const labels = studioSlotLabels();
-  expect(labels.slice(0, 3)).toEqual(['Game Studio', 'Design Studio', 'Motion Studio']);
-  expect(labels.filter(label => label === 'Game Studio')).toHaveLength(1);
+  expect(labels.slice(0, 3)).toEqual(['Game Studio', 'Motion Studio', 'Design Studio']);
+  expect(labels.filter(label => label === 'Game Studio' || label === 'Motion Studio')).toHaveLength(2);
   expect(labels).toContain('Cinema Studio');
 });
 
-it('falls back to Design Studio first when Game Studio is turned off for the runtime', async () => {
+it('leads with Motion Studio when Game Studio is turned off for the runtime', async () => {
   setCloudFeatureOverridesForTest({ gameStudio: false });
   try {
     await renderNav();
     const labels = studioSlotLabels();
-    expect(labels[0]).toBe('Design Studio');
+    expect(labels.slice(0, 2)).toEqual(['Motion Studio', 'Design Studio']);
     expect(labels).not.toContain('Game Studio');
   } finally {
     setCloudFeatureOverridesForTest(null);
