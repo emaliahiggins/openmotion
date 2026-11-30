@@ -42,14 +42,17 @@ export function EntitlementModalHost() {
     clearUpgradeIntent();
     if (decision.action !== 'resume') return;
     const resumed = decision.request;
-    let delivery: ResumePlansDelivery = 'unavailable';
-    if (canResumeToPlans(account)) {
-      markExternalCheckoutPending(resumed.hookId, resumed.entryId, resumed.attribution);
-      delivery = openResumePlans(resumePlansHref(account, resumed));
+    const finish = (delivery: ResumePlansDelivery) => {
+      const toModal = delivery === 'popup_blocked' || delivery === 'unavailable';
+      reportUpgradeResume(resumed, toModal ? 'upgrade_modal' : 'plans_dialog', delivery);
+      if (toModal) setRequest(current => current ?? resumed);
+    };
+    if (!canResumeToPlans(account)) {
+      finish('unavailable');
+      return;
     }
-    const toModal = delivery === 'popup_blocked' || delivery === 'unavailable';
-    reportUpgradeResume(resumed, toModal ? 'upgrade_modal' : 'plans_dialog', delivery);
-    if (toModal) setRequest(current => current ?? resumed);
+    markExternalCheckoutPending(resumed.hookId, resumed.entryId, resumed.attribution);
+    void openResumePlans(resumePlansHref(account, resumed)).then(finish, () => finish('popup_blocked'));
   }, [account]);
 
   useEffect(() => {

@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({ account: null as null | Record<string, unknown
 vi.mock('./AccountSettings', () => ({ useAccountSummary: () => ({ account: state.account }) }));
 vi.mock('./gatewayClient', () => ({ gatewayRequest: vi.fn() }));
 vi.mock('./useProviderDirectory', () => ({ notifyProvidersChanged: vi.fn() }));
-const mocks = vi.hoisted(() => ({ open: vi.fn<(url: string) => string>(() => 'same_tab'), trackMotion: vi.fn() }));
+const mocks = vi.hoisted(() => ({ open: vi.fn<(url: string) => Promise<string>>(async () => 'same_tab'), trackMotion: vi.fn() }));
 vi.mock('./upgradeResumePlans', async importOriginal => ({
   ...(await importOriginal<typeof import('./upgradeResumePlans')>()),
   openResumePlans: (url: string) => mocks.open(url),
@@ -32,7 +32,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   state.account = null;
   clearUpgradeIntent();
-  mocks.open.mockReset().mockImplementation(() => 'same_tab');
+  mocks.open.mockReset().mockImplementation(async () => 'same_tab');
   mocks.trackMotion.mockReset();
 });
 
@@ -83,13 +83,13 @@ describe('EntitlementModalHost resumes the upgrade step after sign-in', () => {
   });
 
   it('falls back to the upgrade modal when the plans dialog cannot open', async () => {
-    mocks.open.mockImplementation(() => 'popup_blocked');
+    mocks.open.mockImplementation(async () => 'popup_blocked');
     rememberUpgradeIntent('studio_generate', { modality: 'video' });
     await render();
     await signIn('free');
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     const modal = document.querySelector<HTMLElement>('[data-testid="modal"]');
     expect(modal?.dataset).toMatchObject({ mode: 'upgrade', hook: 'studio_generate', reason: 'resumed_after_signin', plan: 'free' });
-    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     expect(mocks.trackMotion).toHaveBeenCalledWith('upgrade_resume_open', expect.objectContaining({ destination: 'upgrade_modal', delivery: 'popup_blocked' }));
   });
 

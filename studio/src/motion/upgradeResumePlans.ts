@@ -49,10 +49,15 @@ export type ResumePlansDelivery = 'same_tab' | 'external' | 'new_tab' | 'popup_b
  * - Top-level browser tab: navigate this tab, as Pricing links do, so Back returns to OpenMotion.
  * - Embedded iframe: a new tab; when the browser blocks it the caller falls back to the in-app upgrade modal.
  */
-export function openResumePlans(url: string): ResumePlansDelivery {
+export async function openResumePlans(url: string): Promise<ResumePlansDelivery> {
   if (isDesktopApp()) {
-    void openBillingAndRefreshOnFocus(url);
-    return 'external';
+    try {
+      await openBillingAndRefreshOnFocus(url);
+      return 'external';
+    } catch {
+      // The system browser could not be started: keep the upgrade step in-app instead.
+      return 'popup_blocked';
+    }
   }
   if (window.parent === window) {
     window.location.assign(url);
