@@ -4,7 +4,6 @@
   inset: 0;
   z-index: 90;
   background: var(--motion-overlay);
-  backdrop-filter: blur(4px);
 }
 
 .om-game-launch-dialog {
@@ -220,19 +219,6 @@
 
 .om-game-launch-cta-secondary:hover {
   background: var(--motion-hover);
-}
-
-.om-game-launch-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--motion-space-8);
-  padding: var(--motion-space-10) var(--motion-space-12);
-  border: 1px solid var(--motion-border-subtle);
-  border-radius: var(--motion-radius-md);
-  background: var(--motion-accent-soft);
-  color: var(--motion-text);
-  font-size: var(--motion-text-sm);
-  line-height: var(--motion-leading-body);
 }
 
 .om-game-launch-fallback {

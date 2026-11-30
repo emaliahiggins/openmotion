@@ -90,7 +90,6 @@ export function GameAgentLaunchModal({
   const { info } = useIntegrationInfo();
   const [clientId, setClientId] = useState<GameMcpClientId>(initialClient);
   const [customNotes, setCustomNotes] = useState('');
-  const [copiedState, setCopiedState] = useState<'idle' | 'copied' | 'degraded'>('idle');
   const [clipboardFallback, setClipboardFallback] = useState<string | null>(null);
   const fallbackRef = useRef<HTMLTextAreaElement>(null);
 
@@ -152,7 +151,6 @@ export function GameAgentLaunchModal({
   const launchAction = useMemo(() => buildClientLaunchAction(clientId, prompt), [clientId, prompt]);
 
   useEffect(() => {
-    setCopiedState('idle');
     setClipboardFallback(null);
   }, [clientId, target]);
 
@@ -223,7 +221,6 @@ export function GameAgentLaunchModal({
     const copied = await copyTextToClipboard(prompt);
     if (!copied) {
       setClipboardFallback(prompt);
-      setCopiedState('idle');
       reportCopyOrLaunch(mode, 'fallback_manual');
       onNotify?.(t('Clipboard access was blocked. Select and copy the prompt below.'), 'error');
       return;
@@ -233,20 +230,16 @@ export function GameAgentLaunchModal({
     if (mode === 'copy_and_open' && launchAction) {
       triggerProtocolUri(launchAction.uri);
       if (launchAction.degradedToEmptySession) {
-        setCopiedState('degraded');
         onNotify?.(
           t('Prompt copied to clipboard. Because it exceeds {limit} characters, an empty session was opened — press Cmd/Ctrl+V to paste.', { limit: MAX_PROTOCOL_PROMPT_CHARS }),
           'info',
         );
       } else {
-        setCopiedState('copied');
         onNotify?.(t('Prompt copied and client launch triggered. If the app did not open, paste directly in your Agent.'), 'info');
       }
       reportCopyOrLaunch('copy_and_open', 'success');
       return;
     }
-
-    setCopiedState('copied');
     onNotify?.(t('Prompt copied to clipboard. Paste it into your local Agent.'), 'info');
     reportCopyOrLaunch('copy', 'success');
   };
@@ -481,26 +474,6 @@ export function GameAgentLaunchModal({
                 </Button>
               )}
             </div>
-
-            {copiedState === 'degraded' && (
-              <div className="om-game-launch-notice" role="status" data-testid="game-modal-degraded-hint">
-                <RemixIcon name="information-line" size={16} />
-                <span>
-                  {t('Your prompt is longer than {limit} characters, so we opened an empty session and saved the full prompt to your clipboard. Press Cmd/Ctrl+V to paste.', {
-                    limit: MAX_PROTOCOL_PROMPT_CHARS,
-                  })}
-                </span>
-              </div>
-            )}
-
-            {copiedState === 'copied' && (
-              <div className="om-game-launch-notice" role="status" data-testid="game-modal-copied-hint">
-                <RemixIcon name="check-line" size={16} />
-                <span>
-                  {t('Copied to clipboard. Paste into your Agent chat if the app did not open automatically.')}
-                </span>
-              </div>
-            )}
 
             {clipboardFallback && (
               <div className="om-game-launch-fallback" data-testid="game-modal-clipboard-fallback">

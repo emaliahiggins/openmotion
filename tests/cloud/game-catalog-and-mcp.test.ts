@@ -351,6 +351,23 @@ describe('OpenGame Stage 1 — 274 Official Templates, 4 Kits, Blacklist & Publi
   });
 });
 
+describe('OpenGame Stage 1 — Catalog without a static play origin', () => {
+  it('sends no play URL instead of a main-site path that no route serves', async () => {
+    const { app } = await createMockApiFixture({ authMode: 'oidc' });
+
+    const listRes = await app.request('/motion-api/games');
+    assert.equal(listRes.status, 200);
+    const catalog = (await listRes.json()) as { playOrigin: string | null; games: Array<{ id: string; playUrl: string | null }> };
+    assert.equal(catalog.playOrigin, null);
+    assert.equal(catalog.games.length, 274);
+    assert.deepEqual(catalog.games.filter((game) => game.playUrl !== null).map((game) => game.id), []);
+
+    const detailRes = await app.request('/motion-api/games/catch-goose-3d');
+    assert.equal(detailRes.status, 200);
+    assert.ok(!JSON.stringify(await detailRes.json()).includes('/play/index.html'));
+  });
+});
+
 describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmotion_game_asset_search)', () => {
   it('exposes both read-only game MCP tools via PAT Bearer fallback with zero new OAuth scopes and strict allowlist/stateless pagination', async () => {
     const fetchCalls: string[] = [];
@@ -571,7 +588,7 @@ describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmo
       [{ id: 'polyfork:crate', provider: 'polyfork', url: 'https://polyfork.dev/asset/crate', thumbnailUrl: 'https://polyfork.dev/t.png' }, 'model'],
       [{ id: 'threedassets:tree', provider: 'threedassets', url: 'https://3dassets.dev/assets/tree', thumbnailUrl: 'https://cdn.3dassets.dev/t.png' }, 'model'],
       [{ id: 'grab3d:car', provider: 'grab3d', url: 'https://grab3d.com/models/vehicles/car/', thumbnailUrl: 'https://grab3d.com/t.png' }, 'model'],
-      [{ id: 'blenderkit:lamp', provider: 'blenderkit', url: 'https://www.blendkit.com/asset-gallery-detail/lamp/', thumbnailUrl: 'https://public.blenderkit.com/t.png' }, 'model'],
+      [{ id: 'blenderkit:lamp', provider: 'blenderkit', url: 'https://www.blenderkit.com/asset-gallery-detail/lamp/', thumbnailUrl: 'https://public.blenderkit.com/t.png' }, 'model'],
       [{ id: 'gazebofuel:robot', provider: 'gazebofuel', url: 'https://app.gazebosim.org/owner/models/robot', thumbnailUrl: 'https://fuel.gazebosim.org/t.png' }, 'model'],
       [{ id: 'wikimediacommons:statue', provider: 'wikimediacommons', url: 'https://commons.wikimedia.org/wiki/File:Statue.glb', thumbnailUrl: 'https://thumb.wikimedia.org/t.png' }, 'model'],
       [{ id: 'opengameart:sword', provider: 'opengameart', url: 'https://opengameart.org/content/sword', thumbnailUrl: 'https://opengameart.org/t.png' }, 'sprite'],
@@ -717,6 +734,17 @@ describe('OpenGame Stage 1 — OAuth Consent De-Biasing, WorkBuddy OAuth, Redire
     });
     assert.equal(hostRedirect.status, 301);
     assert.equal(hostRedirect.headers.get('location'), 'https://apps.open-design.ai/studios/game?topEarning=1');
+
+    // A network-path reference in the request path must never replace the configured destination origin
+    for (const hostilePath of ['//attacker.example/path?x=1', '///attacker.example/path?x=1', '/%2F/attacker.example/path?x=1']) {
+      const hostile = await app.request(`https://app.open-design.ai${hostilePath}`, {
+        headers: { Host: 'app.open-design.ai' },
+      });
+      assert.equal(hostile.status, 301);
+      const location = new URL(hostile.headers.get('location') ?? '');
+      assert.equal(location.origin, 'https://apps.open-design.ai', `${hostilePath} escaped to ${location.href}`);
+      assert.equal(location.search, '?x=1');
+    }
 
     // Health probes are never redirected
     const healthRes = await app.request('https://app.open-design.ai/api/health/live', {

@@ -73,8 +73,8 @@ export type GameCard = {
   status: GameStatus;
   /** Studio-relative or absolute URL of the cover image. */
   cover: string | null;
-  /** URL that loads the playable game (an HTML page). */
-  playUrl: string;
+  /** URL that loads the playable game (an HTML page); `null` when no playable host is configured. */
+  playUrl: string | null;
   /** Direct R2/CDN zip archive URL for official hosted templates, when available. */
   bundleUrl?: string | null;
   /** Expected SHA-256 hex digest of the zip archive, when hosted on CDN. */

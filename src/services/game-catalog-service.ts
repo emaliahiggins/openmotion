@@ -172,12 +172,14 @@ function normalizeOrigin(raw?: string | null): string | null {
   }
 }
 
-export function buildStaticGamePlayUrl(id: string, gamePlayPublicOrigin?: string | null): string {
+/**
+ * Official templates are only playable from the independent cookieless static play origin.
+ * No main-site route serves template HTML, so an unconfigured origin yields `null` rather
+ * than a URL that would resolve to an error page.
+ */
+export function buildStaticGamePlayUrl(id: string, gamePlayPublicOrigin?: string | null): string | null {
   const origin = normalizeOrigin(gamePlayPublicOrigin);
-  if (origin) {
-    return `${origin}/games/${encodeURIComponent(id)}/index.html`;
-  }
-  return `/motion-api/games/${encodeURIComponent(id)}/play/index.html`;
+  return origin ? `${origin}/games/${encodeURIComponent(id)}/index.html` : null;
 }
 
 export function buildGameBundleUrl(sha256: string): string {

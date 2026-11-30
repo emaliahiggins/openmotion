@@ -49,7 +49,7 @@ export const FREE_ASSET_PROVIDER_HOST_ALLOWLIST: Readonly<
     imageHosts: ['grab3d.com'],
   },
   blenderkit: {
-    pageHosts: ['www.blendkit.com'],
+    pageHosts: ['www.blenderkit.com'],
     imageHosts: ['public.blenderkit.com'],
   },
   gazebofuel: {
@@ -126,7 +126,7 @@ export function validateFreeAssetListingLinks(
     let expectedPage: string;
     let imageHost: string;
     if (provider === 'blenderkit') {
-      expectedPage = `https://www.blendkit.com/asset-gallery-detail/${slug}/`;
+      expectedPage = `https://www.blenderkit.com/asset-gallery-detail/${slug}/`;
       imageHost = 'public.blenderkit.com';
     } else if (provider === 'polyfork') {
       expectedPage = `https://polyfork.dev/asset/${slug}`;

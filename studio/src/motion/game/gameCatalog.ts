@@ -1,4 +1,4 @@
-import { gameGenres, gameSettings, gameStyles, type GameBrief, type GameCard, type GameCatalog, type GameCreated, type GameGenre, type GameSetting, type GameStyle, type GameTrailer, type GameHandoff } from '../../../../shared/game-contract';
+import { CURATED_TOP_EARNING_ORDER, TOP_EARNING_GAME_TAG, compareGameCatalogOrder, gameGenres, gameSettings, gameStyles, isListedGameTemplate, isTopEarningGameTags, type GameBrief, type GameCard, type GameCatalog, type GameCreated, type GameGenre, type GameSetting, type GameStyle, type GameTrailer, type GameHandoff } from '../../../../shared/game-contract';
 import { motionApi } from '../useWorkspace';
 
 export type GameCardWithMeta = GameCard & {
@@ -16,58 +16,15 @@ export type GameCatalogResponse = Omit<GameCatalog, 'games'> & {
   topEarningCount?: number;
 };
 
-// Keep the 3 withdrawn templates out of the market and direct play flows (matches backend & static-play).
-const WITHDRAWN_GAME_TEMPLATES = new Set(['school-tycoon-3d', 'arrow-pop-clear', 'shaman-block-pop']);
-export const isListedGameTemplate = (id: string): boolean => !WITHDRAWN_GAME_TEMPLATES.has(id);
+// Withdrawal list, TOP赚钱 tag, curated order and comparator have one source: the shared game contract.
+export { CURATED_TOP_EARNING_ORDER, compareGameCatalogOrder, isListedGameTemplate };
 
 /** Prominent curated badge/filter tag for high-grossing mini-game templates (243 official templates). */
-export const TOP_EARNING_TAG = 'TOP赚钱';
+export const TOP_EARNING_TAG = TOP_EARNING_GAME_TAG;
 
-/** Match both canonical `TOP赚钱`, legacy lowercase `top赚钱`, and boolean `topEarning` flag. */
+/** Match canonical `TOP赚钱`, legacy lowercase `top赚钱`, and the boolean `topEarning` flag. */
 export function isTopEarningGame(game: Pick<GameCardWithMeta, 'tags' | 'topEarning'>): boolean {
-  if (game.topEarning === true) return true;
-  const needle = TOP_EARNING_TAG.toLowerCase();
-  return Array.isArray(game.tags) && game.tags.some(tag => tag.trim().toLowerCase() === needle);
-}
-
-/** Curated default display order for flagship TOP赚钱 templates when play counts are tied. */
-export const CURATED_TOP_EARNING_ORDER: readonly string[] = [
-  'catch-goose-3d', 'plants-vs-zombies', 'archero-bow-legend', 'billiards-3d-pro', 'screw-puzzle',
-  'fruit-slash-frenzy', 'tile-stack', 'dream-kitchen-chef', 'watermelon-merge-3d', 'beach-soccer-pro',
-  'haunted-dorm-clash', 'big-hero-squad', 'backpack-hero', 'bear-dash-runner', 'arrow-out-3d',
-  'hoop-dunk-master', '3d-mahjong', 'zuma-marble-blast', 'bus-queue-sort', 'heroes-tactics-war',
-  'block-blast', 'billiards-trick-shot', 'monkey-mart-idle', 'assault-duel-combat', 'parking-jam-hero',
-  'battle-cats-clash', 'knit-yarn-unravel', 'human-cannon-blast', 'dungeon-escape-horde', 'apex-drift-3d',
-  'save-the-dog', 'gold-miner', 'goods-sort-master', 'doomsday-survivor', 'supermarket-tycoon',
-  'sand-tetris', 'crowd-rush-3d', 'water-sort-puzzle', 'zombie-siege-3d', 'cut-the-rope-mini',
-  'rope-untangle-3d', 'knife-throw-frenzy', 'candy-match', 'dino-island-3d', 'jump-jump-3d',
-  'life-restart-sim', 'cube-chain-2048', 'drift-king-rush', 'yarn-sort-color', 'merge-plants-zombies',
-  'earn-100-million', 'chinese-chess-solo', 'car-klotski-3d', 'alien-sniper-3d', 'garden-makeover-match',
-  'mermaid-pin-rescue', 'blade-spin-survivor', 'blossom-bloom-match', 'five-star-clinic', 'flappy-pixel-bird',
-  'catch-piggy', 'happy-glass-draw', 'battle-cars-arena', 'my-burger-bistro', 'magic-tower-rpg',
-  'gomoku-ai-pro', 'breakout-siege-3d', 'button-cut-200', 'kitty-snack-shop', 'hanzi-meme',
-  'corgi-dash-run', 'tetris-blast-boom', 'ace-archer-3d', 'doctor-sim-3d', 'classic-sudoku-pro',
-  'bullet-storm-horde', 'fruit-bubble-pop', 'piggy-escape-jam', 'master-chef-bistro', 'ludo-aero-chess',
-  'blade-clash-arena', 'lipstick-pin-hit', 'boba-tea-adventure', 'merge-tower-defense', 'fire-water-duo',
-  'tower-stack-3d', 'pinball-bricks-2999', 'monkey-dash-3d', 'ceo-comeback-sim', 'number-link-2248',
-  'catch-kitty-3d', 'pixel-air-strike', 'pipe-twist-flow', 'mahjong-kong-pop', 'master-hunter-3d',
-  'ring-stack-match', 'daily-drift-3d', 'ball-laser-bounce', 'imperial-palace-merge', 'one-stroke-dots',
-];
-
-const curatedOrderIndex = new Map(CURATED_TOP_EARNING_ORDER.map((id, index) => [id, index]));
-
-export function compareGameCatalogOrder(
-  a: Pick<GameCardWithMeta, 'id' | 'plays' | 'status'>,
-  b: Pick<GameCardWithMeta, 'id' | 'plays' | 'status'>,
-): number {
-  const pubDiff = Number(b.status === 'published') - Number(a.status === 'published');
-  if (pubDiff !== 0) return pubDiff;
-  const playDiff = (b.plays ?? 0) - (a.plays ?? 0);
-  if (playDiff !== 0) return playDiff;
-  const rankA = curatedOrderIndex.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-  const rankB = curatedOrderIndex.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-  if (rankA !== rankB) return rankA - rankB;
-  return a.id.localeCompare(b.id);
+  return game.topEarning === true || isTopEarningGameTags(game.tags);
 }
 
 export const genreLabels: Record<GameGenre, string> = { shooter: 'Shooter', platformer: 'Platformer', story: 'Story', casual: 'Casual', racing: 'Racing', horror: 'Horror' };
@@ -217,12 +174,13 @@ export const needsGameService = (html: string) => /["'(]\.?\/?assets\//.test(htm
 /** Resolve a playable URL. Official templates use the independent cookieless static play domain when configured. */
 export async function playableUrl(game: GameCardWithMeta, explicitPlayOrigin?: string | null) {
   if (game.external) return game.external.url;
-  if (/^https?:\/\//i.test(game.playUrl)) return game.playUrl;
+  if (game.playUrl && /^https?:\/\//i.test(game.playUrl)) return game.playUrl;
   const playOrigin = explicitPlayOrigin ?? getRuntimeGamePlayOrigin();
   if (playOrigin && game.source === 'template') {
     return buildStaticPlayableUrl(game.id, playOrigin);
   }
-  if (game.playUrl.startsWith('bundled:')) {
+  // A catalog without a static play origin sends no play URL; in-repo templates still play from the bundle.
+  if (!game.playUrl || game.playUrl.startsWith('bundled:')) {
     const load = Object.entries(bundledPages).find(([path]) => folder(path) === game.id)?.[1];
     if (!load) throw new Error('Game file is missing.');
     const html = await load();
@@ -234,7 +192,7 @@ export async function playableUrl(game: GameCardWithMeta, explicitPlayOrigin?: s
 
 /** The game's entry HTML, shown in the project view's code tab. */
 export async function gameSource(game: GameCardWithMeta) {
-  if (game.playUrl.startsWith('bundled:')) {
+  if (!game.playUrl || game.playUrl.startsWith('bundled:')) {
     const load = Object.entries(bundledPages).find(([path]) => folder(path) === game.id)?.[1];
     return load ? load() : '';
   }

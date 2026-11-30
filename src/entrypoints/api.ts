@@ -1998,7 +1998,9 @@ function createMcpDomainPorts(deps: {
             playOrigin: deps.gameCatalog.playOrigin,
             localWorkflowHint: template.bundleUrl
               ? `Download bundleUrl (${template.bundleUrl}), verify sha256 (${template.bundleSha256}), unzip into a local directory, and start a local HTTP server (e.g. python3 -m http.server) for instant play before applying edits.`
-              : `Open playUrl (${template.playUrl}) or scaffold from the official kits via openmotion_game_catalog(action="list_kits").`,
+              : template.playUrl
+                ? `Open playUrl (${template.playUrl}) or scaffold from the official kits via openmotion_game_catalog(action="list_kits").`
+                : 'Scaffold from the official kits via openmotion_game_catalog(action="list_kits").',
           };
         }
 
@@ -2552,7 +2554,11 @@ export function createApiApp(deps: CreateApiAppDeps): {
         appOriginUrl,
       );
       if (incomingHost && redirectFromHosts.has(incomingHost)) {
-        const destination = new URL(requestUrl.pathname + requestUrl.search, appOriginUrl.origin);
+        // Build from the configured origin and assign path/query separately so a network-path
+        // reference such as `//attacker.example/x` can never replace the destination origin.
+        const destination = new URL(appOriginUrl.origin);
+        destination.pathname = requestUrl.pathname.replace(/^\/{2,}/, '/');
+        destination.search = requestUrl.search;
         return new Response(null, {
           status: 301,
           headers: {
