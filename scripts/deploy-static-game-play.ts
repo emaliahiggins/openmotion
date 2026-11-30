@@ -249,8 +249,18 @@ async function fetchOrCacheBundleZip(
       }
     }
   }
-  const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(120_000) });
-  const archive = await boundedMediaBody(response, lock.bytes);
+  // A 274-bundle run should not abort on one stalled CDN response; integrity is still checked below.
+  let archive: Buffer | undefined;
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 3 && !archive; attempt += 1) {
+    try {
+      const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(120_000) });
+      archive = await boundedMediaBody(response, lock.bytes);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (!archive) throw new Error(`Failed to download R2 bundle for ${id} after 3 attempts: ${url}`, { cause: lastError });
   assert(
     archive.length === lock.bytes && sha256Hex(archive) === lock.sha256,
     `Downloaded R2 bundle failed integrity check for ${id}: ${url}`,
