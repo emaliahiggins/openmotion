@@ -215,7 +215,7 @@ export function ScenarioWorkspace({
   const [poolOpen, setPoolOpen] = useState(false);
 
   useEffect(() => {
-    // The visual studio is the default; a step link or an explicit mode opens the workflow views.
+    // Ads Studio is the default workbench; explicit mode or deep step links stay compatible.
     setActiveMode(routedMode ?? (stepId ? 'manual' : 'studio'));
   }, [routedMode, stepId]);
   const [exportingBundle, setExportingBundle] = useState(false);
@@ -1190,6 +1190,8 @@ export function ScenarioWorkspace({
         onTogglePoolCollapsed={togglePoolCollapsed}
         onCopyAgentHandoff={() => void handleCopyAgentHandoff()}
         onExportBundle={() => void handleExportBundle()}
+        onOpenDesignProject={onOpenDesignProject}
+        onOpenMotionProject={onOpenMotionProject}
         exporting={exportingBundle}
         busy={busy}
       />
@@ -1224,6 +1226,7 @@ export function ScenarioWorkspace({
               onExportBundle={handleExportBundle}
               exportingBundle={exportingBundle}
               onSwitchToManual={() => handleModeChange('manual')}
+              onOpenStepInManual={handleOpenStepInManual}
               onOpenMcp={onOpenMcp}
             />
           )

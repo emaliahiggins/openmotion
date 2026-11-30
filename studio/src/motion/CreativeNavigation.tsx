@@ -141,12 +141,16 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
     ...(hasWorkflows ? [{
       id: 'workflows' as const,
       studio: null,
-      label: t('Workflows'),
-      current: scenarioActive ? 'page' as const : undefined,
-      menuLabel: t('Workflows') + ' · ' + t('Topics, campaigns and roles'),
+      label: 'Ads Studio',
+      current: (scenarioActive || specialty?.id === 'marketing') ? 'page' as const : undefined,
+      menuLabel: 'Ads Studio',
       onActivate: () => onOpenScenarioHub!(),
     }] : []),
   ];
+  // Marketing Studio is unified into Ads Studio when Workflows/Ads Studio is enabled.
+  const navStudios = hasWorkflows
+    ? creativeStudios.filter(studio => studio.id !== 'marketing')
+    : creativeStudios;
   // Order: Explore, Library, the media menus and MCP, Super Agent, then Workflows, then the studios.
   const splitStart = hasLibrary ? 2 : 1;
   const mediaCount = menuDestinations.length - (hasWorkflows ? 1 : 0);
@@ -155,7 +159,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
   const studioStart = agentIndex + 1 + (hasWorkflows ? 1 : 0);
   const destinationAt = (index: number) => menuDestinations[index === workflowsIndex ? menuDestinations.length - 1 : index - splitStart];
   const indexOfDestination = (id: string) => id === 'workflows' ? workflowsIndex : splitStart + menuDestinations.findIndex(entry => entry.id === id);
-  const count = studioStart + creativeStudios.length;
+  const count = studioStart + navStudios.length;
   const hasMore = visibleCount < count || Boolean(overflowActions);
 
   useLayoutEffect(() => {
@@ -289,7 +293,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
         </Popover>
       </div>;
     }
-    const studio = creativeStudios[index - studioStart];
+    const studio = navStudios[index - studioStart];
     const isCurrent = studio.surface === 'editor' ? motionActive
       : (studio.id === 'design' && Boolean(designActive)) || (studio.id === 'cinema' && Boolean(cinemaActive))
         || (studio.id === destination?.studio.id && !destination?.landing && !destination?.mediaTab) || studio.id === specialty?.id;

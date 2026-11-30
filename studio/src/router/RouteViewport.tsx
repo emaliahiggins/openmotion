@@ -2,6 +2,7 @@ import type { ExploreCampaign } from '../motion/campaignAttribution';
 import { Suspense, type ReactNode, type RefObject } from 'react';
 import { creativeStudios, type CreativeStudio, type TechniqueStudio } from '../../../shared/studio-catalog';
 import { findScenario, type ScenarioId } from '../../../shared/scenarios';
+import { scenarioStudio } from '../scenario/scenarioStudios';
 import { OpenDesignLoadingMark } from '../components/ui/OpenDesignLoadingMark';
 import { useI18n } from '../i18n/I18n';
 import type { AssetDraft } from '../motion/AssetComposer';
@@ -144,7 +145,8 @@ export function RouteViewport({
   returnToExplore,
   selectAssetRoute,
 }: RouteViewportProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale.toLowerCase().startsWith('zh');
   const { settings, assets: assetsOpen, skills: skillsOpen } = page;
   const activeRoute = resolveActiveWorkspaceRoute(page, { templatesPage, standaloneMcp });
   const keepAliveRouteId = activeRoute.id === 'game' ? 'agent' : activeRoute.id;
@@ -155,6 +157,7 @@ export function RouteViewport({
   ]);
   const superAgentActive = page.superAgent && !templatesPage && !settings;
   const gameStudioActive = page.specialty?.id === 'game' && !skillsOpen && !settings && !templatesPage;
+  const marketingStudioActive = page.specialty?.id === 'marketing' && !skillsOpen && !settings && !templatesPage;
   const unifiedSuperAgentActive = superAgentActive || gameStudioActive;
   const mcpPage = settings === 'mcp' && (
     <LazyMcpConnectionPage
@@ -275,7 +278,7 @@ export function RouteViewport({
         </div>
       )}
 
-      {page.scenarioHub && !templatesPage && !settings && (
+      {(page.scenarioHub || marketingStudioActive) && !templatesPage && !settings && (
         <div className="om-explore-host om-route-surface">
           <RouteSurface>
             <LazyScenarioHub
@@ -284,6 +287,12 @@ export function RouteViewport({
               onCategory={scenarioCategory => navigatePage({ scenarioCategory }, true)}
               onOpenScenario={(id, runId) => openScenario(id, runId, true)}
               onExplore={returnToExplore}
+              isMarketingRoute={marketingStudioActive}
+              skillId={marketingStudioActive ? page.skill : null}
+              onSkillChange={skill => navigatePage({ skill })}
+              onCreate={openStudioFromPage}
+              skillBriefs={skillBriefs.current}
+              hasProject={Boolean(projectId)}
             />
           </RouteSurface>
         </div>
@@ -313,7 +322,14 @@ export function RouteViewport({
               onOpenHub={() => openScenarioHub()}
               breadcrumb={
                 source && !fromExplore ? (
-                  <WorkspaceBreadcrumb source={source} destination={t(findScenario(page.scenario)?.title ?? 'Workflows')} />
+                  <WorkspaceBreadcrumb
+                    source={source}
+                    destination={
+                      page.scenario
+                        ? (isZh ? scenarioStudio(page.scenario).zhTitle : scenarioStudio(page.scenario).title)
+                        : 'Ads Studio'
+                    }
+                  />
                 ) : undefined
               }
               onOpenDesignProject={id =>
@@ -614,6 +630,7 @@ export function RouteViewport({
 
       {(skillsOpen || page.specialty) &&
         !(page.specialty?.id === 'game' && !skillsOpen) &&
+        !(page.specialty?.id === 'marketing' && !skillsOpen) &&
         !settings &&
         !templatesPage && (
           <div className="om-skills-host om-route-surface">

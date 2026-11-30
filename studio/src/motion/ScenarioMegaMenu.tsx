@@ -4,13 +4,14 @@ import { cleanLegacyScenarioTitle, findScenario, type ScenarioId } from '../../.
 import type { ScenarioRunSummary } from '../../../shared/scenario-runs';
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
-import { scenarioCover } from '../scenario/scenarioCovers';
+import { curatedAdTemplatesExtra } from '../scenario/curatedAdTemplatesExtra';
+import { curatedConversionTemplates } from '../scenario/curatedConversionTemplates';
+import { flagshipSuiteTemplates } from '../scenario/sTierAdTemplates';
 import { scenarioClient } from '../scenario/scenarioClient';
-import { scenarioStudio, studioDeliverables, studioScenes, studiosForScene, type StudioSceneId } from '../scenario/scenarioStudios';
-import { ExploreCoverImage } from './ExploreCoverImage';
+import { scenarioStudio } from '../scenario/scenarioStudios';
 import './scenarioNavigation.css';
 
-const MAX_MEGA_RECENT = 3;
+const MAX_MEGA_RECENT = 2;
 const MEGA_RECENT_FETCH_LIMIT = 15;
 
 export function selectMegaMenuRecentRuns(
@@ -33,6 +34,58 @@ export function selectMegaMenuRecentRuns(
   };
 }
 
+const ALL_MEGA_TEMPLATES = [
+  ...flagshipSuiteTemplates,
+  ...curatedConversionTemplates,
+  ...curatedAdTemplatesExtra,
+];
+
+function findConversionPoster(id: string): string {
+  return ALL_MEGA_TEMPLATES.find(item => item.id === id)?.poster ?? ALL_MEGA_TEMPLATES[0].poster;
+}
+
+const MEGA_KITS: readonly {
+  id: ScenarioId;
+  zhTitle: string;
+  enTitle: string;
+  zhSummary: string;
+  enSummary: string;
+  poster: string;
+}[] = [
+  {
+    id: 'black-friday',
+    zhTitle: '电商卖货全案',
+    enTitle: 'E-commerce Campaign',
+    zhSummary: '主图 · 详情页 · 30s 短片 · 社媒帖',
+    enSummary: 'Hero · Detail page · 30s spot · Social',
+    poster: findConversionPoster('conv-offer-skincare'),
+  },
+  {
+    id: 'ai-influencer',
+    zhTitle: 'AI 达人口播',
+    enTitle: 'UGC & Talking Head',
+    zhSummary: '出镜形象 · 口播配音 · 竖屏带货片',
+    enSummary: 'Presenter · Voiceover · Vertical reels',
+    poster: findConversionPoster('trend-mirror-lip-ugc'),
+  },
+  {
+    id: 'design-full-chain',
+    zhTitle: '新品官网发布',
+    enTitle: 'Product Launch Kit',
+    zhSummary: '首发落地页 · 品牌主视觉 · 宣传片',
+    enSummary: 'Landing page · Hero visuals · Launch film',
+    poster: findConversionPoster('conv-callout-headphones'),
+  },
+  {
+    id: 'motion-full-chain',
+    zhTitle: '品牌动效短片',
+    enTitle: 'Brand Motion Film',
+    zhSummary: '分镜脚本 · 20s 动效片 · 多平台切片',
+    enSummary: 'Storyboard · 20s motion spot · Cutdowns',
+    poster: findConversionPoster('suite-aura-film'),
+  },
+];
+
 export function ScenarioMegaMenu({
   activeScenarioId,
   onSelect,
@@ -42,11 +95,11 @@ export function ScenarioMegaMenu({
   onSelect: (id: ScenarioId, runId?: string) => void;
   onOpenHub: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale.toLowerCase().startsWith('zh');
   const [recentRuns, setRecentRuns] = useState<ScenarioRunSummary[]>([]);
   const [hiddenRecentCount, setHiddenRecentCount] = useState(0);
   const [hasMoreRecent, setHasMoreRecent] = useState(false);
-  const [scene, setScene] = useState<StudioSceneId>('all');
 
   useEffect(() => {
     let cancelled = false;
@@ -68,59 +121,48 @@ export function ScenarioMegaMenu({
     };
   }, []);
 
-  const studios = studiosForScene(scene);
-
   return (
-    <div className="om-scenario-mega" data-studio-scene={scene}>
+    <div className="om-scenario-mega">
       <div className="om-studio-mega-head">
-        <RemixIcon name="sparkling-fill" size={16} aria-hidden="true" />
-        <h2>{t('Workflows')}</h2>
-        <span>{t('One brief in, a full kit out')}</span>
+        <div className="om-studio-mega-head-copy">
+          <h2>Ads Studio</h2>
+          <span>{isZh ? '按卖货场景一键生成整套商业物料' : 'Complete commercial kits for every campaign'}</span>
+        </div>
+        <Button
+          variant="plain"
+          className="om-nav-item om-scenario-mega-all"
+          onClick={onOpenHub}
+        >
+          <span>{isZh ? '进入总览' : 'Overview'}</span>
+          <RemixIcon name="arrow-right-line" size={14} aria-hidden="true" />
+        </Button>
       </div>
-      <div className="om-studio-mega-scenes" role="tablist" aria-label={t('Workflow scenes')}>
-        {studioScenes.map(item => (
+
+      <div className="om-studio-mega-grid">
+        {MEGA_KITS.map(kit => (
           <Button
-            key={item.id}
-            variant="plain"
-            role="tab"
-            aria-selected={scene === item.id}
-            className="om-studio-mega-scene"
-            data-studio-scene-tab={item.id}
-            onClick={() => setScene(item.id)}
-          >
-            {t(item.label)}
-          </Button>
-        ))}
-      </div>
-      <div className="om-studio-mega-grid" role="tabpanel">
-        {studios.map(scenario => (
-          <Button
-            key={scenario.id}
+            key={kit.id}
             variant="plain"
             className="om-studio-mega-card"
-            data-scenario-tile={scenario.id}
-            aria-current={activeScenarioId === scenario.id ? 'page' : undefined}
-            onClick={() => onSelect(scenario.id)}
+            data-scenario-tile={kit.id}
+            aria-current={activeScenarioId === kit.id ? 'page' : undefined}
+            onClick={() => onSelect(kit.id)}
           >
             <span className="om-studio-mega-art" aria-hidden="true">
-              <ExploreCoverImage src={scenarioCover(scenario.id)} eager />
-              {scenario.badge && (
-                <span className="om-badge" data-nav-badge={scenario.badge} lang="en">
-                  {scenario.badge}
-                </span>
-              )}
+              <img src={kit.poster} alt="" loading="eager" decoding="async" />
             </span>
-            <strong className="om-studio-mega-title">{t(scenarioStudio(scenario.id).title)}</strong>
-            <span className="om-studio-mega-kit">
-              {studioDeliverables(scenario).map(step => t(step.title)).join(' · ')}
+            <span className="om-studio-mega-card-copy">
+              <strong className="om-studio-mega-title">{isZh ? kit.zhTitle : kit.enTitle}</strong>
+              <span className="om-studio-mega-kit">{isZh ? kit.zhSummary : kit.enSummary}</span>
             </span>
           </Button>
         ))}
       </div>
-      <div className="om-scenario-mega-footer">
-        {recentRuns.length > 0 && (
+
+      {recentRuns.length > 0 && (
+        <div className="om-scenario-mega-footer">
           <div className="om-scenario-mega-recent" aria-label={t('Recent')}>
-            <span className="om-scenario-mega-recent-label">{t('Recent')}</span>
+            <span className="om-scenario-mega-recent-label">{isZh ? '最近草稿' : t('Recent')}</span>
             <div className="om-scenario-mega-recent-list">
               {recentRuns.map(run => {
                 const def = findScenario(run.scenarioId);
@@ -133,7 +175,6 @@ export function ScenarioMegaMenu({
                     title={def ? `${t(scenarioStudio(def.id).title)} · ${displayTitle}` : displayTitle}
                     onClick={() => onSelect(run.scenarioId, run.id)}
                   >
-                    <RemixIcon name={def?.icon ?? 'time-line'} size={13} aria-hidden="true" />
                     <span className="om-scenario-mega-run-title">{displayTitle}</span>
                   </Button>
                 );
@@ -146,22 +187,14 @@ export function ScenarioMegaMenu({
                   onClick={onOpenHub}
                 >
                   {hiddenRecentCount > 0
-                    ? t('+{count} more', { count: hiddenRecentCount })
-                    : t('More')}
+                    ? `+${hiddenRecentCount}`
+                    : (isZh ? '更多' : t('More'))}
                 </Button>
               )}
             </div>
           </div>
-        )}
-        <Button
-          variant="plain"
-          className="om-nav-item om-scenario-mega-all"
-          onClick={onOpenHub}
-        >
-          <span>{t('All workflows')}</span>
-          <RemixIcon name="arrow-right-line" size={15} aria-hidden="true" />
-        </Button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

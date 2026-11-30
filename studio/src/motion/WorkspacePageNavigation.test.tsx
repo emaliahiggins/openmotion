@@ -347,7 +347,7 @@ it('keeps an MCP showcase selection in the URL through history and reloads', asy
   expect(page()).toMatchObject({ templates: false, template: null, settings: 'mcp', client: 'claude' });
 });
 
-it.each(['motion', 'marketing'])('opens a card over %s while the full catalogue is pending and restores the trigger', async studio => {
+it.each(['motion', 'shorts'])('opens a card over %s while the full catalogue is pending and restores the trigger', async studio => {
   history.replaceState(null, '', firstUrl.replace('#', `&page=${studio}#`));
   const fallback = fetcher.getMockImplementation()!;
   let catalogRequests = 0;
@@ -370,7 +370,7 @@ it.each(['motion', 'marketing'])('opens a card over %s while the full catalogue 
   });
   expect(page().template).toBeNull();
   expect(document.activeElement).toBe(card);
-  expect(location.pathname).toBe(studio === 'marketing' ? '/studios/marketing' : '/motion');
+  expect(location.pathname).toBe(studio === 'shorts' ? '/studios/shorts' : '/motion');
   expect(location.hash).toContain('t=12');
 });
 
@@ -1480,7 +1480,7 @@ it('lists each primary destination once in order, with the Image mega menu and t
   await mount();
   const nav = container.querySelector('.om-app-header nav.om-creative-navigation')!;
   const destinations = [...nav.querySelectorAll('button:not([aria-expanded]),a')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
-  expect(destinations).toEqual(['Explore', 'Library', 'Image', 'Video', 'Audio', 'MCP', 'Super Agent', 'Workflows', 'Design Studio', 'Motion Studio', 'Cinema Studio', 'Sound Studio', 'Shorts Studio', 'Marketing Studio', 'Explainer Studio', '3D Studio', 'Game Studio']);
+  expect(destinations).toEqual(['Explore', 'Library', 'Image', 'Video', 'Audio', 'MCP', 'Super Agent', 'Ads Studio', 'Design Studio', 'Motion Studio', 'Cinema Studio', 'Sound Studio', 'Shorts Studio', 'Explainer Studio', '3D Studio', 'Game Studio']);
   const badges = [...nav.querySelectorAll('button[aria-describedby]')].map(node =>
     [node.getAttribute('aria-label'), document.getElementById(node.getAttribute('aria-describedby')!)?.textContent]);
   expect(badges).toEqual([['Design Studio', 'New'], ['Motion Studio', 'Top'], ['Cinema Studio', 'Hot'], ['Game Studio', 'New']]);
@@ -1566,7 +1566,7 @@ it('localizes every top navigation Studio label in Chinese while keeping English
   await act(async () => root.render(<I18nProvider initialLocale="zh-CN"><MotionApp /></I18nProvider>));
   const nav = container.querySelector('.om-app-header nav.om-creative-navigation')!;
   const destinations = [...nav.querySelectorAll('button:not([aria-expanded]),a')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
-  expect(destinations).toEqual(['探索', '资源库', '图片', '视频', '音频', 'MCP', 'Super Agent', '工作流', '设计工作室', 'Motion 工作室', '影视工作室', '音频工作室', '短视频工作室', '营销工作室', '讲解视频工作室', '3D 工作室', '游戏工作室']);
+  expect(destinations).toEqual(['探索', '资源库', '图片', '视频', '音频', 'MCP', 'Super Agent', 'Ads Studio', '设计工作室', 'Motion 工作室', '影视工作室', '音频工作室', '短视频工作室', '讲解视频工作室', '3D 工作室', '游戏工作室']);
   await act(async () => {
     nav.querySelector<HTMLButtonElement>('.om-library-nav-link')?.click();
   });
@@ -1814,8 +1814,6 @@ it('opens a technique from the full Explore skill index in its dedicated studio'
 
 it.each([
   ['Shorts Studio', 'Create a short clip', 'shorts', 'text-to-video', 'Video'],
-  ['Marketing Studio', 'Create a product image', 'marketing', 'text-to-image', 'Image'],
-  ['Marketing Studio', 'Create an ad clip', 'marketing', 'text-to-video', 'Video'],
   ['Explainer Studio', 'Create an explainer clip', 'explainer', 'text-to-video', 'Video'],
 ])('opens %s through %s in the unified editor without selecting a Skill', async (title, action, id, scene, tab) => {
   await mount();

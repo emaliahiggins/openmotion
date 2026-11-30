@@ -25,20 +25,20 @@ const threeDimensionalTags: Record<Locale, string> = {
 };
 const shelfSize = 8;
 
-export function StudioTemplateShelf({ studio, root, active }: {
-  studio: TechniqueStudio['id']; root: RefObject<HTMLElement | null>; active: boolean;
+export function StudioTemplateShelf({ studio, root, active, maxItems }: {
+  studio: TechniqueStudio['id']; root: RefObject<HTMLElement | null>; active: boolean; maxItems?: number;
 }) {
   const { locale, t } = useI18n();
   const { openLibrary } = useWorkspaceChrome();
   const tag = studio === '3d' ? threeDimensionalTags[locale] : null;
   const query = tag ?? (studio === 'explainer' ? explainerTerms[locale] : '');
   // 3D loads every tag match at once (the catalogue's 60-item page) and reveals eight at a time.
-  const templates = useExploreTemplates(collections[studio], locale, query, tag ? 60 : shelfSize);
-  const [shown, setShown] = useState(shelfSize);
+  const templates = useExploreTemplates(collections[studio], locale, query, tag ? 60 : (maxItems ?? shelfSize));
+  const [shown, setShown] = useState(maxItems ?? shelfSize);
   const loaded = templates.pages.flatMap(page => page.items);
   const matching = tag ? loaded.filter(item => item.tags.includes(tag)) : loaded;
-  const items = tag ? matching.slice(0, shown) : matching;
-  const hasMore = tag ? matching.length > shown || templates.hasMore : templates.hasMore;
+  const items = maxItems ? matching.slice(0, maxItems) : (tag ? matching.slice(0, shown) : matching);
+  const hasMore = maxItems ? false : (tag ? matching.length > shown || templates.hasMore : templates.hasMore);
   const loadMore = () => tag && matching.length > shown ? setShown(count => count + shelfSize) : templates.loadMore();
   const [priority, setPriority] = useState<string | null>(null);
   // Further templates load as the user scrolls toward the end of the shelf; never while a page is in flight or after an error.
