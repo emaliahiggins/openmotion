@@ -147,8 +147,9 @@ export const webLoginStages = ['authorization_start', 'provider_discovery', 'tok
 export type WebLoginStage = (typeof webLoginStages)[number];
 export const verificationCheckNames = [
   'file', 'probe', 'mp4-container', 'video-stream', 'dimensions', 'frame-rate', 'audio', 'duration',
-  'full-decode', 'decoded-duration', 'seek-first', 'seek-middle', 'seek-last', 'unchanged-file',
+  'decode-and-seek', 'full-decode', 'decoded-duration', 'seek-first', 'seek-middle', 'seek-last', 'unchanged-file',
 ] as const;
+export type VerificationCheckName = typeof verificationCheckNames[number];
 export const verifyFailureReasons = [
   'timeout', 'tool_unavailable', 'process_error', 'decoder_error', 'no_frames',
   'expectation_mismatch', 'missing_audio', 'unexpected_audio', 'audio_codec', 'io_error',

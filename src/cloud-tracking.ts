@@ -15,7 +15,7 @@ import {
 import { createTracker, deviceContext, uuid, validProperties } from '../tracking/core.ts';
 import { mcpToolNames, omEvents, studioEvents } from '../tracking/events.ts';
 import { createPosthogSender, type PosthogEventIdentity } from '../tracking/node.ts';
-import { type WebLoginStage, type renderFailureReasons, verificationCheckNames, type VerifyFailureReason, exportFailureCodes, exportFailureStages, toolFailureFields, toolInputFields } from '../tracking/tool-fields.ts';
+import { type WebLoginStage, type renderFailureReasons, verificationCheckNames, type VerificationCheckName, type VerifyFailureReason, exportFailureCodes, exportFailureStages, toolFailureFields, toolInputFields } from '../tracking/tool-fields.ts';
 
 export { CLOUD_ALLOWED_STUDIO_EVENTS, CLOUD_BLOCKED_SURFACE_AREAS, isCloudFullTrackingEnabled };
 
@@ -122,7 +122,7 @@ export interface CloudTrackingHandle {
     jobState: 'completed' | 'failed' | 'cancelled';
     durationMs: number;
     technicalCheck: 'passed' | 'failed' | 'unknown';
-    verificationCheck?: string;
+    verificationCheck?: VerificationCheckName;
     verificationReason?: VerifyFailureReason;
     renderReason?: (typeof renderFailureReasons)[number];
     failureStage?: string | null;

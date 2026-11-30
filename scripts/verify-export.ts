@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { validateExportExpectation } from '../shared/export-spec.ts';
 import type { ExportExpectation } from '../shared/export-spec.ts';
 export type { ExportExpectation } from '../shared/export-spec.ts';
-import type { VerifyFailureReason } from '../tracking/tool-fields.ts';
+import type { VerificationCheckName, VerifyFailureReason } from '../tracking/tool-fields.ts';
 import { isMain } from '../shared/entry.ts';
 
 const execute = promisify(execFile);
@@ -20,7 +20,7 @@ export function verificationBinaries() {
   return { ffmpeg, ffprobe };
 }
 
-type Check = { name: string; status: 'passed' | 'failed' | 'not_run'; details: string; reason?: VerifyFailureReason };
+type Check = { name: VerificationCheckName; status: 'passed' | 'failed' | 'not_run'; details: string; reason?: VerifyFailureReason };
 type Binaries = { ffmpeg: string; ffprobe: string };
 export type VerificationReport = {
   scope: 'technical';
@@ -59,8 +59,8 @@ export async function verifyExport(filename: string, expectation: number | Expor
     expected, checks: [],
     remainingChecks: ['Inspect final-file frames against the brief and storyboard.', 'Play the exported MP4 through, seek, and replay in the target browser/player.',
       'Check intended sound, audible content and synchronization against the brief; optional audio does not prove a requested soundtrack exists.'] };
-  const check = (name: string, passed: boolean, details: string, reason: VerifyFailureReason = 'expectation_mismatch') => report.checks.push({ name, status: passed ? 'passed' : 'failed', details, ...(passed ? {} : { reason }) });
-  const failure = (name: string, error: unknown) => {
+  const check = (name: VerificationCheckName, passed: boolean, details: string, reason: VerifyFailureReason = 'expectation_mismatch') => report.checks.push({ name, status: passed ? 'passed' : 'failed', details, ...(passed ? {} : { reason }) });
+  const failure = (name: VerificationCheckName, error: unknown) => {
     const detail = processFailure(error);
     let reason: VerifyFailureReason = 'process_error';
     if (detail.unavailable) reason = 'tool_unavailable';
@@ -132,14 +132,18 @@ export async function verifyExport(filename: string, expectation: number | Expor
       `${count} decoded frames; expected=${Math.ceil(expectedDuration * fps - 1e-8)}`);
   } catch (error) { failure('full-decode', error); }
 
-  const targets = [0, Math.floor(seekFrameCount / 2) / fps, (seekFrameCount - 1) / fps];
-  for (const [index, time] of targets.entries()) {
+  const targets = [
+    ['seek-first', 0],
+    ['seek-middle', Math.floor(seekFrameCount / 2) / fps],
+    ['seek-last', (seekFrameCount - 1) / fps],
+  ] as const;
+  for (const [name, time] of targets) {
     try {
       const result = await checkedRun(binaries.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-xerror', '-err_detect', 'explode',
         '-ss', String(time), '-i', report.file, '-map', '0:v:0', '-frames:v', '1', '-an', '-f', 'framemd5', 'pipe:1']);
       if (result.stderr.trim()) throw new Error(result.stderr);
-      check(['seek-first', 'seek-middle', 'seek-last'][index], /^\s*\d+,/m.test(result.stdout), `Seek and decode at ${time.toFixed(6)}s.`, 'no_frames');
-    } catch (error) { failure(['seek-first', 'seek-middle', 'seek-last'][index], error); }
+      check(name, /^\s*\d+,/m.test(result.stdout), `Seek and decode at ${time.toFixed(6)}s.`, 'no_frames');
+    } catch (error) { failure(name, error); }
   }
   try {
     const hash = createHash('sha256');
