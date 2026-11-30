@@ -4,7 +4,7 @@ import { isDesktopApp, openBillingAndRefreshOnFocus } from '../utils/platformHos
 import { useI18n } from '../i18n/I18n';
 import flameArtUrl from './bf-dusk-flame.jpg';
 import styles from './BlackFridayTopBanner.module.css';
-import { BLACK_FRIDAY_CAMPAIGN, COUNTDOWN_CYCLE_SECONDS, blackFridayActive, campaignPricingUrl, campaignUpgradeHref, newCampaignEntryId, pricingLinkTargetProps, readBlackFridayCountdown } from './campaignAttribution';
+import { BLACK_FRIDAY_CAMPAIGN, COUNTDOWN_CYCLE_SECONDS, blackFridayActive, campaignPricingUrl, campaignUpgradeHref, newCampaignEntryId, pricingLinkTargetProps, readBlackFridayCountdown, upgradeDestination } from './campaignAttribution';
 import { markExternalCheckoutPending } from './entitlementModalBus';
 import type { CreativePage } from './exploreTracking';
 import { trackMotion } from './tracking';
@@ -72,9 +72,9 @@ export function BlackFridayTopBanner({ onClose, onExpire, trackingPage }: { onCl
     markExternalCheckoutPending('bf_banner', entryId);
     // A guest sees the offer on Pricing but buys only after signing in; keep the upgrade step for when they do.
     if (account?.state === 'signed-out') rememberUpgradeIntent('bf_banner', undefined, { entryId });
-    void trackMotion('ui_click', { page_name: trackingPage, area: 'campaign_banner', element: 'claim_offer', campaign_id: BLACK_FRIDAY_CAMPAIGN, entry_id: entryId, hook_id: 'bf_banner', interaction_method: method(event) });
     // Stamp the click time on the address the browser is about to open, then replace the id for the next click.
     const targetUrl = upgradeHref(entryId);
+    void trackMotion('ui_click', { page_name: trackingPage, area: 'campaign_banner', element: 'claim_offer', campaign_id: BLACK_FRIDAY_CAMPAIGN, entry_id: entryId, hook_id: 'bf_banner', destination: upgradeDestination(targetUrl), interaction_method: method(event) });
     event.currentTarget.href = targetUrl;
     window.setTimeout(() => setEntryId(newCampaignEntryId()), 0);
     if (isDesktopApp() && (event.button === 0 || event.button === 1)) {

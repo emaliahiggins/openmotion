@@ -10,6 +10,7 @@ import {
   blackFridayHeroActive,
   campaignPricingUrl,
   campaignUpgradeHref,
+  upgradeDestination,
   newCampaignEntryId,
   pricingLinkTargetProps,
   readBlackFridayCountdown,
@@ -840,6 +841,7 @@ export function ExploreBlackFridayHero({ active = true, onExpire }: { active?: b
     markExternalCheckoutPending('bf_hero', clickedEntryId);
     // A guest may sign in inside the plugin instead of on Pricing; keep the upgrade step for after that sign-in.
     if (account?.state === 'signed-out') rememberUpgradeIntent('bf_hero', undefined, { entryId: clickedEntryId });
+    const targetUrl = upgradeHref(clickedEntryId);
     void trackMotion('ui_click', {
       page_name: 'explore',
       area: 'campaign_banner',
@@ -847,9 +849,9 @@ export function ExploreBlackFridayHero({ active = true, onExpire }: { active?: b
       campaign_id: BLACK_FRIDAY_CAMPAIGN,
       entry_id: clickedEntryId,
       hook_id: 'bf_hero',
+      destination: upgradeDestination(targetUrl),
       interaction_method: event.detail === 0 ? 'keyboard' : 'pointer',
     });
-    const targetUrl = upgradeHref(clickedEntryId);
     event.currentTarget.href = targetUrl;
     window.setTimeout(() => setEntryId(newCampaignEntryId()), 0);
     if (isDesktopApp() && (event.button === 0 || event.button === 1)) {
