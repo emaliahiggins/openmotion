@@ -25,11 +25,17 @@ import {
 } from '../../src/mcp/http-transport.ts';
 import {
   GameAssetSearchService,
+  decodeAssetSearchCursor,
+  encodeAssetSearchCursor,
   validateFreeAssetListingLinks,
 } from '../../src/services/game-asset-search-service.ts';
 import { GameCatalogService } from '../../src/services/game-catalog-service.ts';
 import { WITHDRAWN_GAME_TEMPLATES } from '../../shared/game-contract.ts';
-import { FREE_GAME_ASSET_ALL_PROVIDERS } from '../../shared/model-catalog.ts';
+import {
+  FREE_GAME_ASSET_ALL_PROVIDERS,
+  GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH,
+  GAME_ASSET_SEARCH_MAX_QUERY_LENGTH,
+} from '../../shared/model-catalog.ts';
 import { phase1Tools } from '../../shared/phase1-tools.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -611,6 +617,35 @@ describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmo
     for (const [row, kind] of invalidCases) {
       assert.equal(validateFreeAssetListingLinks(row, kind), null);
     }
+  });
+});
+
+describe('OpenGame Stage 1 — Asset search cursor limits', () => {
+  it('round-trips the cursor for every maximum-length query through the decoder and the public schema', () => {
+    const tool = phase1Tools.find((candidate) => candidate.name === 'openmotion_game_asset_search');
+    assert.ok(tool);
+    const schema = (tool.inputSchema as { properties: Record<string, { maxLength?: number }> }).properties;
+    assert.equal(schema.query.maxLength, GAME_ASSET_SEARCH_MAX_QUERY_LENGTH);
+    assert.equal(schema.cursor.maxLength, GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH);
+
+    const longestProvider = [...FREE_GAME_ASSET_ALL_PROVIDERS].sort((a, b) => b.length - a.length)[0];
+    const n = GAME_ASSET_SEARCH_MAX_QUERY_LENGTH;
+    const queries: Array<[string, string]> = [
+      ['ASCII', 'a'.repeat(n)],
+      ['Chinese', '游'.repeat(n)],
+      ['emoji (surrogate pairs)', '🎮'.repeat(n / 2)],
+      ['JSON-escaped control characters', '\u0001'.repeat(n)],
+      ['lone surrogates', '\ud800'.repeat(n)],
+    ];
+    for (const [label, q] of queries) {
+      assert.equal(q.length, n, label);
+      const state = { v: 1 as const, d: '3d' as const, q, k: 'sprite' as const, p: longestProvider, o: 1000 };
+      const cursor = encodeAssetSearchCursor(state);
+      assert.ok(cursor.length <= GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH, `${label}: ${cursor.length} > ${GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH}`);
+      assert.deepEqual(decodeAssetSearchCursor(cursor), state, label);
+    }
+
+    assert.throws(() => decodeAssetSearchCursor('A'.repeat(GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH + 1)), /cursor/i);
   });
 });
 

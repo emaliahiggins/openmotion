@@ -2,6 +2,8 @@ import {
   FREE_GAME_ASSET_2D_PROVIDERS,
   FREE_GAME_ASSET_3D_PROVIDERS,
   FREE_GAME_ASSET_ALL_PROVIDERS,
+  GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH,
+  GAME_ASSET_SEARCH_MAX_QUERY_LENGTH,
   type CatalogModel,
   type FreeGameAssetProvider,
   type GameAssetDimension,
@@ -200,7 +202,7 @@ export function encodeAssetSearchCursor(state: StatelessSearchCursor): string {
 }
 
 export function decodeAssetSearchCursor(raw: string): StatelessSearchCursor {
-  if (!raw || raw.length > 512) {
+  if (!raw || raw.length > GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH) {
     throw new CloudError('INVALID_ARGUMENT', 'Invalid asset search cursor', { status: 400, applied: false });
   }
   try {
@@ -209,7 +211,7 @@ export function decodeAssetSearchCursor(raw: string): StatelessSearchCursor {
       parsed.v !== 1 ||
       (parsed.d !== '2d' && parsed.d !== '3d') ||
       typeof parsed.q !== 'string' ||
-      parsed.q.length > 200 ||
+      parsed.q.length > GAME_ASSET_SEARCH_MAX_QUERY_LENGTH ||
       typeof parsed.o !== 'number' ||
       !Number.isSafeInteger(parsed.o) ||
       parsed.o < 0 ||
@@ -356,8 +358,8 @@ export class GameAssetSearchService {
 
     let query = '';
     if (input.query !== undefined && input.query !== null) {
-      if (typeof input.query !== 'string' || input.query.length > 200) {
-        throw new CloudError('INVALID_ARGUMENT', 'query must be a string up to 200 characters', {
+      if (typeof input.query !== 'string' || input.query.length > GAME_ASSET_SEARCH_MAX_QUERY_LENGTH) {
+        throw new CloudError('INVALID_ARGUMENT', `query must be a string up to ${GAME_ASSET_SEARCH_MAX_QUERY_LENGTH} characters`, {
           status: 400,
           applied: false,
         });

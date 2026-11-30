@@ -11,7 +11,7 @@ import { projectManagementTool } from './project-management.ts';
 import { assetLibraryTool, workspaceAssetUseTool } from './asset-tools.ts';
 import { designTools } from './design-tools.ts';
 import { gameGenres, gameSettings, gameStyles } from './game-contract.ts';
-import { FREE_GAME_ASSET_ALL_PROVIDERS } from './model-catalog.ts';
+import { FREE_GAME_ASSET_ALL_PROVIDERS, GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH, GAME_ASSET_SEARCH_MAX_QUERY_LENGTH } from './model-catalog.ts';
 import { providerSetupEntries } from './workspace-url.ts';
 import { canvasPresets } from './composition-canvas.ts';
 import { CLOUD_RESUME_LIMITATION } from './gateway.ts';
@@ -249,12 +249,12 @@ export const phase1Tools = [
     description: 'Stateless read-only paginated search across 10 open/free 2D and 3D game asset libraries (3D: polyhaven, polyfork, threedassets, grab3d, blenderkit, gazebofuel, wikimediacommons, opengameart; 2D: opengameart, kenney, itchio). Every returned sourceUrl, thumbnailUrl, and downloadUrl is verified against a strict per-provider HTTPS domain allowlist along with license and author metadata. Cloud MCP never proxies binary asset downloads; local Agents download directly from the verified publisher URL into the local game workspace.',
     inputSchema: object({
       dimension: { enum: ['2d', '3d'], description: 'Asset dimension: 3d (default) or 2d.' },
-      query: { type: 'string', maxLength: 200, description: 'Search keywords (e.g. tree, knight, dungeon tileset, sci-fi ui).' },
+      query: { type: 'string', maxLength: GAME_ASSET_SEARCH_MAX_QUERY_LENGTH, description: 'Search keywords (e.g. tree, knight, dungeon tileset, sci-fi ui).' },
       kind: { enum: ['model', 'sprite', 'ui'], description: 'Optional kind filter (model for 3d; sprite or ui for 2d).' },
       provider: { enum: [...FREE_GAME_ASSET_ALL_PROVIDERS], description: 'Optional single provider filter.' },
       limit: { type: 'integer', minimum: 1, maximum: 48, description: 'Page size (default 24, max 48).' },
       offset: { type: 'integer', minimum: 0, maximum: 1000, description: 'Offset for stateless pagination (default 0).' },
-      cursor: { type: 'string', minLength: 1, maxLength: 512, description: 'Stateless pagination cursor from a previous response.' },
+      cursor: { type: 'string', minLength: 1, maxLength: GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH, description: 'Stateless pagination cursor from a previous response.' },
     }, []),
     annotations: { ...read, openWorldHint: true } },
   ...designTools,
