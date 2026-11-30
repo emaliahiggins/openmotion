@@ -132,7 +132,7 @@ export function EntitlementPromoModal({
     });
     if (isGuest) {
       // Signing in leaves the page; keep the upgrade step so it comes back once the account is known to be Free or Go.
-      rememberUpgradeIntent(hookId, attribution);
+      rememberUpgradeIntent(hookId, attribution, { entryId });
       window.location.assign(buildLoginUrl(returnTo, { hookId, entryId }));
       return;
     }
