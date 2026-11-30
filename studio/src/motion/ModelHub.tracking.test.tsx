@@ -411,6 +411,11 @@ it('opens the console plans dialog from "View plans" when signed in, and keeps g
   expect(click).toMatchObject({ area: 'hub_availability', element: 'view_plans', destination: 'amr_plans', signed_in: true });
   expect(url.searchParams.get('od_entry_id')).toBe(click.entry_id);
   expect(validProperties(studioEvents, 'ui_click', click)).toBe(true);
+  // The window was blocked (open returned null): no checkout return is left pending.
+  expect(consumeExternalCheckoutPending()).toBeNull();
+  open.mockReturnValue({ opener: window } as unknown as Window);
+  await act(async () => button('View plans', container).click());
+  expect(consumeExternalCheckoutPending()).toMatchObject({ entryId: clicks().at(-1)!.entry_id });
 
   open.mockClear();
   accountSummaryMock = { account: { state: 'signed-out' }, error: false };
