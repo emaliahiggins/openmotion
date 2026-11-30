@@ -156,7 +156,7 @@ export function RouteViewport({
   const designStudioEnabled = useCloudFeatureEnabled('designStudio');
   const brandKitEnabled = useCloudFeatureEnabled('brandKit');
   const { settings, assets: assetsOpen, skills: skillsOpen } = page;
-  const marketingStudioActive = page.specialty?.id === 'marketing' && !skillsOpen && !settings && !templatesPage;
+  const adsStudioActive = page.specialty?.id === 'ads' && !skillsOpen && !settings && !templatesPage;
   const activeRoute = resolveActiveWorkspaceRoute(page, { templatesPage, standaloneMcp });
   const keepAliveVisited = useKeepAliveVisited(activeRoute.id, [
     ...(page.explore && !templatesPage ? (['explore'] as const) : []),
@@ -235,7 +235,7 @@ export function RouteViewport({
         </div>
       )}
 
-      {((workflowsEnabled && page.scenarioHub) || marketingStudioActive) && !templatesPage && !settings && (
+      {(page.scenarioHub || adsStudioActive) && !templatesPage && !settings && (
         <div className="om-explore-host">
           <RouteSurface>
             <LazyScenarioHub
@@ -244,8 +244,8 @@ export function RouteViewport({
               onCategory={scenarioCategory => navigatePage({ scenarioCategory }, true)}
               onOpenScenario={(id, runId) => openScenario(id, runId, true)}
               onExplore={returnToExplore}
-              isMarketingRoute={marketingStudioActive}
-              skillId={marketingStudioActive ? page.skill : null}
+              isMarketingRoute={adsStudioActive}
+              skillId={adsStudioActive ? page.skill : null}
               onSkillChange={skill => navigatePage({ skill })}
               onCreate={openStudioFromPage}
               skillBriefs={skillBriefs.current}
@@ -514,7 +514,7 @@ export function RouteViewport({
 
       {(skillsOpen || page.specialty) &&
         !(page.specialty?.id === 'game' && !skillsOpen) &&
-        !(page.specialty?.id === 'marketing' && !skillsOpen) &&
+        !(page.specialty?.id === 'ads' && !skillsOpen) &&
         !settings &&
         !templatesPage && (
           <div className="om-skills-host">

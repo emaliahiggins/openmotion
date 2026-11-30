@@ -518,7 +518,7 @@ export function ScenarioHub({
               {isZh ? (
                 <>
                   <span>探索、生成并精修</span>
-                  <span>你的整套商业卖货物料</span>
+                  <span>你的整套广告投放物料</span>
                 </>
               ) : (
                 <>
@@ -545,7 +545,7 @@ export function ScenarioHub({
                 className="om-fr-secondary-cta"
                 onClick={() => templatesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
               >
-                {isZh ? '浏览精选商业模板' : 'Browse curated templates'}
+                {isZh ? '浏览精选广告模板' : 'Browse ad templates'}
               </Button>
             </div>
           </div>
@@ -628,19 +628,19 @@ export function ScenarioHub({
             <div className="om-fr-proof-bar">
               <div className="om-fr-proof-cell om-fr-proof-stat">
                 <strong className="om-fr-proof-num" lang="en">60+</strong>
-                <p>{isZh ? '精选大牌质感商业摄影、官网首屏与短片样片，换图即用' : 'Curated luxury editorial stills, DTC pages, and film templates.'}</p>
+                <p>{isZh ? '精选大牌质感广告视觉、官网首屏与短片样片，换图即用' : 'Curated editorial stills, landing pages, and ad film templates.'}</p>
               </div>
 
               <div className="om-fr-proof-cell om-fr-proof-stat">
                 <strong className="om-fr-proof-num" lang="en">1 → 4</strong>
-                <p>{isZh ? '1 条商品链接出全套主图、详情页、30s 短片与社媒帖' : 'One product URL to shots, detail pages, films, and posts.'}</p>
+                <p>{isZh ? '1 条产品简介出全套主视觉、落地页、30s 短片与社媒帖' : 'One brief to key visuals, landing pages, 30s films, and posts.'}</p>
               </div>
 
               <div className="om-fr-proof-cell om-fr-proof-command">
                 <div className="om-fr-proof-command-inner">
                   <div className="om-fr-proof-command-top">
                     <span className="om-fr-proof-command-label">
-                      {isZh ? '粘贴商品链接或卖点，直接生成' : 'Paste a product URL or brief'}
+                      {isZh ? '粘贴产品链接或卖点，直接生成' : 'Paste a URL or campaign brief'}
                     </span>
                   </div>
 
@@ -648,8 +648,8 @@ export function ScenarioHub({
                     <input
                       type="text"
                       value={heroUrl}
-                      aria-label={isZh ? '输入商品链接或卖点' : 'Product URL or brief'}
-                      placeholder={isZh ? 'https://shop.brand.com/product 或输入核心卖点…' : 'https://yourstore.com/product or campaign brief…'}
+                      aria-label={isZh ? '输入产品链接或卖点' : 'URL or campaign brief'}
+                      placeholder={isZh ? 'https://brand.com/launch 或输入产品与核心卖点…' : 'https://brand.com/launch or campaign brief…'}
                       onChange={event => setHeroUrl(event.target.value)}
                       onKeyDown={event => {
                         if (event.key === 'Enter') {
