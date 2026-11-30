@@ -251,3 +251,26 @@ it('leads with Motion Studio when Game Studio is turned off for the runtime', as
     setCloudFeatureOverridesForTest(null);
   }
 });
+
+it('keeps Game, Motion and Design in the wide primary row and moves Cinema Studio under More Studio', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() =>
+    ({ width: 100, height: 32, top: 0, left: 0, right: 100, bottom: 32, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect);
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() { return this.classList?.contains('om-creative-navigation') ? 5000 : 0; },
+  });
+  try {
+    await renderNav();
+    const slots = [...container.querySelectorAll<HTMLElement>('.om-creative-strip > [data-nav-slot]')];
+    const start = slots.findIndex(slot => slot.hasAttribute('data-studio-start'));
+    const label = (slot: HTMLElement) => slot.querySelector<HTMLButtonElement>('button')?.getAttribute('aria-label');
+    const studios = slots.slice(start);
+    // Every non-studio destination fits; the studio group is capped at three in the primary row.
+    expect(slots.slice(0, start).every(slot => !slot.hasAttribute('data-stowed'))).toBe(true);
+    expect(studios.filter(slot => !slot.hasAttribute('data-stowed')).map(label)).toEqual(['Game Studio', 'Motion Studio', 'Design Studio']);
+    expect(studios.find(slot => label(slot) === 'Cinema Studio')?.hasAttribute('data-stowed')).toBe(true);
+  } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+  }
+});
