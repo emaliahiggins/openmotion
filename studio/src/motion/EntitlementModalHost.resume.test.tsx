@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EntitlementModalHost } from './EntitlementModalHost';
+import { consumeExternalCheckoutPending } from './entitlementModalBus';
 import { clearUpgradeIntent, peekUpgradeIntent, rememberUpgradeIntent } from './upgradeResume';
 
 const state = vi.hoisted(() => ({ account: null as null | Record<string, unknown> }));
@@ -32,6 +33,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   state.account = null;
   clearUpgradeIntent();
+  consumeExternalCheckoutPending();
   mocks.open.mockReset().mockImplementation(async () => 'same_tab');
   mocks.trackMotion.mockReset();
 });
@@ -71,6 +73,8 @@ describe('EntitlementModalHost resumes the upgrade step after sign-in', () => {
       hook_id: 'header_pricing', entry_id: entryId, destination: 'plans_dialog', delivery: 'same_tab', billing_interval: 'monthly',
       gate_reason: 'resumed_after_signin', user_plan: 'free',
     }));
+    // The plans dialog left the app, so the next focus refreshes the plan for this upgrade.
+    expect(consumeExternalCheckoutPending()).toMatchObject({ hookId: 'header_pricing', entryId });
   });
 
   it('names the gate surface for a blocked Agent media sign-in on Go', async () => {
@@ -91,6 +95,8 @@ describe('EntitlementModalHost resumes the upgrade step after sign-in', () => {
     const modal = document.querySelector<HTMLElement>('[data-testid="modal"]');
     expect(modal?.dataset).toMatchObject({ mode: 'upgrade', hook: 'studio_generate', reason: 'resumed_after_signin', plan: 'free' });
     expect(mocks.trackMotion).toHaveBeenCalledWith('upgrade_resume_open', expect.objectContaining({ destination: 'upgrade_modal', delivery: 'popup_blocked' }));
+    // Nothing left the app, so no checkout-return refresh is pending for the next focus.
+    expect(consumeExternalCheckoutPending()).toBeNull();
   });
 
   it('shows nothing and forgets the intent when the account is already Plus', async () => {

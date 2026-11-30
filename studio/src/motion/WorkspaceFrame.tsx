@@ -57,7 +57,7 @@ import {
   saveAuthPendingDraft,
   type AuthPendingDraft,
 } from './authRecoveryStore';
-import { buildLoginUrl, useAccountSummary } from './AccountSettings';
+import { plainSignInUrl, useAccountSummary } from './AccountSettings';
 import { changesWorkspaceDestination, defaultDesignScene, isLegacyWorkspaceHref, readWorkspacePage, workspacePageHref, type SettingsSection, type WorkspacePage } from './workspacePageRouting';
 import type { SoundTabId } from './soundTabs';
 import { WORKSPACE_LOCATION_CHANGED, initializeWorkspaceHistory, navigateWorkspaceHistory, readLocationWorkspaceSource, restoreWorkspaceSource, workspaceHistoryIndex, workspaceHistorySource, workspaceSettingsSource, writeWorkspaceHistory } from '../utils/workspaceHistory';
@@ -447,7 +447,7 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
       });
       return;
     }
-    const loginUrl = buildLoginUrl(returnTo);
+    const loginUrl = plainSignInUrl(returnTo);
     if (isDesktopApp()) {
       void startDesktopBrowserLogin({ loginUrl, returnTo });
     } else {
@@ -920,7 +920,7 @@ export function WorkspaceGoogleOneTap({
           key: 'onetap-go-login',
           label: t('Go to sign in'),
           onClick: () => {
-            const loginUrl = buildLoginUrl();
+            const loginUrl = plainSignInUrl();
             if (navigateToLogin) {
               navigateToLogin(loginUrl);
             } else {

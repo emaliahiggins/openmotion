@@ -45,13 +45,18 @@ export function EntitlementModalHost() {
     const finish = (delivery: ResumePlansDelivery) => {
       const toModal = delivery === 'popup_blocked' || delivery === 'unavailable';
       reportUpgradeResume(resumed, toModal ? 'upgrade_modal' : 'plans_dialog', delivery);
-      if (toModal) setRequest(current => current ?? resumed);
+      if (toModal) {
+        setRequest(current => current ?? resumed);
+        return;
+      }
+      // Only a plans dialog that actually opened elsewhere can bring the guest back from checkout; a blocked or
+      // unavailable open stays in the app, so it must not leave a checkout-return marker for the next focus.
+      markExternalCheckoutPending(resumed.hookId, resumed.entryId, resumed.attribution);
     };
     if (!canResumeToPlans(account)) {
       finish('unavailable');
       return;
     }
-    markExternalCheckoutPending(resumed.hookId, resumed.entryId, resumed.attribution);
     void openResumePlans(resumePlansHref(account, resumed)).then(finish, () => finish('popup_blocked'));
   }, [account]);
 
