@@ -421,7 +421,7 @@ test('Workflows capability, Black Friday recipe and design asset embedding stay 
 
 test('MCP handbook documents the Cloud audio resume limit and retry_save/regenerate recovery across all locales', async () => {
   const { CLOUD_RESUME_LIMITATION } = await import('../shared/gateway.ts');
-  const translations = JSON.parse(readFileSync(new URL('../studio/src/i18n/mcp-ui.json', import.meta.url), 'utf8'));
+  const translations = JSON.parse(readFileSync(new URL('../studio/src/i18n/mcp-tools-ui.json', import.meta.url), 'utf8'));
   const library = mcpCapabilities.find(item => item.id === 'library')!;
   const recoveryFaq = mcpFaq.find(([question]) => question === 'How do I recover a failed or interrupted generation job?')!;
   const mediaTool = phase1Tools.find(tool => tool.name === 'openmotion_media_use')!;
