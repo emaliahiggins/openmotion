@@ -145,6 +145,16 @@ export function assetImportError(error: unknown) {
 export const exportFailureStages = ['queued', 'lint', 'render', 'output', 'verification', 'finalize', 'unknown'] as const;
 export const webLoginStages = ['authorization_start', 'provider_discovery', 'token_exchange', 'identity_verification', 'workspace_access', 'session_creation'] as const;
 export type WebLoginStage = (typeof webLoginStages)[number];
+export const verificationCheckNames = [
+  'file', 'probe', 'mp4-container', 'video-stream', 'dimensions', 'frame-rate', 'audio', 'duration',
+  'full-decode', 'decoded-duration', 'seek-first', 'seek-middle', 'seek-last', 'unchanged-file',
+] as const;
+export const verifyFailureReasons = [
+  'timeout', 'tool_unavailable', 'process_error', 'decoder_error', 'no_frames',
+  'expectation_mismatch', 'missing_audio', 'unexpected_audio', 'audio_codec', 'io_error',
+] as const;
+export type VerifyFailureReason = typeof verifyFailureReasons[number];
+
 export const renderFailureReasons = ['browser_start', 'local_port_denied', 'encoder', 'screenshot_timeout', 'socket_buffer_exhausted', 'memory_exhausted', 'browser_protocol_timeout', 'transient_browser_error', 'page_error', 'zero_duration', 'disk_full', 'file_limit', 'unclassified'] as const;
 export const exportFailureCodes = ['EXPORT_LINT_FAILED', 'EXPORT_RENDER_FAILED', 'EXPORT_RENDER_TIMEOUT',
   'EXPORT_OUTPUT_MISSING', 'EXPORT_OUTPUT_INVALID', 'EXPORT_VERIFICATION_FAILED', 'EXPORT_VERIFICATION_BLOCKED',
