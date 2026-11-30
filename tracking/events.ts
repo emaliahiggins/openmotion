@@ -1,4 +1,4 @@
-import { assetImportErrorCodes, webLoginStages, renderFailureReasons, exportFailureCodes, exportFailureStages, toolDimensions, toolFailureDimensions } from './tool-fields.ts';
+import { assetImportErrorCodes, webLoginStages, renderFailureReasons, verificationCheckNames, verifyFailureReasons, exportFailureCodes, exportFailureStages, toolDimensions, toolFailureDimensions } from './tool-fields.ts';
 import type { Entry, Registry } from './core.ts';
 import { studioUsageEvents } from './studio-events.ts';
 import { providerSetupEntries, type ProviderSetupEntry } from '../shared/workspace-url.ts';
@@ -59,7 +59,7 @@ const modelHub = { hub_id: 'slug', hub_video_id: 'slug', signed_in: 'boolean' } 
 // A site campaign shown in the application chrome. entry_id is the od_entry_id placed on the Pricing link of that click,
 // so the click joins the Pricing visit and payment the website attributes to it.
 const entitlementHookIds = ENTITLEMENT_HOOK_IDS;
-const entitlementGateReasons = ['guest_signin', 'plan_locked', 'insufficient_credits', 'quota_exhausted', 'resolution_locked', 'session_expired', 'other'] as const;
+const entitlementGateReasons = ['guest_signin', 'plan_locked', 'insufficient_credits', 'quota_exhausted', 'resolution_locked', 'session_expired', 'resumed_after_signin', 'other'] as const;
 const entitlementAttribution = {
   gate_reason: entitlementGateReasons,
   user_plan: 'code',
@@ -126,7 +126,7 @@ export const omEvents = {
   media_generation_submitted: { producers: ['worker'], fields: { ...generation, job_id: 'uuid' }, required: ['modality', 'job_id'] },
   media_generation_result: { producers: ['worker'], fields: { ...generation, job_id: 'uuid',
     job_state: ['completed', 'failed', 'cancelled'], asset_count: 'integer' }, required: ['modality', 'job_id', 'job_state', 'asset_count'] },
-  export_result: { producers: ['worker'], fields: { diagnostics_version: 'integer', render_reason: renderFailureReasons, job_id: 'uuid', job_state: ['completed', 'failed', 'cancelled'], duration_ms: 'integer', technical_check: ['passed', 'failed', 'unknown'], failure_stage: exportFailureStages, error_code: exportFailureCodes }, required: ['job_id', 'job_state', 'duration_ms', 'technical_check'] },
+  export_result: { producers: ['worker'], fields: { diagnostics_version: 'integer', check_code: verificationCheckNames, verification_reason: verifyFailureReasons, render_reason: renderFailureReasons, job_id: 'uuid', job_state: ['completed', 'failed', 'cancelled'], duration_ms: 'integer', technical_check: ['passed', 'failed', 'unknown'], failure_stage: exportFailureStages, error_code: exportFailureCodes }, required: ['job_id', 'job_state', 'duration_ms', 'technical_check'] },
   // One per finished OpenDesign sign-in attempt. `replaced` is an interrupted attempt the service refused; the same
   // sign-in continues with a new attempt. Times are milliseconds since the click. Stage values come from the connector
   // protocol; only confirmed account IDs are allowed, never links, authorization codes or credentials.

@@ -9,6 +9,7 @@ import { markExternalCheckoutPending } from './entitlementModalBus';
 import type { CreativePage } from './exploreTracking';
 import { trackMotion } from './tracking';
 import { useAccountSummary } from './AccountSettings';
+import { rememberUpgradeIntent } from './upgradeResume';
 
 export { COUNTDOWN_CYCLE_SECONDS, readBlackFridayCountdown };
 
@@ -69,6 +70,8 @@ export function BlackFridayTopBanner({ onClose, onExpire, trackingPage }: { onCl
   const method = (event: MouseEvent) => event.detail === 0 ? 'keyboard' as const : 'pointer' as const;
   function claimOffer(event: MouseEvent<HTMLAnchorElement>) {
     markExternalCheckoutPending('bf_banner', entryId);
+    // A guest sees the offer on Pricing but buys only after signing in; keep the upgrade step for when they do.
+    if (account?.state === 'signed-out') rememberUpgradeIntent('bf_banner');
     // Stamp the click time on the address the browser is about to open, then replace the id for the next click.
     const targetUrl = upgradeHref(entryId);
     void trackMotion('ui_click', { page_name: trackingPage, area: 'campaign_banner', element: 'claim_offer', campaign_id: BLACK_FRIDAY_CAMPAIGN, entry_id: entryId, hook_id: 'bf_banner', destination: upgradeDestination(targetUrl), interaction_method: method(event) });

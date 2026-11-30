@@ -12,7 +12,9 @@ import {
   type EntitlementModalMode,
 } from './entitlementModalBus';
 import { PromoClip, usePromoPlayback } from './EntitlementPromoMedia';
+import { rememberUpgradeIntent } from './upgradeResume';
 import { trackMotion } from './tracking';
+import productShowcase from './scene-art/light-shadow-product.webp';
 import './EntitlementPromoModal.css';
 
 const MEDIA_BASE = '/editor-assets/epm-';
@@ -132,6 +134,8 @@ export function EntitlementPromoModal({
       ...attrFields,
     });
     if (isGuest || !pricingUrl) {
+      // Signing in leaves the page; keep the upgrade step so it comes back once the account is known to be Free or Go.
+      rememberUpgradeIntent(hookId, attribution);
       window.location.assign(buildLoginUrl(returnTo, { hookId, entryId }));
       return;
     }
@@ -211,17 +215,17 @@ export function EntitlementPromoModal({
                     <p>{t('One prompt, playable on mobile')}</p>
                   </div>
                   <div className="om-epm-card">
-                    <div className="om-epm-vis"><img className="om-epm-kb" src={mediaUrl('card-media.webp')} fetchPriority="high" loading="lazy" alt="" /></div>
+                    <div className="om-epm-vis"><img className="om-epm-kb" src={isGuest ? productShowcase : mediaUrl('card-media.webp')} fetchPriority="high" loading="lazy" alt="" /></div>
                     <h4>{t('Images, video & audio')}</h4>
                     <p>{t('Covers, characters, promos & music')}</p>
                   </div>
                   <div className="om-epm-card">
-                    <div className="om-epm-vis">{renderClip('top1-figma.mp4')}</div>
+                    <div className="om-epm-vis">{renderClip(isGuest ? 'spotify-next-level.mp4' : 'top1-figma.mp4')}</div>
                     <h4>{t('Remix viral videos')}</h4>
                     <p>{t('Paste a link to recreate & export MP4')}</p>
                   </div>
                   <div className="om-epm-card">
-                    <div className="om-epm-vis is-crop">{renderClip('happy-faces-landing-page.webm')}</div>
+                    <div className={isGuest ? "om-epm-vis" : "om-epm-vis is-crop"}>{renderClip('happy-faces-landing-page.webm')}</div>
                     <h4>{t('Prototypes & websites')}</h4>
                     <p>{t('Build and share with one click')}</p>
                   </div>
@@ -237,7 +241,7 @@ export function EntitlementPromoModal({
                         <span>{t('Image')}</span>
                       </div>
                       <div className="om-epm-strip-cell">
-                        {renderClip('spotify-next-level.mp4')}
+                        {renderClip(isGuest ? 'top1-figma.mp4' : 'spotify-next-level.mp4')}
                         <span>{t('Video')}</span>
                       </div>
                       <div className="om-epm-strip-cell om-epm-strip-audio">
