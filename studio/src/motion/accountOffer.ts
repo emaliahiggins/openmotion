@@ -24,9 +24,9 @@ export const DEFAULT_CONSOLE_URL = 'https://open-design.ai';
 export const DEFAULT_CONSOLE_PLAN_URL = 'https://open-design.ai/cloud/dashboard?billing=plan';
 
 /**
- * The console plans dialog (`<console>/dashboard?billing=plan`) for a configured console address. The server default is
- * `https://open-design.ai/cloud`; an address already ending in `/dashboard` is kept, one ending in `/cloud` gets
- * `/dashboard`, any other path gets `/cloud/dashboard`. A missing or unusable address falls back to production.
+ * The console plans dialog (`<console>/dashboard?billing=plan`) for a configured console address (server default
+ * `https://open-design.ai/cloud`). An address already ending in `/dashboard` is kept; any other gets `/dashboard`. A
+ * missing or unusable address, or the bare production host, falls back to `https://open-design.ai/cloud/dashboard`.
  */
 export function consolePlansUrl(consoleUrl?: string | null): URL {
   if (consoleUrl) {
@@ -34,11 +34,9 @@ export function consolePlansUrl(consoleUrl?: string | null): URL {
       const parsed = new URL(consoleUrl);
       if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) {
         const cleanPath = parsed.pathname.replace(/\/+$/, '');
-        const dashboardPath = cleanPath.endsWith('/dashboard')
-          ? cleanPath
-          : cleanPath.endsWith('/cloud')
-            ? `${cleanPath}/dashboard`
-            : `${cleanPath}/cloud/dashboard`;
+        // The bare production host means the default console; any other configured base is used as given.
+        if (!cleanPath && parsed.origin === DEFAULT_CONSOLE_URL) return new URL(DEFAULT_CONSOLE_PLAN_URL);
+        const dashboardPath = cleanPath.endsWith('/dashboard') ? cleanPath : `${cleanPath}/dashboard`;
         const out = new URL(dashboardPath, parsed.origin);
         out.searchParams.set('billing', 'plan');
         return out;
