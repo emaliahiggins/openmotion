@@ -34,7 +34,7 @@ The [native engine boundary](../skills/openmotion-production/references/native.m
 
 Director and its existing quality references now cover concrete visual events, joint material/motion design, recognizable action windows, representative prototypes and reuse of accepted implementations. Shared intake/runtime guidance covers scoped material acquisition; edit and verification own timing-evidence invalidation and evidence classification. No Skill, Resource section, public Tool or media service is added.
 
-The current five-route video contract with twenty-two registered Tool names (one compatibility alias and four Design Studio HTML tools), editor-first handoff, requested-export behavior and distribution layout remain active alongside the supporting `openmotion-media` and `openmotion-design` Skills. This guidance does not establish cross-task creative reliability or native audiovisual model-review capability. See [the director guide](openmotion-director.md). Version-specific statements below describe their historical snapshots.
+The current five-route video contract with twenty-four registered Tool names (one compatibility alias, two read-only OpenGame tools and four Design Studio HTML tools), editor-first handoff, requested-export behavior and distribution layout remain active alongside the supporting `openmotion-media` and `openmotion-design` Skills. This guidance does not establish cross-task creative reliability or native audiovisual model-review capability. See [the director guide](openmotion-director.md). Version-specific statements below describe their historical snapshots.
 
 ## Reference reconstruction guidance
 

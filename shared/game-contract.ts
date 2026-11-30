@@ -12,6 +12,10 @@ export const gameStyles = ['pixel', 'minimal', 'ascii', 'voxel', 'anime', '3d'] 
 export const gameSettings = ['medieval', 'cyberpunk', 'retro', 'modern', 'space', 'fantasy'] as const;
 
 export const TOP_EARNING_GAME_TAG = 'TOP赚钱' as const;
+/** Official template ids: directory names, bundle manifest keys and MCP/HTTP route parameters. */
+export const GAME_TEMPLATE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/;
+/** Release-bucket key prefix for immutable template zips (`<prefix><sha256>.zip`). */
+export const GAME_BUNDLE_OBJECT_PREFIX = 'open-game/games/objects/';
 
 // Keep withdrawn templates out of the catalogue, detail endpoints, MCP tools, and direct play routes.
 export const WITHDRAWN_GAME_TEMPLATES: ReadonlySet<string> = new Set([
@@ -29,15 +33,6 @@ export function isTopEarningGameTags(tags?: readonly string[] | null): boolean {
 export type GameGenre = typeof gameGenres[number];
 export type GameStyle = typeof gameStyles[number];
 export type GameSetting = typeof gameSettings[number];
-
-export const gameGenreLabels: Record<GameGenre, string> = {
-  shooter: 'Shooter',
-  platformer: 'Platformer',
-  story: 'Visual novel',
-  casual: 'Casual',
-  racing: 'Racing',
-  horror: 'Horror',
-};
 
 /** Lifecycle of a game project. Only `published` games appear in Explore. */
 export type GameStatus = 'draft' | 'building' | 'ready' | 'published' | 'failed';
@@ -157,13 +152,6 @@ export type GameRemixOptions = {
   /** Promote a pristine built-in template copy straight to ready when no agent build turn follows. */
   ready?: boolean;
 };
-
-/** True when a game is a complete, playable built-in local template eligible for zero-rebuild remix delivery. */
-export function isReadyBuiltInTemplate(
-  game: Pick<GameCard, 'source' | 'status'> & { external?: unknown },
-): boolean {
-  return !game.external && game.source === 'template' && (game.status === 'ready' || game.status === 'published');
-}
 
 /**
  * Curated default display order for the Top-100 flagship TOP赚钱 mini-game templates when play counts are tied.
@@ -295,31 +283,6 @@ export function compareGameCatalogOrder(
   return a.id.localeCompare(b.id);
 }
 
-const PORTRAIT_BRIEF_MARKER = 'Layout: portrait 9:16 phone game.';
-const PORTRAIT_BRIEF_SUFFIX = `${PORTRAIT_BRIEF_MARKER} Design every screen, HUD and control for a phone held upright (390×844); in a landscape window, centre the 9:16 play area and letterbox the sides.`;
-const PLAYABLE_AD_BRIEF_MARKER = 'Format: playable ad. Follow the playable-ad recipe';
-const PLAYABLE_AD_BRIEF_SUFFIX = `${PLAYABLE_AD_BRIEF_MARKER} in the openmotion-game skill (references/game-playable-ad.md): interactive on the first frame with a hand tutorial, no title screen, 3–8 short progressive levels, and a fail or win end card with Play again and a call-to-action button (keep visuals clean and snappy; standard OpenMotion runtime and generated media such as BGM are supported).`;
-
-/** Strip auto-appended portrait layout / playable-ad paragraphs from a Game Studio brief prompt. */
-export function stripGameBriefPromptSuffixes(prompt: string): string {
-  let result = prompt;
-  for (const marker of [PORTRAIT_BRIEF_MARKER, PLAYABLE_AD_BRIEF_MARKER]) {
-    const idx = result.indexOf(`\n\n${marker}`);
-    if (idx >= 0) result = result.slice(0, idx);
-  }
-  return result.trim();
-}
-
-/** Append canonical portrait layout and playable-ad paragraphs onto a base Game Studio prompt. */
-export function formatGameBriefPrompt(
-  prompt: string,
-  options: { orientation?: 'landscape' | 'portrait'; playableAd?: boolean },
-): string {
-  const base = stripGameBriefPromptSuffixes(prompt);
-  const withLayout = options.orientation === 'portrait' ? `${base}\n\n${PORTRAIT_BRIEF_SUFFIX}` : base;
-  return options.playableAd ? `${withLayout}\n\n${PLAYABLE_AD_BRIEF_SUFFIX}` : withLayout;
-}
-
 /** POST /api/games and POST /api/games/:id/remix return the new project and the Agent brief. */
 export type GameCreated = { game: GameCard; agentInstruction: string };
 /** GET /api/games/:id/handoff — the full instruction to give the user's Agent for a workspace draft. */
@@ -352,5 +315,3 @@ export type RoomServerMessage =
   | { type: 'state'; view: unknown; tick: number }
   | { type: 'over'; winners?: string[] }
   | { type: 'error'; message: string };
-
-export const gameAssetInstructions = 'Follow openmotion-media routing in openmotion://workflow/game/start for every Game Studio project unless the user explicitly requested pure-code / zero-asset output: even when the user does not explicitly mention AI assets, default to elevating game quality with multimodal models (focal images, sprites/portraits, seamless PBR textures, looping BGM/voice/signature SFX audio) and free 2D/3D open asset libraries via openmotion_game_asset_search. Always run read-only live capability discovery first via openmotion_media_use (action="inspect" passing modality for each planned asset type — e.g. "image" for visuals/textures and "audio" for BGM/SFX/voice — then models with refresh:true and reference). Prefer usable signed-in OpenDesign models (mediaEntitlement "included" or signed-in "unknown", not "not-included"). When generating cloud multimodal assets for a local game workspace, download each finished asset immediately one-by-one into the local project directory and reference it via relative paths so the game never suffers from expired URLs or 404s.';

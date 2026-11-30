@@ -14,6 +14,7 @@ import {
   isValidGameTemplateId,
   resolveGameBundleOriginFromEnv,
   resolveStaticPlayOriginFromEnv,
+  isTopEarningGameTags,
   TOP_EARNING_TAG,
   WITHDRAWN_GAME_TEMPLATE_IDS,
   type StaticGameAuditResult,
@@ -180,7 +181,7 @@ export async function verifyStaticGameTemplates(
           if (card.id !== id) {
             errors.push(`game.json id mismatch for ${id}: got ${String(card.id)}`);
           }
-          if (Array.isArray(card.tags) && card.tags.some(tag => typeof tag === 'string' && tag.includes(TOP_EARNING_TAG))) {
+          if (isTopEarningGameTags(card.tags as readonly string[] | null | undefined)) {
             topEarningIds.push(id);
           }
           if (typeof card.cover === 'string' && card.cover && !/^(?:https?:|data:|\/)/i.test(card.cover)) {

@@ -794,6 +794,22 @@ describe('OpenGame Stage 1 — OAuth Consent De-Biasing, WorkBuddy OAuth, Redire
       assert.equal(location.search, '?x=1');
     }
 
+    // Writes keep their method and body: 308 for anything other than GET/HEAD, 301 for navigations
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const write = await app.request('https://app.open-design.ai/mcp?session=1', {
+        method,
+        headers: { Host: 'app.open-design.ai', 'Content-Type': 'application/json' },
+        body: '{"jsonrpc":"2.0","id":1,"method":"initialize"}',
+      });
+      assert.equal(write.status, 308, `${method} should be redirected with 308`);
+      assert.equal(write.headers.get('location'), 'https://apps.open-design.ai/mcp?session=1');
+    }
+    const headRedirect = await app.request('https://app.open-design.ai/studios/game', {
+      method: 'HEAD',
+      headers: { Host: 'app.open-design.ai' },
+    });
+    assert.equal(headRedirect.status, 301);
+
     // Health probes are never redirected
     const healthRes = await app.request('https://app.open-design.ai/api/health/live', {
       headers: { Host: 'app.open-design.ai' },
@@ -812,6 +828,30 @@ describe('OpenGame Stage 1 — OAuth Consent De-Biasing, WorkBuddy OAuth, Redire
     });
     assert.equal(gameSubRedirect.status, 301);
     assert.equal(gameSubRedirect.headers.get('location'), '/studios/game/play/catch-goose-3d?mobile=1');
+  });
+
+  it('refuses a static play origin that shares the app host or sits under it', () => {
+    const base = {
+      NODE_ENV: 'test',
+      APP_PUBLIC_ORIGIN: 'https://apps.open-design.ai',
+      DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:5432/openmotion',
+      REDIS_URL: 'redis://127.0.0.1:6379',
+      AUTH_MODE: 'dev',
+      MODEL_GATEWAY_MODE: 'mock',
+    };
+    for (const origin of [
+      'https://apps.open-design.ai',
+      'https://apps.open-design.ai:8443',
+      'https://play.apps.open-design.ai',
+      'http://play.open-design.ai',
+      'https://play.open-design.ai/games',
+    ]) {
+      assert.throws(() => parseConfig({ ...base, GAME_PLAY_PUBLIC_ORIGIN: origin }), /INVALID_CONFIG \(GAME_PLAY_PUBLIC_ORIGIN\)/, origin);
+    }
+    assert.equal(parseConfig({ ...base, GAME_PLAY_PUBLIC_ORIGIN: 'https://play.open-design.ai' }).GAME_PLAY_PUBLIC_ORIGIN, 'https://play.open-design.ai');
+    assert.equal(parseConfig({ ...base, GAME_PLAY_PUBLIC_ORIGIN: '' }).GAME_PLAY_PUBLIC_ORIGIN, undefined);
+    // Local development may use two loopback ports.
+    assert.ok(parseConfig({ ...base, APP_PUBLIC_ORIGIN: 'http://127.0.0.1:4173', GAME_PLAY_PUBLIC_ORIGIN: 'http://localhost:8787' }));
   });
 
   it('passes every reference ConfigMap key and the game/redirect variables through to the API process', async () => {

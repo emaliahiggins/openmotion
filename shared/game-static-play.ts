@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { crc32, deflateRawSync } from 'node:zlib';
+import {
+  GAME_BUNDLE_OBJECT_PREFIX,
+  GAME_TEMPLATE_ID_PATTERN,
+  isTopEarningGameTags,
+  TOP_EARNING_GAME_TAG,
+  WITHDRAWN_GAME_TEMPLATES,
+} from './game-contract.ts';
 import { mediaOrigin } from './repository-media.ts';
+
+export { GAME_BUNDLE_OBJECT_PREFIX, isTopEarningGameTags };
 
 /**
  * Shared contract and pure utilities for OpenGame Stage 1 static playable hosting
@@ -17,21 +26,15 @@ import { mediaOrigin } from './repository-media.ts';
 export const GAME_PLAY_ENV_VAR = 'GAME_PLAY_PUBLIC_ORIGIN';
 export const GAME_BUNDLE_ORIGIN_ENV_VAR = 'GAME_BUNDLE_PUBLIC_ORIGIN';
 export const GAME_PLAY_PATH_PREFIX = 'games';
-export const GAME_BUNDLE_OBJECT_PREFIX = 'open-game/games/objects/';
 export const MAX_GAME_BUNDLE_BYTES = 150 * 1024 * 1024;
-export const TOP_EARNING_TAG = 'TOP赚钱';
+export const TOP_EARNING_TAG = TOP_EARNING_GAME_TAG;
 export const OFFLINE_STARTER_GAME_ID = 'tidebreaker';
 
 const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/spec/v1';
-const GAME_TEMPLATE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 
-/** Official templates withdrawn from the Stage 1 catalog and static playable routes. */
-export const WITHDRAWN_GAME_TEMPLATE_IDS: ReadonlySet<string> = new Set([
-  'school-tycoon-3d',
-  'arrow-pop-clear',
-  'shaman-block-pop',
-]);
+/** Official templates withdrawn from the Stage 1 catalog and static playable routes (same set as the catalog). */
+export const WITHDRAWN_GAME_TEMPLATE_IDS: ReadonlySet<string> = WITHDRAWN_GAME_TEMPLATES;
 
 /**
  * Historical 503 community games (external Vercel deployments returning HTTP 503
@@ -100,7 +103,7 @@ export type StaticGameAuditResult = {
 };
 
 export function isValidGameTemplateId(id: string): boolean {
-  return typeof id === 'string' && GAME_TEMPLATE_ID_RE.test(id);
+  return typeof id === 'string' && GAME_TEMPLATE_ID_PATTERN.test(id);
 }
 
 export function isListedStaticGameTemplate(id: string): boolean {
@@ -561,9 +564,7 @@ export function auditStaticGameFiles(
         orientation?: unknown;
       };
       if (card.id !== id) errors.push(`game.json id mismatch: expected "${id}", got "${String(card.id)}"`);
-      if (Array.isArray(card.tags) && card.tags.some(t => typeof t === 'string' && t.includes(TOP_EARNING_TAG))) {
-        isTopEarning = true;
-      }
+      if (isTopEarningGameTags(card.tags as readonly string[] | null | undefined)) isTopEarning = true;
       if (card.orientation === 'portrait') orientation = 'portrait';
       if (checkCover && typeof card.cover === 'string' && card.cover && !/^(?:https?:|data:|\/)/i.test(card.cover)) {
         const coverKey = card.cover.replace(/^\.\//, '');

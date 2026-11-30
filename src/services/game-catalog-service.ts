@@ -3,6 +3,8 @@ import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import {
   compareGameCatalogOrder,
+  GAME_BUNDLE_OBJECT_PREFIX,
+  GAME_TEMPLATE_ID_PATTERN,
   gameGenres,
   gameSettings,
   gameStyles,
@@ -18,15 +20,15 @@ import {
   type GameStatus,
   type GameStyle,
 } from '../../shared/game-contract.ts';
+import { buildGameBundleUrl as buildSharedGameBundleUrl } from '../../shared/game-static-play.ts';
 import { mediaOrigin } from '../../shared/repository-media.ts';
 import { CloudError } from '../contracts/errors.ts';
 
-export const GAME_BUNDLE_PREFIX = 'open-game/games/objects/';
-export const GAME_BUNDLE_BASE_URL = `${mediaOrigin}/${GAME_BUNDLE_PREFIX.replace(/\/+$/, '')}`;
+export const GAME_BUNDLE_BASE_URL = `${mediaOrigin}/${GAME_BUNDLE_OBJECT_PREFIX.replace(/\/+$/, '')}`;
 export const GAME_KIT_IDS = ['arcade-2d', 'coop-3d', 'characters', 'vendor'] as const;
 export type GameKitId = typeof GAME_KIT_IDS[number];
 
-const GAME_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/;
+const GAME_ID_RE = GAME_TEMPLATE_ID_PATTERN;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const MAX_KIT_TEXT_BYTES = 512 * 1024;
 
@@ -183,7 +185,7 @@ export function buildStaticGamePlayUrl(id: string, gamePlayPublicOrigin?: string
 }
 
 export function buildGameBundleUrl(sha256: string): string {
-  return `${GAME_BUNDLE_BASE_URL}/${sha256}.zip`;
+  return buildSharedGameBundleUrl(sha256, mediaOrigin);
 }
 
 function isSafeRelativeAssetPath(relative: string): boolean {

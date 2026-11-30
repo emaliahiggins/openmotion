@@ -2559,8 +2559,10 @@ export function createApiApp(deps: CreateApiAppDeps): {
         const destination = new URL(appOriginUrl.origin);
         destination.pathname = requestUrl.pathname.replace(/^\/{2,}/, '/');
         destination.search = requestUrl.search;
+        // 301 lets clients turn POST into GET and drop the body; 308 keeps API and MCP writes intact.
+        const method = c.req.method.toUpperCase();
         return new Response(null, {
-          status: 301,
+          status: method === 'GET' || method === 'HEAD' ? 301 : 308,
           headers: {
             Location: destination.href,
             'Cache-Control': 'public, max-age=300',

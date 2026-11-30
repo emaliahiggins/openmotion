@@ -22,7 +22,7 @@ import {
   resolveGameBundleOriginFromEnv,
   resolveStaticPlayOriginFromEnv,
   sha256Hex,
-  TOP_EARNING_TAG,
+  isTopEarningGameTags,
   WITHDRAWN_GAME_TEMPLATE_IDS,
   type GameBundleLock,
   type StaticGameDeployManifest,
@@ -150,7 +150,7 @@ async function loadTemplateCardMeta(templateDir: string, id: string): Promise<{
   const raw = await readFile(path.join(templateDir, 'game.json'), 'utf8');
   const card = JSON.parse(raw) as { id?: unknown; tags?: unknown; orientation?: unknown };
   assert.equal(card.id, id, `game.json id mismatch in ${templateDir}`);
-  const topEarning = Array.isArray(card.tags) && card.tags.some(tag => typeof tag === 'string' && tag.includes(TOP_EARNING_TAG));
+  const topEarning = isTopEarningGameTags(card.tags as readonly string[] | null | undefined);
   const orientation = card.orientation === 'portrait' ? 'portrait' : 'landscape';
   return { topEarning, orientation };
 }
