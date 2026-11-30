@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { Button } from 'open-design-ui/button';
 import { IconButton } from 'open-design-ui/icon-button';
@@ -7,6 +7,7 @@ import type { ScenarioId } from '../../../shared/scenarios';
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { uploadLibraryAsset } from '../motion/assetClient';
+import { reportAdsClick, reportAdsRecreateModalShown, reportAdsReferenceUpload } from './adsTracking';
 import type { CuratedAdTemplate } from './curatedAdTemplates';
 
 const RATIO_CHOICES = [
@@ -52,6 +53,13 @@ export function AdsTemplateRecreateDialog({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const shownTemplateRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (shownTemplateRef.current === template.id) return;
+    shownTemplateRef.current = template.id;
+    reportAdsRecreateModalShown(template.id);
+  }, [template.id]);
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -77,9 +85,11 @@ export function AdsTemplateRecreateDialog({
       const ref: AssetReference = { assetId: asset.id, versionId: asset.currentVersionId };
       setUploadedReference({ reference: ref, name: asset.name || cleanName });
       setUploadedPreview(assetMediaUrl(asset.id, asset.currentVersionId));
+      reportAdsReferenceUpload(1, 1);
     } catch {
       setUploadedReference(null);
       setUploadError(isZh ? '商品图上传失败，请重试或进入工作台后再上传' : 'Upload failed. Retry or upload inside the studio.');
+      reportAdsReferenceUpload(1, 0);
     } finally {
       setUploading(false);
     }
@@ -276,7 +286,15 @@ export function AdsTemplateRecreateDialog({
                 variant="primary"
                 className="om-ads-recreate-primary"
                 disabled={uploading}
-                onClick={() => onCreateSingle(payload)}
+                onClick={() => {
+                  reportAdsClick('ads_recreate', 'start_use', {
+                    templateId: template.id,
+                    templateAction: 'recreate_submit',
+                    modality: template.createModality === 'video' ? 'video' : 'image',
+                    promptEdited: Boolean(brand.trim() || sellingPoint.trim() || priceTag.trim() || uploadedReference),
+                  });
+                  onCreateSingle(payload);
+                }}
               >
                 <span>{uploading ? (isZh ? '正在上传商品图…' : 'Uploading…') : (isZh ? '生成同款单图' : 'Generate creative')}</span>
               </Button>
@@ -285,7 +303,13 @@ export function AdsTemplateRecreateDialog({
                 type="button"
                 className="om-ads-recreate-upsell"
                 disabled={uploading}
-                onClick={() => onUpgradeToKit(targetScenarioId, payload)}
+                onClick={() => {
+                  reportAdsClick('ads_recreate', 'open_studio', {
+                    templateId: template.id,
+                    sceneId: targetScenarioId,
+                  });
+                  onUpgradeToKit(targetScenarioId, payload);
+                }}
               >
                 <span className="om-ads-recreate-upsell-copy">
                   <strong>{isZh ? '扩展为整套卖货物料' : 'Expand into full campaign kit'}</strong>

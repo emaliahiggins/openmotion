@@ -31,6 +31,11 @@ import {
   saveRunVisualSeed,
   type PersistedVisualSeed,
 } from './adsStudioSeed';
+import {
+  reportAdsClick,
+  reportAdsReferenceUpload,
+  reportAdsWorkbenchPageView,
+} from './adsTracking';
 
 const AUTOSAVE_DELAY_MS = 800;
 const hiddenStudioPresets = new Set(['bf-keyboard', 'design-saas', 'motion-reel', 'gemini-3d', 'inf-review']);
@@ -225,6 +230,21 @@ export function ScenarioStudioView({
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [toggling, setToggling] = useState<string | null>(null);
+  const trackedScenarioRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (trackedScenarioRef.current === scenario.id) return;
+    trackedScenarioRef.current = scenario.id;
+    reportAdsWorkbenchPageView(scenario.id, Boolean(run));
+  }, [scenario.id, run]);
+
+  const selectRailStep = (next: 1 | 2 | 3) => {
+    setOpenRailStep(next);
+    reportAdsClick('ads_workbench', 'select_chapter', {
+      sceneId: scenario.id,
+      chapterIndex: next,
+    });
+  };
 
   useEffect(() => {
     setBrandAccent(BRAND_PRESET_PALETTES[0].primary);
@@ -601,6 +621,7 @@ export function ScenarioStudioView({
       if (onRunInSuperAgent) {
         const started = await onRunInSuperAgent(latest.current.idea);
         if (started) {
+          reportAdsClick('ads_workbench', 'create_asset', { sceneId: scenario.id });
           const task: AgentTask = { chatId: started.chatId, runId: started.runId, state: 'running' };
           writeAgentTask(task.runId, task);
           if (!runIdRef.current || !task.runId || runIdRef.current === task.runId) {
@@ -610,7 +631,10 @@ export function ScenarioStudioView({
         }
         return;
       }
-      if (await onCopyAgentPrompt(latest.current.idea)) setHandedOffAt(Date.now());
+      if (await onCopyAgentPrompt(latest.current.idea)) {
+        reportAdsClick('ads_workbench', 'create_asset', { sceneId: scenario.id });
+        setHandedOffAt(Date.now());
+      }
     } finally {
       setMaking(false);
     }
@@ -623,6 +647,7 @@ export function ScenarioStudioView({
 
   const openRealOutputItem = (item: PoolItem) => {
     setPreviewPoolItem(null);
+    reportAdsClick('ads_workbench', 'open_editor', { sceneId: scenario.id });
     if (item.ref.type === 'design') onOpenDesignProject(item.ref.projectId);
     else if (item.ref.type === 'motion') void onOpenMotionProject(item.ref.projectId);
     else if (item.ref.type === 'asset') {
@@ -646,6 +671,7 @@ export function ScenarioStudioView({
           toast.showToast(t('Could not upload {name}', { name: file.name }), 'error', 'feedback');
         }
       }
+      reportAdsReferenceUpload(files.length, items.length);
       if (items.length) await onAddPoolItems(items);
     } finally {
       setUploading(false);
@@ -720,7 +746,7 @@ export function ScenarioStudioView({
                 <button
                   type="button"
                   className="om-ads-dna-style"
-                  onClick={() => setOpenRailStep(2)}
+                  onClick={() => selectRailStep(2)}
                 >
                   {isZh ? selectedStyleOption.zhLabel : selectedStyleOption.label}
                 </button>
@@ -992,7 +1018,7 @@ export function ScenarioStudioView({
                         data-active={isCurrent || undefined}
                         data-done={isDone || undefined}
                         aria-current={isCurrent ? 'step' : undefined}
-                        onClick={() => setOpenRailStep(step.num)}
+                        onClick={() => selectRailStep(step.num)}
                       >
                         <i className="om-ads-flow-num" lang="en">
                           {isDone ? <RemixIcon name="check-line" size={10} /> : step.num}
@@ -1282,7 +1308,7 @@ export function ScenarioStudioView({
                       type="button"
                       className="om-ads-flow-back-btn"
                       aria-label={isZh ? '上一步' : 'Back'}
-                      onClick={() => setOpenRailStep(openRailStep === 3 ? 2 : 1)}
+                      onClick={() => selectRailStep(openRailStep === 3 ? 2 : 1)}
                     >
                       <RemixIcon name="arrow-left-line" size={15} />
                     </button>
@@ -1292,7 +1318,7 @@ export function ScenarioStudioView({
                     <button
                       type="button"
                       className="om-ads-flow-primary-btn"
-                      onClick={() => setOpenRailStep(openRailStep === 1 ? 2 : 3)}
+                      onClick={() => selectRailStep(openRailStep === 1 ? 2 : 3)}
                     >
                       <span>
                         {openRailStep === 1

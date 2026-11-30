@@ -8,6 +8,7 @@ import { cinemaTemplates, type CinemaTemplate } from '../motion/cinemaTemplates'
 import { mediaEditorDestination, type StudioDestination } from '../motion/creativeStudios';
 import { GallerySearchField } from '../motion/GalleryFilters';
 import { setAdsStudioSeed } from './adsStudioSeed';
+import { reportAdsClick } from './adsTracking';
 import { AdsTemplateRecreateDialog, type RecreateSinglePayload } from './AdsTemplateRecreateDialog';
 import { curatedAdTemplates, type CuratedAdTemplate } from './curatedAdTemplates';
 import { curatedAdTemplatesExtra } from './curatedAdTemplatesExtra';
@@ -555,7 +556,12 @@ export function AdsTemplateCollection({
     return chunkIntoJustifiedRows(formatted);
   }, [visibleItems]);
 
-  const handleOpenCurated = (item: CuratedAdTemplate, format: TemplateFormatSpec) => {
+  const handleOpenCurated = (item: CuratedAdTemplate, format: TemplateFormatSpec, position: number) => {
+    reportAdsClick('ads_templates', 'open_template', {
+      templateId: item.id,
+      position,
+      modality: item.createModality === 'video' ? 'video' : 'image',
+    });
     setRecreateTarget({ template: item, aspect: format.ratio });
   };
 
@@ -605,8 +611,13 @@ export function AdsTemplateCollection({
     onOpenScenario?.(scenarioId);
   };
 
-  const handleOpenCinema = (cinema: CinemaTemplate) => {
+  const handleOpenCinema = (cinema: CinemaTemplate, position: number) => {
     if (!onCreate) return;
+    reportAdsClick('ads_templates', 'open_template', {
+      templateId: cinema.id,
+      position,
+      modality: 'video',
+    });
     const copy = isZh ? cinema.zh : cinema.en;
     onCreate(mediaEditorDestination(cinema.scene), {
       modality: 'video',
@@ -633,6 +644,7 @@ export function AdsTemplateCollection({
                 onClick={() => {
                   setTab(entry.id);
                   setExpanded(false);
+                  reportAdsClick('ads_templates', 'category_select', { filter: entry.id });
                 }}
               >
                 {isZh ? entry.zhLabel : entry.enLabel}
@@ -671,7 +683,8 @@ export function AdsTemplateCollection({
                 className="om-ads-justified-row"
                 style={{ gridTemplateColumns: trackList.join(' ') }}
               >
-                {row.entries.map(({ item, format }) => {
+                {row.entries.map(({ item, format }, colIndex) => {
+                  const position = rowIndex * 4 + colIndex;
                   if (item.kind === 'curated') {
                     return (
                       <CollectionCuratedCard
@@ -680,7 +693,7 @@ export function AdsTemplateCollection({
                         format={format}
                         isZh={isZh}
                         actionLabel={isZh ? '做同款' : 'Recreate'}
-                        onSelect={() => handleOpenCurated(item.curated, format)}
+                        onSelect={() => handleOpenCurated(item.curated, format, position)}
                       />
                     );
                   }
@@ -692,7 +705,7 @@ export function AdsTemplateCollection({
                       format={format}
                       isZh={isZh}
                       actionLabel={isZh ? '做同款' : 'Use shot'}
-                      onSelect={() => handleOpenCinema(item.cinema)}
+                      onSelect={() => handleOpenCinema(item.cinema, position)}
                     />
                   );
                 })}
@@ -709,7 +722,10 @@ export function AdsTemplateCollection({
             type="button"
             variant="plain"
             className="om-ads-expand-trigger"
-            onClick={() => setExpanded(true)}
+            onClick={() => {
+              setExpanded(true);
+              reportAdsClick('ads_templates', 'load_more', { filter: tab });
+            }}
           >
             <span className="om-ads-expand-title">
               <span>

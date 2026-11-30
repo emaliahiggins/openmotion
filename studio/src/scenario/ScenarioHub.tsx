@@ -14,6 +14,7 @@ import {
 } from '../motion/creativeStudios';
 import type { SkillParameters } from '../motion/skillCatalog';
 import { setAdsStudioSeed } from './adsStudioSeed';
+import { reportAdsClick, reportAdsHubPageView } from './adsTracking';
 import { AdsTemplateCollection } from './AdsTemplateCollection';
 import { AdsTemplateRecreateDialog, type RecreateSinglePayload } from './AdsTemplateRecreateDialog';
 import { curatedAdArtwork, curatedAdTemplates, type CuratedAdTemplate } from './curatedAdTemplates';
@@ -142,6 +143,15 @@ export function ScenarioHub({
   const isZh = locale.toLowerCase().startsWith('zh');
   const hubScrollRef = useRef<HTMLElement>(null);
   const templatesSectionRef = useRef<HTMLElement>(null);
+  const trackedActiveRef = useRef(false);
+  useEffect(() => {
+    if (active && !trackedActiveRef.current) {
+      trackedActiveRef.current = true;
+      reportAdsHubPageView(hasProject);
+    } else if (!active) {
+      trackedActiveRef.current = false;
+    }
+  }, [active, hasProject]);
   const [localSkillId, setLocalSkillId] = useState<string | null>(skillId);
   useEffect(() => {
     setLocalSkillId(skillId);
@@ -452,6 +462,10 @@ export function ScenarioHub({
         sourceTemplatePoster: curatedAdArtwork.ambrePerfumeImg,
       });
     }
+    reportAdsClick('ads_hero', 'try_prompt', {
+      sceneId: targetId,
+      promptEdited: Boolean(trimmed),
+    });
     onOpenScenario(targetId);
   };
 
@@ -534,7 +548,10 @@ export function ScenarioHub({
                 size="md"
                 variant="primary"
                 className="om-fr-primary-cta"
-                onClick={() => onOpenScenario('black-friday')}
+                onClick={() => {
+                  reportAdsClick('ads_hero', 'start_use', { sceneId: 'black-friday' });
+                  onOpenScenario('black-friday');
+                }}
               >
                 {isZh ? '免费开始做全套' : 'Get started for free'}
               </Button>
@@ -543,7 +560,10 @@ export function ScenarioHub({
                 size="md"
                 variant="secondary"
                 className="om-fr-secondary-cta"
-                onClick={() => templatesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                onClick={() => {
+                  reportAdsClick('ads_hero', 'scroll_to_section');
+                  templatesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
               >
                 {isZh ? '浏览精选广告模板' : 'Browse ad templates'}
               </Button>
@@ -568,13 +588,20 @@ export function ScenarioHub({
                   className="om-fr-showcase-group"
                   aria-hidden={loopCopy === 1 || undefined}
                 >
-                  {heroShowcaseStrip.map(({ template, wide }) => (
+                  {heroShowcaseStrip.map(({ template, wide }, stripIdx) => (
                     <button
                       key={`${loopCopy}:${template.id}`}
                       type="button"
                       tabIndex={loopCopy === 1 ? -1 : 0}
                       className={wide ? 'om-fr-showcase-card om-fr-showcase-card--wide' : 'om-fr-showcase-card'}
-                      onClick={() => setHeroRecreateTarget(template)}
+                      onClick={() => {
+                        reportAdsClick('ads_hero', 'open_template', {
+                          templateId: template.id,
+                          position: stripIdx,
+                          modality: template.createModality === 'video' ? 'video' : 'image',
+                        });
+                        setHeroRecreateTarget(template);
+                      }}
                     >
                       <img
                         src={template.poster}
@@ -886,7 +913,10 @@ export function ScenarioHub({
                 variant="secondary"
                 className="om-fr-secondary-cta"
                 icon={<RemixIcon name="code-s-slash-line" size={14} />}
-                onClick={() => onOpenScenario('gemini-4-neon')}
+                onClick={() => {
+                  reportAdsClick('ads_kits', 'open_scene', { sceneId: 'gemini-4-neon' });
+                  onOpenScenario('gemini-4-neon');
+                }}
               >
                 <span>{isZh ? '交互代码动效套件' : 'Code Motion Kit'}</span>
                 <RemixIcon name="arrow-right-line" size={14} />
@@ -906,6 +936,7 @@ export function ScenarioHub({
                     aria-current={activeTab ? 'page' : undefined}
                     onClick={() => {
                       setScene(item.id);
+                      reportAdsClick('ads_kits', 'category_select', { filter: item.id });
                       onCategory(item.id === 'ecommerce' ? 'campaign' : item.id === 'social' ? 'role' : null);
                     }}
                   >
@@ -932,7 +963,10 @@ export function ScenarioHub({
                     data-scenario-card={scenario.id}
                     onMouseEnter={() => setKitsHoveredId(scenario.id)}
                     onMouseLeave={() => setKitsHoveredId(null)}
-                    onClick={() => onOpenScenario(scenario.id)}
+                    onClick={() => {
+                      reportAdsClick('ads_kits', 'open_scene', { sceneId: scenario.id, position: cellIdx });
+                      onOpenScenario(scenario.id);
+                    }}
                   >
                     <div className="om-fr-cell-head">
                       <Button
@@ -941,6 +975,7 @@ export function ScenarioHub({
                         className="om-ads-tpl-title-btn"
                         onClick={event => {
                           event.stopPropagation();
+                          reportAdsClick('ads_kits', 'open_scene', { sceneId: scenario.id, position: cellIdx });
                           onOpenScenario(scenario.id);
                         }}
                       >
