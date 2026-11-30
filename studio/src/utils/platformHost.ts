@@ -784,8 +784,9 @@ export async function openExternalUrl(url: string): Promise<boolean> {
     }
   }
   if (typeof window !== 'undefined' && typeof window.open === 'function') {
-    // Without the `noopener` feature so the result tells whether a page opened; the opener is cut right after.
-    const page = window.open(url, '_blank', 'noreferrer');
+    // No window features: `noopener`/`noreferrer` make window.open return null even on success, so the result could not
+    // tell a blocked popup apart. The opener is cut right after; the default referrer policy sends only the origin.
+    const page = window.open(url, '_blank');
     if (!page) return false;
     try { page.opener = null; } catch { /* Cross-origin page: already detached. */ }
     return true;
