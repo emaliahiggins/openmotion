@@ -11,6 +11,7 @@ import {
   type EntitlementModalMode,
 } from './entitlementModalBus';
 import { PromoClip, usePromoPlayback } from './EntitlementPromoMedia';
+import { rememberUpgradeIntent } from './upgradeResume';
 import { trackMotion } from './tracking';
 import './EntitlementPromoModal.css';
 
@@ -128,6 +129,8 @@ export function EntitlementPromoModal({
       ...attrFields,
     });
     if (isGuest) {
+      // Signing in leaves the page; keep the upgrade step so it comes back once the account is known to be Free or Go.
+      rememberUpgradeIntent(hookId, attribution);
       window.location.assign(buildLoginUrl(returnTo, { hookId, entryId }));
       return;
     }

@@ -1,0 +1,133 @@
+import type { CloudAccountSummary } from './AccountSettings';
+import { newCampaignEntryId } from './campaignAttribution';
+import { isEntitlementHookId } from '../../../shared/entitlement-hooks';
+import {
+  type EntitlementAttributionContext,
+  type EntitlementHookId,
+  type EntitlementModalRequest,
+} from './entitlementModalBus';
+
+/**
+ * Upgrade intent carried across sign-in.
+ *
+ * A guest who meets an upgrade surface (a blocked generation, the Agent media gate, header Pricing or the Black Friday
+ * banner) has to sign in first. Sign-in leaves the page (web OIDC redirect) or hands off to the system browser (desktop),
+ * and before this module the upgrade step was dropped once the guest came back signed in, so many never reached an
+ * upgrade entry again. The intent is saved when the guest starts signing in and, when the account comes back on Free or Go, the
+ * upgrade modal is shown once for the same surface. Plus and above, or an expired intent, drop it silently.
+ *
+ * Stored in localStorage (not sessionStorage) so a desktop sign-in that finishes in the system browser still finds it.
+ * Only the hook id, the gate attribution and a timestamp are stored — no account, prompt or device data.
+ */
+export const UPGRADE_RESUME_KEY = 'openmotion.upgrade-resume.v1';
+export const UPGRADE_RESUME_TTL_MS = 30 * 60_000;
+
+export interface UpgradeResumeIntent {
+  readonly hookId: EntitlementHookId;
+  readonly attribution?: EntitlementAttributionContext;
+  readonly savedAt: number;
+}
+
+let inMemoryIntent: UpgradeResumeIntent | null = null;
+// True when the last save could not reach storage (quota, privacy mode); then the in-memory copy is the only record.
+let storageWriteFailed = false;
+
+export function rememberUpgradeIntent(
+  hookId: EntitlementHookId,
+  attribution?: EntitlementAttributionContext,
+  now = Date.now(),
+): void {
+  const intent: UpgradeResumeIntent = {
+    hookId,
+    attribution: { ...attribution, gateReason: attribution?.gateReason ?? 'guest_signin' },
+    savedAt: now,
+  };
+  inMemoryIntent = intent;
+  try {
+    window.localStorage.setItem(UPGRADE_RESUME_KEY, JSON.stringify(intent));
+    storageWriteFailed = false;
+  } catch {
+    // The in-memory copy still covers an in-page sign-in.
+    storageWriteFailed = true;
+  }
+}
+
+export function clearUpgradeIntent(): void {
+  inMemoryIntent = null;
+  storageWriteFailed = false;
+  try {
+    window.localStorage.removeItem(UPGRADE_RESUME_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+function parseIntent(raw: string | null): UpgradeResumeIntent | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<UpgradeResumeIntent>;
+    if (typeof value?.hookId !== 'string' || !isEntitlementHookId(value.hookId)) return null;
+    if (typeof value.savedAt !== 'number' || !Number.isFinite(value.savedAt)) return null;
+    const attribution = value.attribution && typeof value.attribution === 'object' ? value.attribution : undefined;
+    return { hookId: value.hookId, attribution, savedAt: value.savedAt };
+  } catch {
+    return null;
+  }
+}
+
+/** The saved intent, or null when none is saved or it is older than the TTL (an expired one is removed). */
+export function peekUpgradeIntent(now = Date.now()): UpgradeResumeIntent | null {
+  let intent: UpgradeResumeIntent | null;
+  try {
+    // Storage is the shared source of truth: another window may have cleared it (e.g. One Tap sent the account to Pricing).
+    // ...unless the latest save never reached storage, in which case the in-memory copy is newer than anything stored.
+    intent = storageWriteFailed ? inMemoryIntent : parseIntent(window.localStorage.getItem(UPGRADE_RESUME_KEY));
+  } catch {
+    // Storage unavailable: fall back to the in-memory copy.
+    intent = inMemoryIntent;
+  }
+  if (!intent) return null;
+  if (now - intent.savedAt > UPGRADE_RESUME_TTL_MS || now < intent.savedAt - 60_000) {
+    clearUpgradeIntent();
+    return null;
+  }
+  return intent;
+}
+
+export type UpgradeResumeDecision =
+  | { action: 'wait' }
+  | { action: 'drop' }
+  | { action: 'resume'; request: EntitlementModalRequest };
+
+/**
+ * What to do with a saved intent for the current account:
+ * - not signed in yet, or the plan is not known yet (billing unavailable / still loading) -> wait;
+ * - signed in on Free or Go -> resume with the upgrade modal for the same surface and a fresh entry id;
+ * - signed in on Plus or above -> drop (nothing to upgrade to from this surface).
+ */
+export function decideUpgradeResume(
+  account: CloudAccountSummary | null | undefined,
+  intent: UpgradeResumeIntent,
+): UpgradeResumeDecision {
+  if (!account || account.state !== 'signed-in') return { action: 'wait' };
+  if (account.billingUnavailable) return { action: 'wait' };
+  const plan = account.plan?.trim().toLowerCase();
+  if (!plan || plan === 'cloud' || plan === 'unknown') return { action: 'wait' };
+  if (plan !== 'free' && plan !== 'go') return { action: 'drop' };
+  const gateReason = intent.attribution?.gateReason === 'guest_signin' ? 'plan_locked' : intent.attribution?.gateReason;
+  return {
+    action: 'resume',
+    request: {
+      mode: 'upgrade',
+      hookId: intent.hookId,
+      entryId: newCampaignEntryId(),
+      attribution: { ...intent.attribution, ...(gateReason ? { gateReason } : {}), userPlan: plan },
+    },
+  };
+}
+
+/** Test hook. */
+export function resetUpgradeResumeForTest(): void {
+  inMemoryIntent = null;
+  storageWriteFailed = false;
+}

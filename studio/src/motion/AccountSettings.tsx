@@ -20,6 +20,7 @@ import { markAuthenticatedSession } from './authRecoveryStore';
 import { activeAccountOffer, buildSubscriptionUrl, DEFAULT_CONSOLE_URL, MULTIMODAL_CAPABILITIES } from './accountOffer';
 import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive, useBlackFridayActive } from './campaignAttribution';
 import { suppressOneTapAfterConfirmedLogout } from './googleOneTap';
+import { rememberUpgradeIntent } from './upgradeResume';
 import { ModelAvatar, SettingsError, SettingsLoading } from './settingsPrimitives';
 import offerStyles from './GenerationOffer.module.css';
 import { useShownStudioTheme } from '../utils/studioTheme';
@@ -181,6 +182,9 @@ function normalizeAccountSummary(raw: CloudSummaryApiResponse): CloudAccountSumm
     modelGateway: raw.modelGateway,
   };
 }
+
+/** Agent media gate entries whose sign-in should continue to the upgrade step (media generation needs Plus or above). */
+const AGENT_MEDIA_UPGRADE_ENTRIES: ReadonlySet<string> = new Set(['agent_media_signed_out', 'agent_media_upgrade_free', 'agent_media_upgrade_go']);
 
 export function buildLoginUrl(returnTo?: string, attribution?: { hookId?: string; entryId?: string; deviceId?: string }): string {
   const target = returnTo ?? (typeof window !== 'undefined'
@@ -582,6 +586,9 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
 
   function signInWithOidc() {
     tracking.reportSettingsClick('account', 'sign_in');
+    // Opened by an Agent media gate (signed out / Free / Go): media needs Plus, so keep the upgrade step for after sign-in.
+    const entry = tracking.settingsEntryFrom();
+    if (entry && AGENT_MEDIA_UPGRADE_ENTRIES.has(entry)) rememberUpgradeIntent('agent_media_gate', { gateReason: 'guest_signin' });
     const loginUrl = buildLoginUrl();
     if (isDesktopApp()) {
       void startDesktopBrowserLogin({ loginUrl }).then(result => {
