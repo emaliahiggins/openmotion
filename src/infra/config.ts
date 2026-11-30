@@ -43,7 +43,9 @@ const renderCaptureWorkersEnv = z.preprocess((value) => {
 const rawConfigSchema = z.object({
   // Core service
   APP_PUBLIC_ORIGIN: z.string().url().default('http://127.0.0.1:4173'),
+  APP_REDIRECT_FROM_HOSTS: optionalNonEmptyString,
   PREVIEW_PUBLIC_ORIGIN: optionalUrl,
+  GAME_PLAY_PUBLIC_ORIGIN: optionalUrl,
   PRISM_CONTENT_ENV: z.preprocess(value => value === '' ? undefined : value, z.enum(['dev', 'prod']).optional()),
   PRISM_PUBLIC_ORIGIN: optionalUrl,
   CATALOG_FILMSTRIP_AUTO_BAKE: booleanEnv.default(true),

@@ -440,15 +440,15 @@ describe('Streamable HTTP /mcp Multi-Replica Sessions, 22 Tools, Security & 10 M
     assert.equal(listRes.status, 200);
     const listBody = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
     const toolNames = listBody.result.tools.map((t) => t.name);
-    // All 22 registered domain tools MUST be present:
-    assert.equal(phase1Tools.length, 22);
+    // All 24 registered domain tools MUST be present (22 core + 2 read-only OpenGame tools):
+    assert.equal(phase1Tools.length, 24);
     for (const def of phase1Tools) {
       assert.ok(toolNames.includes(def.name), `Missing registered tool: ${def.name}`);
     }
     // Negotiated MCP Apps UI extension preserved across replicas:
     assert.ok(toolNames.includes('openmotion_show_video'));
 
-    // 3. Non-App client without UI extension sees strictly 22 domain tools (no openmotion_show_video)
+    // 3. Non-App client without UI extension sees strictly 24 domain tools (no openmotion_show_video)
     const plainInit = await rpcPost(
       replicaA,
       {
@@ -474,7 +474,7 @@ describe('Streamable HTTP /mcp Multi-Replica Sessions, 22 Tools, Security & 10 M
     assert.equal(plainList.status, 200);
     const plainNames = ((await plainList.json()) as { result: { tools: Array<{ name: string }> } })
       .result.tools.map((t) => t.name);
-    assert.equal(plainNames.length, 22);
+    assert.equal(plainNames.length, 24);
     assert.equal(plainNames.includes('openmotion_show_video'), false);
 
     // 4. Cross-tenant Mcp-Session-Id replay returns 404 (owner-bound isolation!)
