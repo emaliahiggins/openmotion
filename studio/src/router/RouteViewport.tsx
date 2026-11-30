@@ -156,7 +156,7 @@ export function RouteViewport({
   const designStudioEnabled = useCloudFeatureEnabled('designStudio');
   const brandKitEnabled = useCloudFeatureEnabled('brandKit');
   const { settings, assets: assetsOpen, skills: skillsOpen } = page;
-  const marketingStudioActive = workflowsEnabled && page.specialty?.id === 'marketing' && !skillsOpen && !settings && !templatesPage;
+  const marketingStudioActive = page.specialty?.id === 'marketing' && !skillsOpen && !settings && !templatesPage;
   const activeRoute = resolveActiveWorkspaceRoute(page, { templatesPage, standaloneMcp });
   const keepAliveVisited = useKeepAliveVisited(activeRoute.id, [
     ...(page.explore && !templatesPage ? (['explore'] as const) : []),
@@ -235,7 +235,7 @@ export function RouteViewport({
         </div>
       )}
 
-      {workflowsEnabled && (page.scenarioHub || marketingStudioActive) && !templatesPage && !settings && (
+      {((workflowsEnabled && page.scenarioHub) || marketingStudioActive) && !templatesPage && !settings && (
         <div className="om-explore-host">
           <RouteSurface>
             <LazyScenarioHub
@@ -255,7 +255,7 @@ export function RouteViewport({
         </div>
       )}
 
-      {workflowsEnabled && page.scenario && !templatesPage && !settings && (
+      {page.scenario && !templatesPage && !settings && (
         <div className="om-assets-host om-scenario-host" style={{ padding: 0 }}>
           <RouteSurface>
             <LazyScenarioWorkspace
@@ -514,7 +514,7 @@ export function RouteViewport({
 
       {(skillsOpen || page.specialty) &&
         !(page.specialty?.id === 'game' && !skillsOpen) &&
-        !(workflowsEnabled && page.specialty?.id === 'marketing' && !skillsOpen) &&
+        !(page.specialty?.id === 'marketing' && !skillsOpen) &&
         !settings &&
         !templatesPage && (
           <div className="om-skills-host">

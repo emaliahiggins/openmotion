@@ -88,7 +88,7 @@ async function renderNav(overrides: Partial<CreativeNavigationProps> = {}) {
   return props;
 }
 
-it('places Ads Studio with a New badge directly after Explore, opens flagship kits and recent runs', async () => {
+it('places Workflows with a New badge directly after Explore, opens flagship kits and recent runs', async () => {
   const props = await renderNav();
   const slots = [...container.querySelectorAll<HTMLElement>('.om-creative-strip > [data-nav-slot]')];
   const labels = slots.map(slot => {
@@ -96,10 +96,10 @@ it('places Ads Studio with a New badge directly after Explore, opens flagship ki
     return btn?.getAttribute('aria-label') ?? btn?.textContent?.trim();
   });
   expect(labels[0]).toBe('Explore');
-  expect(labels[1]).toBe('Ads Studio');
+  expect(labels[1]).toBe('Workflows');
   expect(labels[2]).toBe('Image');
 
-  const workflowsBtn = slots[1].querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')!;
+  const workflowsBtn = slots[1].querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')!;
   expect(workflowsBtn.querySelector('[data-nav-badge="New"]')?.textContent).toBe('New');
   expect(workflowsBtn.getAttribute('aria-current')).toBeNull();
 
@@ -141,14 +141,14 @@ it('places Ads Studio with a New badge directly after Explore, opens flagship ki
   expect(props.onOpenScenarioHub).toHaveBeenCalledOnce();
 });
 
-it('sets aria-current="page" on Ads Studio for hub and active scenario routes, and highlights the active tile', async () => {
+it('sets aria-current="page" on Workflows for hub and active scenario routes, and highlights the active tile', async () => {
   await renderNav({ currentPage: null, scenarioActive: 'hub' });
-  const workflowsBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')!;
+  const workflowsBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')!;
   expect(workflowsBtn.getAttribute('aria-current')).toBe('page');
 
   await renderNav({ currentPage: null, scenarioActive: 'ai-influencer' as ScenarioId });
-  expect(container.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')?.getAttribute('aria-current')).toBe('page');
-  const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')?.parentElement?.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  expect(container.querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')?.getAttribute('aria-current')).toBe('page');
+  const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')?.parentElement?.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
   await act(async () => trigger.click());
   expect(document.querySelector('[data-scenario-tile="ai-influencer"]')?.getAttribute('aria-current')).toBe('page');
   expect(document.querySelector('[data-scenario-tile="black-friday"]')?.getAttribute('aria-current')).toBeNull();
@@ -191,7 +191,7 @@ it('moves Workflows into the More Studio overflow panel on narrow widths and kee
   await act(async () => moreBtn.click());
   const overflowTools = document.querySelector<HTMLElement>('.om-nav-more-tools')!;
   expect(overflowTools).not.toBeNull();
-  const overflowWorkflows = overflowTools.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')!;
+  const overflowWorkflows = overflowTools.querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')!;
   expect(overflowWorkflows).not.toBeNull();
   await act(async () => overflowWorkflows.click());
   expect(props.onOpenScenarioHub).toHaveBeenCalledOnce();
@@ -268,6 +268,7 @@ it('keeps Game, Motion and Design in the wide primary row and moves Cinema Studi
     // Every non-studio destination fits; the studio group is capped at three in the primary row.
     expect(slots.slice(0, start).every(slot => !slot.hasAttribute('data-stowed'))).toBe(true);
     expect(studios.filter(slot => !slot.hasAttribute('data-stowed')).map(label)).toEqual(['Game Studio', 'Motion Studio', 'Design Studio']);
+    expect(studios.filter(slot => slot.hasAttribute('data-stowed')).map(label)[0]).toBe('Ads Studio');
     expect(studios.find(slot => label(slot) === 'Cinema Studio')?.hasAttribute('data-stowed')).toBe(true);
   } finally {
     Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');

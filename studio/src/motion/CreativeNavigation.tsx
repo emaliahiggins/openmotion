@@ -61,11 +61,16 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
   const hasWorkflows = Boolean(onOpenScenario && onOpenScenarioHub);
   const gameStudioEnabled = useCloudFeatureEnabled('gameStudio');
   const designStudioEnabled = useCloudFeatureEnabled('designStudio');
-  const visibleStudios = navStudios.filter(studio =>
+  const baseVisibleStudios = navStudios.filter(studio =>
     (gameStudioEnabled || studio.id !== 'game') &&
-    (designStudioEnabled || studio.id !== 'design') &&
-    (!hasWorkflows || studio.id !== 'marketing'),
+    (designStudioEnabled || studio.id !== 'design'),
   );
+  // Keep the first 3 studios in the primary row, and place Ads Studio ('marketing') first inside "More Studio".
+  const adsStudioEntry = baseVisibleStudios.find(studio => studio.id === 'marketing');
+  const withoutAds = baseVisibleStudios.filter(studio => studio.id !== 'marketing');
+  const visibleStudios = adsStudioEntry
+    ? [...withoutAds.slice(0, 3), adsStudioEntry, ...withoutAds.slice(3)]
+    : baseVisibleStudios;
 
   const choose = (action: () => void) => {
     const navigation = rail.current;
@@ -81,9 +86,9 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
     ...(hasWorkflows ? [{
       id: 'workflows' as const,
       studio: null,
-      label: 'Ads Studio',
-      current: (scenarioActive || specialty?.id === 'marketing') ? 'page' as const : undefined,
-      menuLabel: 'Ads Studio',
+      label: t('Workflows'),
+      current: scenarioActive ? 'page' as const : undefined,
+      menuLabel: t('Workflows') + ' · ' + t('Topics, campaigns and roles'),
       onActivate: () => onOpenScenarioHub!(),
     }] : []),
     ...creativeStudios.filter((studio): studio is MediaStudio => studio.surface === 'media').map(studio => {
