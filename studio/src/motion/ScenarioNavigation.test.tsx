@@ -88,7 +88,7 @@ async function renderNav(overrides: Partial<CreativeNavigationProps> = {}) {
   return props;
 }
 
-it('places Workflows with a New badge directly after Explore, opens a 3-column mega menu with all 5 scenarios and recent runs', async () => {
+it('places Ads Studio with a New badge directly after Explore, opens flagship kits and recent runs', async () => {
   const props = await renderNav();
   const slots = [...container.querySelectorAll<HTMLElement>('.om-creative-strip > [data-nav-slot]')];
   const labels = slots.map(slot => {
@@ -96,15 +96,15 @@ it('places Workflows with a New badge directly after Explore, opens a 3-column m
     return btn?.getAttribute('aria-label') ?? btn?.textContent?.trim();
   });
   expect(labels[0]).toBe('Explore');
-  expect(labels[1]).toBe('Workflows');
+  expect(labels[1]).toBe('Ads Studio');
   expect(labels[2]).toBe('Image');
 
-  const workflowsBtn = slots[1].querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')!;
+  const workflowsBtn = slots[1].querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')!;
   expect(workflowsBtn.querySelector('[data-nav-badge="New"]')?.textContent).toBe('New');
   expect(workflowsBtn.getAttribute('aria-current')).toBeNull();
 
   // Open mega menu via trigger button.
-  const trigger = slots[1].querySelector<HTMLButtonElement>('button[aria-label="Workflows · Topics, campaigns and roles"]')!;
+  const trigger = slots[1].querySelector<HTMLButtonElement>('button[aria-expanded]')!;
   await act(async () => {
     trigger.click();
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -112,14 +112,13 @@ it('places Workflows with a New badge directly after Explore, opens a 3-column m
 
   const menu = document.querySelector<HTMLElement>('.om-creative-menu-workflows')!;
   expect(menu).not.toBeNull();
-  const columns = [...menu.querySelectorAll<HTMLElement>('.om-scenario-mega-column')];
-  expect(columns).toHaveLength(3);
-  expect(columns.map(col => col.dataset.scenarioCategory)).toEqual(scenarioCategories.map(c => c.id));
-  expect(columns.map(col => col.querySelector('h2')?.textContent)).toEqual(['Topics', 'Campaigns', 'Roles']);
-
   const tiles = [...menu.querySelectorAll<HTMLButtonElement>('[data-scenario-tile]')];
-  expect(tiles).toHaveLength(scenarioDefinitions.length);
-  expect(tiles.map(tile => tile.dataset.scenarioTile)).toEqual(scenarioDefinitions.map(s => s.id));
+  expect(tiles.map(tile => tile.dataset.scenarioTile)).toEqual([
+    'black-friday',
+    'ai-influencer',
+    'design-full-chain',
+    'motion-full-chain',
+  ]);
 
   // Lazy recent run appears in footer and opens with runId.
   const runBtn = menu.querySelector<HTMLButtonElement>('.om-scenario-mega-run')!;
@@ -134,22 +133,22 @@ it('places Workflows with a New badge directly after Explore, opens a 3-column m
   await act(async () => designTile.click());
   expect(props.onOpenScenario).toHaveBeenLastCalledWith('design-full-chain', undefined);
 
-  // Reopen and click All workflows footer button.
+  // Reopen and click Overview header button.
   await act(async () => trigger.click());
   const allBtn = document.querySelector<HTMLButtonElement>('.om-scenario-mega-all')!;
-  expect(allBtn.textContent).toContain('All workflows');
+  expect(allBtn.textContent).toContain('Overview');
   await act(async () => allBtn.click());
   expect(props.onOpenScenarioHub).toHaveBeenCalledOnce();
 });
 
-it('sets aria-current="page" on Workflows for hub and active scenario routes, and highlights the active tile', async () => {
+it('sets aria-current="page" on Ads Studio for hub and active scenario routes, and highlights the active tile', async () => {
   await renderNav({ currentPage: null, scenarioActive: 'hub' });
-  const workflowsBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')!;
+  const workflowsBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')!;
   expect(workflowsBtn.getAttribute('aria-current')).toBe('page');
 
   await renderNav({ currentPage: null, scenarioActive: 'ai-influencer' as ScenarioId });
-  expect(container.querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')?.getAttribute('aria-current')).toBe('page');
-  const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Workflows · Topics, campaigns and roles"]')!;
+  expect(container.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')?.getAttribute('aria-current')).toBe('page');
+  const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')?.parentElement?.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
   await act(async () => trigger.click());
   expect(document.querySelector('[data-scenario-tile="ai-influencer"]')?.getAttribute('aria-current')).toBe('page');
   expect(document.querySelector('[data-scenario-tile="black-friday"]')?.getAttribute('aria-current')).toBeNull();
@@ -192,13 +191,13 @@ it('moves Workflows into the More Studio overflow panel on narrow widths and kee
   await act(async () => moreBtn.click());
   const overflowTools = document.querySelector<HTMLElement>('.om-nav-more-tools')!;
   expect(overflowTools).not.toBeNull();
-  const overflowWorkflows = overflowTools.querySelector<HTMLButtonElement>('button[aria-label="Workflows"]')!;
+  const overflowWorkflows = overflowTools.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')!;
   expect(overflowWorkflows).not.toBeNull();
   await act(async () => overflowWorkflows.click());
   expect(props.onOpenScenarioHub).toHaveBeenCalledOnce();
 });
 
-it('deduplicates recent runs per sub-workflow and caps the mega-menu recent strip to 3 items with overflow count', () => {
+it('deduplicates recent runs per sub-workflow and caps the mega-menu recent strip to 2 items with overflow count', () => {
   const mk = (id: string, scenarioId: ScenarioId, title: string, updatedAt: number, archivedAt: number | null = null) => ({
     id,
     scenarioId,
@@ -222,8 +221,8 @@ it('deduplicates recent runs per sub-workflow and caps the mega-menu recent stri
     mk('r6', 'gemini-4-neon', 'Archived Neon', 2500, 2600),
   ]);
 
-  expect(visible.map(r => r.id)).toEqual(['r1', 'r3', 'r4']);
-  expect(hiddenCount).toBe(2);
+  expect(visible.map(r => r.id)).toEqual(['r1', 'r3']);
+  expect(hiddenCount).toBe(3);
 });
 
 function studioSlotLabels() {

@@ -62,7 +62,9 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
   const gameStudioEnabled = useCloudFeatureEnabled('gameStudio');
   const designStudioEnabled = useCloudFeatureEnabled('designStudio');
   const visibleStudios = navStudios.filter(studio =>
-    (gameStudioEnabled || studio.id !== 'game') && (designStudioEnabled || studio.id !== 'design'),
+    (gameStudioEnabled || studio.id !== 'game') &&
+    (designStudioEnabled || studio.id !== 'design') &&
+    (!hasWorkflows || studio.id !== 'marketing'),
   );
 
   const choose = (action: () => void) => {
@@ -79,9 +81,9 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
     ...(hasWorkflows ? [{
       id: 'workflows' as const,
       studio: null,
-      label: t('Workflows'),
-      current: scenarioActive ? 'page' as const : undefined,
-      menuLabel: t('Workflows') + ' · ' + t('Topics, campaigns and roles'),
+      label: 'Ads Studio',
+      current: (scenarioActive || specialty?.id === 'marketing') ? 'page' as const : undefined,
+      menuLabel: 'Ads Studio',
       onActivate: () => onOpenScenarioHub!(),
     }] : []),
     ...creativeStudios.filter((studio): studio is MediaStudio => studio.surface === 'media').map(studio => {
