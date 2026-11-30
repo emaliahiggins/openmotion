@@ -42,12 +42,12 @@ export function EntitlementModalHost() {
     clearUpgradeIntent();
     if (decision.action !== 'resume') return;
     const resumed = decision.request;
-    let delivery: ResumePlansDelivery = 'popup_blocked';
+    let delivery: ResumePlansDelivery = 'unavailable';
     if (canResumeToPlans(account)) {
       markExternalCheckoutPending(resumed.hookId, resumed.entryId, resumed.attribution);
       delivery = openResumePlans(resumePlansHref(account, resumed));
     }
-    const toModal = delivery === 'popup_blocked';
+    const toModal = delivery === 'popup_blocked' || delivery === 'unavailable';
     reportUpgradeResume(resumed, toModal ? 'upgrade_modal' : 'plans_dialog', delivery);
     if (toModal) setRequest(current => current ?? resumed);
   }, [account]);

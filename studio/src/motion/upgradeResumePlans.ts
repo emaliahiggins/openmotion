@@ -40,7 +40,8 @@ export function resumePlansHref(account: CloudAccountSummary, request: Entitleme
   return url.href;
 }
 
-export type ResumePlansDelivery = 'same_tab' | 'external' | 'new_tab' | 'popup_blocked';
+/** `unavailable`: the account cannot open the plans dialog (dev sign-in), so the upgrade modal is shown instead. */
+export type ResumePlansDelivery = 'same_tab' | 'external' | 'new_tab' | 'popup_blocked' | 'unavailable';
 
 /**
  * Open the plans dialog without a user gesture.
