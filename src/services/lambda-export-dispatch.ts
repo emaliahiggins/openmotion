@@ -2,6 +2,7 @@ import { and, eq, inArray, like, lt, sql } from 'drizzle-orm';
 import type { Queue } from 'bullmq';
 import { exportRenderPayloadSchema } from '../contracts/jobs.ts';
 import type { Database } from '../db/client.ts';
+import { asUpdate } from '../db/helpers.ts';
 import { jobs } from '../db/schema/jobs.ts';
 import { jobChannel, type RedisEventBus } from '../infra/redis.ts';
 
@@ -18,11 +19,11 @@ async function publishTerminal(events: ProgressBus, row: typeof jobs.$inferSelec
 async function recoverAbandonedExports(db: Database, events: ProgressBus) {
   // A hard timeout cannot run the renderer's finally block. No invocation lives beyond 15 minutes.
   const terminalState = sql`case when ${jobs.state} = 'cancelling' then 'cancelled' else 'failed' end`;
-  const abandoned = await db.update(jobs).set({
+  const abandoned = await db.update(jobs).set(asUpdate(jobs, {
     state: terminalState, stage: terminalState,
     errorCode: sql`case when ${jobs.state} = 'running' then 'EXPORT_WORKER_LOST' end`,
     terminalAt: new Date(), updatedAt: new Date(),
-  }).where(and(
+  })).where(and(
     eq(jobs.kind, 'export_render'), like(jobs.workerId, 'lambda-%'),
     inArray(jobs.state, ['running', 'cancelling']), lt(jobs.startedAt, new Date(Date.now() - lambdaExecutionGraceMs)),
   )).returning();
@@ -45,10 +46,10 @@ export async function reconcileLambdaExports(db: Database, queue: Queue, events:
       versionId: row.versionId, revision: row.revision, workId: row.workId ?? undefined,
     });
     if (!payload.success) {
-      const [failed] = await db.update(jobs).set({
+      const [failed] = await db.update(jobs).set(asUpdate(jobs, {
         state: 'failed', stage: 'failed', failureStage: 'enqueue', errorCode: 'QUEUE_ENQUEUE_FAILED',
         errorMessage: 'Invalid stored render payload', terminalAt: new Date(), updatedAt: new Date(),
-      }).where(and(eq(jobs.id, row.id), eq(jobs.state, 'queued'))).returning();
+      })).where(and(eq(jobs.id, row.id), eq(jobs.state, 'queued'))).returning();
       if (failed) await publishTerminal(events, failed);
       continue;
     }
@@ -57,7 +58,7 @@ export async function reconcileLambdaExports(db: Database, queue: Queue, events:
   }
   // The queue may also contain catalog work or a due retry without an export row.
   if (await notify() && enqueued.length) {
-    await db.update(jobs).set({ inputPayload: sql`${jobs.inputPayload} - 'lambdaDispatchPending'` })
+    await db.update(jobs).set(asUpdate(jobs, { inputPayload: sql`${jobs.inputPayload} - 'lambdaDispatchPending'` }))
       .where(inArray(jobs.id, enqueued));
   }
 }
