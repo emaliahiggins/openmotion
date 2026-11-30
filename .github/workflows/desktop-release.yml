@@ -866,6 +866,8 @@ jobs:
           RELEASE_COMMITS_JSON="$(node -e 'const d = JSON.parse(require("node:fs").readFileSync("/tmp/release-changelog-context.json", "utf8")); process.stdout.write(JSON.stringify(d.commits || []));')"
           export RELEASE_ASSETS_DIR="${ASSETS_DIR}" COMMIT_SUBJECT COMPARE_URL RELEASE_COMMITS_JSON
 
+          # Desktop releases use independent `desktop-v<version>` tags with `--latest=false`
+          # so they never take over `/releases/latest` from the npm `v*` release flow.
           node desktop/scripts/publish-github-release.mjs
 
       - name: Generate structured changelog and optionally notify Feishu group

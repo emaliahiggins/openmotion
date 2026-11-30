@@ -6,7 +6,10 @@
  * Security & release invariants:
  * - Strictly restricted to `channel === 'stable'` and strict `MAJOR.MINOR.PATCH` SemVer.
  * - Never executes shell strings; invokes `gh` via `execFileSync` argument arrays.
- * - Idempotent: creates the release on first publish, or updates assets (`--clobber`) and notes on re-run.
+ * - Always passes `--latest=false` (on both create and edit) so `desktop-v*` releases never
+ *   hijack `/releases/latest` from the npm `v*` release flow.
+ * - Idempotent: creates the release on first publish, or updates assets (`--clobber`) and notes
+ *   only when the existing release is a draft or matches `targetSha`.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -129,6 +132,7 @@ export function buildGithubReleaseNotes({
     commits,
     manualNotes,
     commitSubject,
+    locale: 'en',
   });
 
   const sections = [
@@ -219,17 +223,43 @@ export function publishDesktopGithubRelease({
 
   try {
     const repoArgs = repository ? ['--repo', repository] : [];
-    let releaseExists = false;
+    const normalizedTargetSha = String(targetSha ?? '').trim();
+    let existingReleaseRaw = null;
     try {
-      execFile('gh', ['release', 'view', tag, ...repoArgs], { stdio: 'ignore' });
-      releaseExists = true;
+      existingReleaseRaw = execFile(
+        'gh',
+        ['release', 'view', tag, '--json', 'isDraft,targetCommitish', ...repoArgs],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      );
     } catch {
-      releaseExists = false;
+      existingReleaseRaw = null;
     }
 
-    if (releaseExists) {
+    if (existingReleaseRaw !== null) {
+      let existingRelease;
+      try {
+        existingRelease = JSON.parse(String(existingReleaseRaw).trim());
+      } catch (error) {
+        throw new Error(
+          `Failed to parse existing GitHub Release metadata for "${tag}": ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+
+      const isDraft = existingRelease?.isDraft === true;
+      const existingCommit = String(existingRelease?.targetCommitish ?? '').trim();
+      const commitMatches = Boolean(
+        normalizedTargetSha && existingCommit && existingCommit === normalizedTargetSha,
+      );
+
+      if (!isDraft && !commitMatches) {
+        throw new Error(
+          `Refusing to mutate published GitHub Release "${tag}" for a different commit (existing targetCommitish="${existingCommit || '(unknown)'}", requested targetSha="${normalizedTargetSha || '(unspecified)'}")`,
+        );
+      }
+
       // An interrupted `gh release create` leaves a draft behind (it creates
-      // the draft before uploading). Publish it once the uploads succeed.
+      // the draft before uploading), and a same-commit retry re-syncs assets/notes.
+      // Keep `--latest=false` so editing/publishing never hijacks `/releases/latest`.
       execFile('gh', ['release', 'upload', tag, ...uploadPaths, '--clobber', ...repoArgs], {
         stdio: 'inherit',
       });
@@ -244,6 +274,7 @@ export function publishDesktopGithubRelease({
           '--notes-file',
           notesFile,
           '--draft=false',
+          '--latest=false',
           ...repoArgs,
         ],
         { stdio: 'inherit' },
@@ -258,10 +289,11 @@ export function publishDesktopGithubRelease({
         title,
         '--notes-file',
         notesFile,
+        '--latest=false',
         ...repoArgs,
       ];
-      if (targetSha) {
-        createArgs.push('--target', targetSha);
+      if (normalizedTargetSha) {
+        createArgs.push('--target', normalizedTargetSha);
       }
       execFile('gh', createArgs, { stdio: 'inherit' });
     }

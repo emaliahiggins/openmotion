@@ -1268,7 +1268,12 @@ test('desktop/scripts/publish-github-release.mjs enforces stable-only desktop-v 
   const notes = buildGithubReleaseNotes({
     version: '0.2.1',
     buildVersion: '0.2.1.42',
-    commits: ['feat(desktop): add GitHub Releases publication'],
+    commits: [
+      'feat(desktop): add GitHub Releases publication',
+      'fix(desktop): prevent sign-in loop after sleep',
+      'perf(desktop): parallelize macOS signing',
+      'chore(desktop): refresh release scripts',
+    ],
     compareUrl: 'https://github.com/nexu-io/openmotion/compare/abc1234...def5678',
     checksums: expected.map(name => ({ name, sha256: 'deadbeef', size: 120 * 1024 * 1024 })),
   });
@@ -1283,20 +1288,38 @@ test('desktop/scripts/publish-github-release.mjs enforces stable-only desktop-v 
   assert.equal(notes.includes('inner.nexu.space'), false);
   assert.equal(notes.includes('powerformer.net'), false);
   assert.equal(notes.includes('[object Object]'), false);
-  assert.match(notes, /### What Changed\n\n[\s\S]*add GitHub Releases publication/);
+  assert.match(notes, /### What Changed\n\n\*\*Features\*\*\n- add GitHub Releases publication/);
+  assert.match(notes, /\*\*Fixes\*\*\n- prevent sign-in loop after sleep/);
+  assert.match(notes, /\*\*Improvements\*\*\n- parallelize macOS signing/);
+  assert.match(notes, /\*\*Other\*\*\n- refresh release scripts/);
+  for (const larkLabel of ['新增', '修复', '优化', '其他', '维护', '• ']) {
+    assert.equal(notes.includes(larkLabel), false, `GitHub Release notes must not include Lark label "${larkLabel}"`);
+  }
+
+  const maintenanceNotes = buildGithubReleaseNotes({
+    version: '0.2.1',
+    commits: ['test(desktop): expand updater coverage'],
+  });
+  assert.match(maintenanceNotes, /### What Changed\n\n\*\*Maintenance\*\*\n- expand updater coverage/);
+  assert.equal(maintenanceNotes.includes('维护'), false);
 
   const manualNotes = buildGithubReleaseNotes({
     version: '0.2.1',
-    manualNotes: 'Fix the sign-in loop after waking from sleep',
+    manualNotes: '• Fix `sign-in` loop after waking from sleep\n- Improve startup latency',
   });
   assert.equal(manualNotes.includes('[object Object]'), false);
-  assert.match(manualNotes, /### What Changed\n\n[\s\S]*Fix the sign-in loop after waking from sleep/);
+  assert.equal(manualNotes.includes('• '), false);
+  assert.equal(manualNotes.includes('&#96;'), false);
+  assert.match(
+    manualNotes,
+    /### What Changed\n\n- Fix `sign-in` loop after waking from sleep\n- Improve startup latency/,
+  );
 
   const emptyNotes = buildGithubReleaseNotes({ version: '0.2.1' });
   assert.equal(emptyNotes.includes('### What Changed'), false);
 });
 
-test('publishDesktopGithubRelease handles create, idempotent update, and missing asset validation', () => {
+test('publishDesktopGithubRelease handles create, idempotent update, commit mismatch rejection, and missing asset validation', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'openmotion-gh-release-test-'));
   const summaryFile = path.join(dir, 'summary.md');
   try {
@@ -1321,22 +1344,35 @@ test('publishDesktopGithubRelease handles create, idempotent update, and missing
     assert.equal(created.tag, 'desktop-v0.2.1');
     assert.equal(created.releaseUrl, 'https://github.com/nexu-io/openmotion/releases/tag/desktop-v0.2.1');
     assert.equal(createCalls.length, 2);
+    assert.deepEqual(createCalls[0].slice(0, 6), [
+      'gh',
+      'release',
+      'view',
+      'desktop-v0.2.1',
+      '--json',
+      'isDraft,targetCommitish',
+    ]);
     assert.equal(createCalls[1][1], 'release');
     assert.equal(createCalls[1][2], 'create');
+    assert.ok(createCalls[1].includes('--latest=false'));
     assert.ok(createCalls[1].includes('--target'));
     assert.ok(createCalls[1].includes('1234567890abcdef'));
     const sumsText = readFileSync(path.join(dir, 'SHA256SUMS.txt'), 'utf8');
     assert.match(sumsText, /^[0-9a-f]{64}  OpenDesign-0\.2\.1-mac-arm64\.dmg$/m);
     assert.match(readFileSync(summaryFile, 'utf8'), /Published GitHub Release · desktop-v0\.2\.1/);
 
-    // Re-running when the release already exists uses upload --clobber + edit.
+    // Re-running when the release already exists for the same commit uses upload --clobber + edit --latest=false.
     const updateCalls = [];
     publishDesktopGithubRelease({
       channel: 'stable',
       version: '0.2.1',
       assetsDir: dir,
+      targetSha: '1234567890abcdef',
       execFile: (cmd, args) => {
         updateCalls.push([cmd, ...args]);
+        if (args[1] === 'view') {
+          return JSON.stringify({ isDraft: false, targetCommitish: '1234567890abcdef' });
+        }
         return '';
       },
     });
@@ -1345,9 +1381,57 @@ test('publishDesktopGithubRelease handles create, idempotent update, and missing
     assert.ok(updateCalls[1].includes('--clobber'));
     assert.equal(updateCalls[2][2], 'edit');
     assert.ok(updateCalls[2].includes('--draft=false'));
+    assert.ok(updateCalls[2].includes('--latest=false'));
+
+    // Re-running against a published release targeting a different commit is rejected before upload/edit.
+    const mismatchCalls = [];
+    assert.throws(
+      () =>
+        publishDesktopGithubRelease({
+          channel: 'stable',
+          version: '0.2.1',
+          assetsDir: dir,
+          targetSha: 'fedcba0987654321',
+          execFile: (cmd, args) => {
+            mismatchCalls.push([cmd, ...args]);
+            if (args[1] === 'view') {
+              return JSON.stringify({ isDraft: false, targetCommitish: '1234567890abcdef' });
+            }
+            return '';
+          },
+        }),
+      /Refusing to mutate published GitHub Release "desktop-v0\.2\.1" for a different commit/,
+    );
+    assert.deepEqual(
+      mismatchCalls.map(call => call[2]),
+      ['view'],
+    );
+
+    // Re-running against a published release without a targetSha also fails closed.
+    const missingShaCalls = [];
+    assert.throws(
+      () =>
+        publishDesktopGithubRelease({
+          channel: 'stable',
+          version: '0.2.1',
+          assetsDir: dir,
+          execFile: (cmd, args) => {
+            missingShaCalls.push([cmd, ...args]);
+            if (args[1] === 'view') {
+              return JSON.stringify({ isDraft: false, targetCommitish: '1234567890abcdef' });
+            }
+            return '';
+          },
+        }),
+      /Refusing to mutate published GitHub Release "desktop-v0\.2\.1" for a different commit/,
+    );
+    assert.deepEqual(
+      missingShaCalls.map(call => call[2]),
+      ['view'],
+    );
 
     // A retry after an interrupted create finds the leftover draft: assets
-    // are uploaded first, and only then is the draft published.
+    // are uploaded first, and only then is the draft published with --latest=false.
     const draftCalls = [];
     publishDesktopGithubRelease({
       channel: 'stable',
@@ -1364,6 +1448,7 @@ test('publishDesktopGithubRelease handles create, idempotent update, and missing
       ['view', 'upload', 'edit'],
     );
     assert.ok(draftCalls[2].includes('--draft=false'));
+    assert.ok(draftCalls[2].includes('--latest=false'));
     assert.equal(draftCalls.some(call => call[2] === 'create'), false);
 
     // Non-stable channel is rejected before invoking gh.
