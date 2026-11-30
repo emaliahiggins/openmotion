@@ -61,6 +61,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
   const gameStudioEnabled = useCloudFeatureEnabled('gameStudio');
   const designStudioEnabled = useCloudFeatureEnabled('designStudio');
   const baseVisibleStudios = navStudios.filter(studio =>
+    studio.id !== 'marketing' &&
     (gameStudioEnabled || studio.id !== 'game') &&
     (designStudioEnabled || studio.id !== 'design'),
   );

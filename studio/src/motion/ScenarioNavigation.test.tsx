@@ -109,7 +109,7 @@ it('sets aria-current="page" on Ads Studio for hub and active scenario routes', 
   expect(container.querySelector<HTMLButtonElement>('button[aria-label="Ads Studio"]')?.getAttribute('aria-current')).toBe('page');
 });
 
-it('renders Ads Studio with its dedicated icon first under More Studio while preserving Marketing Studio', async () => {
+it('renders Ads Studio with its dedicated icon first under More Studio and hides Marketing Studio from nav', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() =>
     ({ width: 100, height: 32, top: 0, left: 0, right: 100, bottom: 32, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect);
@@ -126,7 +126,7 @@ it('renders Ads Studio with its dedicated icon first under More Studio while pre
     const studioButtons = [...moreStudios.querySelectorAll<HTMLButtonElement>('button')];
     const studioLabels = studioButtons.map(btn => btn.getAttribute('aria-label'));
     expect(studioLabels[0]).toBe('Ads Studio');
-    expect(studioLabels).toContain('Marketing Studio');
+    expect(studioLabels).not.toContain('Marketing Studio');
     expect(studioButtons[0].querySelector('svg')?.dataset.remixIcon).toBe('ads-studio-line');
     await act(async () => studioButtons[0].click());
     expect(props.onChooseStudio).toHaveBeenCalledWith(expect.objectContaining({ id: 'ads', title: 'Ads Studio' }));
