@@ -12,7 +12,8 @@ type ProgressBus = Pick<RedisEventBus, 'publish'>;
 async function publishTerminal(events: ProgressBus, row: typeof jobs.$inferSelect) {
   await events.publish(jobChannel(row.id), {
     jobId: row.id, workspaceId: row.workspaceId, projectId: row.projectId, kind: row.kind,
-    state: row.state, stage: row.stage, progress: row.progress, errorCode: row.errorCode, ts: Date.now(),
+    state: row.state, stage: row.stage, progress: row.progress, errorCode: row.errorCode,
+    ...(row.errorMessage ? { errorMessage: row.errorMessage } : {}), ts: Date.now(),
   });
 }
 
@@ -22,6 +23,7 @@ async function recoverAbandonedExports(db: Database, events: ProgressBus) {
   const abandoned = await db.update(jobs).set(asUpdate(jobs, {
     state: terminalState, stage: terminalState,
     errorCode: sql`case when ${jobs.state} = 'running' then 'EXPORT_WORKER_LOST' end`,
+    errorMessage: sql`case when ${jobs.state} = 'running' then 'Render worker disconnected before finishing the export.' end`,
     terminalAt: new Date(), updatedAt: new Date(),
   })).where(and(
     eq(jobs.kind, 'export_render'), like(jobs.workerId, 'lambda-%'),
@@ -39,7 +41,6 @@ export async function reconcileLambdaExports(db: Database, queue: Queue, events:
     sql`${jobs.inputPayload}->>'lambdaDispatchPending' = 'true'`,
     jobIds ? inArray(jobs.id, jobIds) : undefined,
   )).orderBy(jobs.createdAt, jobs.id).limit(jobIds?.length ?? 100);
-  const enqueued: string[] = [];
   for (const row of pending) {
     const payload = exportRenderPayloadSchema.safeParse({
       ...row.inputPayload, jobId: row.id, workspaceId: row.workspaceId, projectId: row.projectId,
@@ -53,12 +54,24 @@ export async function reconcileLambdaExports(db: Database, queue: Queue, events:
       if (failed) await publishTerminal(events, failed);
       continue;
     }
-    await queue.add('export_render', payload.data, { jobId: row.id, priority: 1, attempts: 1 });
-    enqueued.push(row.id);
+    const existing = await queue.getJob(row.id);
+    if (!existing) {
+      await queue.add('export_render', payload.data, { jobId: row.id, priority: 1, attempts: 1 });
+      continue;
+    }
+    const state = await existing.getState();
+    if (state === 'failed' || state === 'completed') {
+      try {
+        await existing.retry(state);
+        // BullMQ retry places the job on the ordinary wait list.
+        await existing.changePriority({ priority: 1 });
+      } catch (error) {
+        // Another replica may have retried the same terminal job first.
+        if (await existing.getState() === state) throw error;
+      }
+    }
   }
-  // The queue may also contain catalog work or a due retry without an export row.
-  if (await notify() && enqueued.length) {
-    await db.update(jobs).set(asUpdate(jobs, { inputPayload: sql`${jobs.inputPayload} - 'lambdaDispatchPending'` }))
-      .where(inArray(jobs.id, enqueued));
-  }
+  // Only the worker's database claim acknowledges an export. SQS wakes are
+  // advisory and may be consumed before a worker can reach PostgreSQL.
+  await notify();
 }

@@ -112,11 +112,32 @@ test('committed exports survive producer failure and timed-out invocations relea
     const queued = await queue.getJob(id);
     assert.equal(queued?.data.outputName, 'test.mp4');
     assert.equal(await queue.getPrioritizedCount(), 1);
-    assert.equal((await db.pool.query('SELECT input_payload FROM jobs WHERE id=$1', [id])).rows[0].input_payload.lambdaDispatchPending, undefined);
+    assert.equal((await db.pool.query('SELECT input_payload FROM jobs WHERE id=$1', [id])).rows[0].input_payload.lambdaDispatchPending, true);
+    let claims = 0;
+    const worker = new InvocationRenderWorker(queue.name, async () => {
+      if (++claims === 1) throw new Error('claim unavailable');
+    }, {
+      connection: { host: url.hostname, port: Number(url.port || 6379) }, autorun: false,
+    });
+    try {
+      await worker.processOne();
+      assert.equal(await queued!.getState(), 'failed');
+      await reconcileLambdaExports(db.db, queue, { publish }, notify);
+      assert.equal(await queue.getPrioritizedCount(), 1);
+      assert.equal(await queue.getFailedCount(), 0);
+      await worker.processOne();
+      assert.equal(await queued!.getState(), 'completed');
+      assert.equal(claims, 2);
+    } finally {
+      await worker.close();
+    }
     await db.pool.query("UPDATE jobs SET state='running',worker_id='lambda-test',started_at=now()-interval '17 minutes' WHERE id=$1", [id]);
     await reconcileLambdaExports(db.db, queue, { publish }, notify);
     assert.deepEqual((await db.pool.query('SELECT state,error_code FROM jobs WHERE id=$1', [id])).rows[0], { state: 'failed', error_code: 'EXPORT_WORKER_LOST' });
+    const message = 'Render worker disconnected before finishing the export.';
+    assert.equal((await db.pool.query('SELECT error_message FROM jobs WHERE id=$1', [id])).rows[0].error_message, message);
     assert.equal(events.length, 1);
+    assert.equal((events[0] as { errorMessage: string }).errorMessage, message);
   } finally {
     await db.close();
     await queue.obliterate({ force: true });
