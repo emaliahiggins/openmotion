@@ -112,7 +112,7 @@ export const shouldShowBlackFridayBanner = () => blackFridayActive() && !bannerD
  * Where the Pricing entry happened: the top campaign banner, the Explore hero, a model hub promo pill, the header
  * Pricing entry, or the automatic Pricing redirect after a Free/Go Google One Tap sign-in.
  */
-export type CampaignEntrySource = 'openmotion_bf_banner' | 'openmotion_bf_hero' | 'openmotion_bf_hub' | 'openmotion_header_pricing' | 'openmotion_onetap';
+export type CampaignEntrySource = 'openmotion_bf_banner' | 'openmotion_bf_hero' | 'openmotion_bf_hub' | 'openmotion_header_pricing' | 'openmotion_onetap' | 'openmotion_hub_plans';
 /**
  * The `od_entry_source` sent for these entries. AMR keeps an attribution only for registered sources, and
  * `openmotion_manage_subscription` is the OpenMotion source it already accepts; an unregistered value would drop the
@@ -126,6 +126,7 @@ const utmMedium: Record<CampaignEntrySource, string> = {
   openmotion_bf_hub: 'model_hub',
   openmotion_header_pricing: 'header',
   openmotion_onetap: 'onetap',
+  openmotion_hub_plans: 'model_hub_plans',
 };
 
 export function newCampaignEntryId() {
@@ -219,6 +220,19 @@ export function campaignUpgradeHref(
   pricing: () => string,
 ): string {
   return account && canOpenPlansDirectly(account) ? campaignPlansHref(source, entryId, account) : pricing();
+}
+
+/**
+ * Where an upgrade address lands, reported as `destination` on the click: `amr_plans` for the console plans dialog
+ * (`billing=plan`, directly or through `/auth/upgrade-handoff`), `landing_pricing` for the website Pricing page.
+ */
+export type UpgradeDestination = 'amr_plans' | 'landing_pricing';
+export function upgradeDestination(href: string): UpgradeDestination {
+  try {
+    return new URL(href, 'https://open-design.ai').searchParams.get('billing') === 'plan' ? 'amr_plans' : 'landing_pricing';
+  } catch {
+    return 'landing_pricing';
+  }
 }
 
 /**

@@ -17,8 +17,10 @@ import {
   bannerDismissedToday,
   blackFridayActive,
   blackFridayHeroActive,
+  campaignPlansHref,
   campaignPricingUrl,
   dismissBannerToday,
+  upgradeDestination,
   resetBannerDismissal,
 } from './campaignAttribution';
 import { PricingEntry } from './PricingEntry';
@@ -89,7 +91,7 @@ it('reports one banner impression per page load and joins each claim click to it
   expect(params(cta.href).get('utm_medium')).toBe('banner');
   await act(async () => { cta.click(); await new Promise(resolve => setTimeout(resolve, 0)); });
   const click = tracked().find(row => row.event === 'ui_click')!.properties;
-  expect(click).toMatchObject({ page_name: 'explore', area: 'campaign_banner', element: 'claim_offer', campaign_id: 'black_friday_2026', entry_id: firstEntry });
+  expect(click).toMatchObject({ page_name: 'explore', area: 'campaign_banner', element: 'claim_offer', campaign_id: 'black_friday_2026', entry_id: firstEntry, destination: 'landing_pricing' });
   expect(params(cta.href).get('od_entry_id')).not.toBe(firstEntry);
 
   act(() => container.querySelector<HTMLButtonElement>('button[aria-label="关闭活动 Banner"]')!.click());
@@ -435,6 +437,7 @@ it('sends a signed-in Black Friday banner and hero click to the plans dialog wit
   });
   const click = tracked().find(({ properties }) => properties.element === 'claim_offer');
   expect(bannerUrl.searchParams.get('od_entry_id')).toBe(click?.properties.entry_id);
+  expect(click?.properties.destination).toBe('amr_plans');
 
   vi.setSystemTime(BLACK_FRIDAY_HERO_STARTS_AT);
   render(<ExploreBlackFridayHero />);
@@ -466,4 +469,17 @@ it('opens the console plans dialog directly from the desktop app', () => {
   } finally {
     delete window.__OPENMOTION_HOST__;
   }
+});
+
+it('reports where an upgrade address lands and keeps the model hub plans entry apart by utm_medium', () => {
+  expect(upgradeDestination('https://open-design.ai/zh/pricing/?od_entry_id=x')).toBe('landing_pricing');
+  expect(upgradeDestination('https://open-design.ai/cloud/dashboard?billing=plan&od_entry_id=x')).toBe('amr_plans');
+  expect(upgradeDestination('/auth/upgrade-handoff?targetPath=/dashboard&billing=plan')).toBe('amr_plans');
+  expect(upgradeDestination('/auth/upgrade-handoff?targetPath=/zh/pricing')).toBe('landing_pricing');
+  const href = campaignPlansHref('openmotion_hub_plans', '00000000-0000-4000-8000-000000000001', signedInFree as never, { desktop: true });
+  const url = new URL(href);
+  expect(url.searchParams.get('billing')).toBe('plan');
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({ od_entry_id: '00000000-0000-4000-8000-000000000001', utm_source: 'openmotion', utm_medium: 'model_hub_plans' });
+  expect(validProperties(studioEvents, 'ui_click', { page_name: 'model_hub', area: 'hub_availability', element: 'view_plans', destination: 'amr_plans' })).toBe(true);
+  expect(validProperties(studioEvents, 'ui_click', { page_name: 'model_hub', area: 'hub_availability', element: 'view_plans', destination: 'checkout' })).toBe(false);
 });
