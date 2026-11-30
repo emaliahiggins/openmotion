@@ -345,6 +345,26 @@ it('shows a non-blocking subscription prompt for Free/Go OpenDesign accounts whi
   expect(chrome.openSubscriptionSettings).toHaveBeenCalledTimes(1);
 });
 
+it('explains empty cloud image descriptions and enables generation after text is entered', async () => {
+  const { mediaEditorDestination } = await import('./creativeStudios');
+  const image = { ...cloudImage, mode: 'text-to-image' } as const;
+  const catalog = cloudState([image]);
+  setCachedCloudDisklessMode(true);
+  const studio = { catalog: { catalog, failed: false, retry: vi.fn() }, chooseModel: vi.fn(), remember: vi.fn(),
+    destination: mediaEditorDestination('text-to-image', image.id) };
+  const render = (prompt: string) => root.render(<AssetComposer {...props} draft={{ ...props.draft, model: image.id, prompt }} studio={studio} />);
+  await act(async () => render('   '));
+  const submit = () => container.querySelector<HTMLButtonElement>('.om-creation-submit-button')!;
+  expect(submit().disabled).toBe(true);
+  const hint = document.getElementById(submit().getAttribute('aria-describedby')!);
+  expect(hint?.textContent).toBe('Add a description to generate an image.');
+
+  await act(async () => render('A green plane'));
+  expect(submit().disabled).toBe(false);
+  expect(container.textContent).not.toContain('Add a description to generate an image.');
+  expect(generate).not.toHaveBeenCalled();
+});
+
 it('disables image generation and keeps setup actions in the provider picker', async () => {
   const { mediaEditorDestination, studioDestination } = await import('./creativeStudios');
   const falModel: Model = { ...model, id: 'fal:flux', provider: 'fal', modelId: 'flux', label: 'Flux' };
@@ -517,7 +537,7 @@ it('displays Eleven Music duration in seconds and submits the provider value in 
   await act(async () => container.querySelector<HTMLButtonElement>('.om-generation-summary')!.click());
   const durationInput = () => document.querySelector<HTMLInputElement>('[type="number"][aria-label="Duration (seconds)"]');
   const input = durationInput()!;
-  expect([input.min, input.max, input.step, input.value]).toEqual(['3', '600', '1', '4']);
+  expect([input.min, input.max, input.step, input.value]).toEqual(['3', '300', '1', '4']);
   const setSeconds = async (seconds: string) => {
     if (!durationInput()) await act(async () => container.querySelector<HTMLButtonElement>('.om-generation-summary')!.click());
     await act(async () => {
@@ -527,10 +547,12 @@ it('displays Eleven Music duration in seconds and submits the provider value in 
     });
   };
   const submit = container.querySelector<HTMLButtonElement>('.om-creation-submit-button')!;
-  await setSeconds('2');
-  await act(async () => submit.click());
-  expect(generate).not.toHaveBeenCalled();
-  expect(props.onError).toHaveBeenCalledWith(expect.stringContaining('Duration'));
+  for (const seconds of ['2', '599', '600']) {
+    await setSeconds(seconds);
+    await act(async () => submit.click());
+    expect(generate).not.toHaveBeenCalled();
+    expect(props.onError).toHaveBeenLastCalledWith(expect.stringContaining('Duration'));
+  }
   await setSeconds('5');
   await act(async () => submit.click());
   expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parameters: { music_length_ms: 5000 } }));
