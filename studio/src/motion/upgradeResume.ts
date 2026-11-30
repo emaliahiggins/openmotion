@@ -22,6 +22,23 @@ import {
 export const UPGRADE_RESUME_KEY = 'openmotion.upgrade-resume.v1';
 export const UPGRADE_RESUME_TTL_MS = 30 * 60_000;
 
+/**
+ * Surfaces whose sign-in should continue to the upgrade step. Other guest sign-ins (header or settings sign-in, template
+ * use, MCP, assets) are plain sign-ins: starting one replaces any saved intent, so it never reopens an upgrade modal.
+ */
+export const RESUMABLE_UPGRADE_HOOKS: ReadonlySet<EntitlementHookId> = new Set<EntitlementHookId>([
+  'studio_generate',
+  'studio_free_gate',
+  'studio_res_gate',
+  'model_picker_upgrade',
+  'template_prep_ai_media',
+  'agent_media_gate',
+  'header_pricing',
+  'bf_banner',
+  'bf_hero',
+  'bf_hub',
+]);
+
 export interface UpgradeResumeIntent {
   readonly hookId: EntitlementHookId;
   readonly attribution?: EntitlementAttributionContext;
@@ -37,6 +54,11 @@ export function rememberUpgradeIntent(
   attribution?: EntitlementAttributionContext,
   now = Date.now(),
 ): void {
+  // The latest sign-in start decides: a plain sign-in forgets an earlier upgrade intent instead of inheriting it.
+  if (!RESUMABLE_UPGRADE_HOOKS.has(hookId)) {
+    clearUpgradeIntent();
+    return;
+  }
   const intent: UpgradeResumeIntent = {
     hookId,
     attribution: { ...attribution, gateReason: attribution?.gateReason ?? 'guest_signin' },
@@ -66,7 +88,7 @@ function parseIntent(raw: string | null): UpgradeResumeIntent | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<UpgradeResumeIntent>;
-    if (typeof value?.hookId !== 'string' || !isEntitlementHookId(value.hookId)) return null;
+    if (typeof value?.hookId !== 'string' || !isEntitlementHookId(value.hookId) || !RESUMABLE_UPGRADE_HOOKS.has(value.hookId)) return null;
     if (typeof value.savedAt !== 'number' || !Number.isFinite(value.savedAt)) return null;
     const attribution = value.attribution && typeof value.attribution === 'object' ? value.attribution : undefined;
     return { hookId: value.hookId, attribution, savedAt: value.savedAt };
@@ -101,8 +123,11 @@ export type UpgradeResumeDecision =
 
 /**
  * What to do with a saved intent for the current account:
- * - not signed in yet, or the plan is not known yet (billing unavailable / still loading) -> wait;
- * - signed in on Free or Go -> resume with the upgrade modal for the same surface and a fresh entry id;
+ * - not signed in yet -> wait;
+ * - signed in but the plan is not known (billing unavailable) -> drop: the modal must not appear later, out of context,
+ *   when the account happens to be refetched;
+ * - signed in on Free or Go -> resume with the upgrade modal for the same surface and a fresh entry id, reported with
+ *   gate_reason `resumed_after_signin` so it is never counted as a real plan gate or a guest prompt;
  * - signed in on Plus or above -> drop (nothing to upgrade to from this surface).
  */
 export function decideUpgradeResume(
@@ -110,18 +135,16 @@ export function decideUpgradeResume(
   intent: UpgradeResumeIntent,
 ): UpgradeResumeDecision {
   if (!account || account.state !== 'signed-in') return { action: 'wait' };
-  if (account.billingUnavailable) return { action: 'wait' };
   const plan = account.plan?.trim().toLowerCase();
-  if (!plan || plan === 'cloud' || plan === 'unknown') return { action: 'wait' };
+  if (account.billingUnavailable || !plan || plan === 'cloud' || plan === 'unknown') return { action: 'drop' };
   if (plan !== 'free' && plan !== 'go') return { action: 'drop' };
-  const gateReason = intent.attribution?.gateReason === 'guest_signin' ? 'plan_locked' : intent.attribution?.gateReason;
   return {
     action: 'resume',
     request: {
       mode: 'upgrade',
       hookId: intent.hookId,
       entryId: newCampaignEntryId(),
-      attribution: { ...intent.attribution, ...(gateReason ? { gateReason } : {}), userPlan: plan },
+      attribution: { ...intent.attribution, gateReason: 'resumed_after_signin', userPlan: plan },
     },
   };
 }

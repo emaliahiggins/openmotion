@@ -55,14 +55,26 @@ describe('upgrade intent across sign-in', () => {
     expect(peekUpgradeIntent()?.hookId).toBe('bf_banner');
   });
 
-  it('waits while signed out or while the plan is unknown', () => {
+  it('only keeps intents from upgrade surfaces; a plain sign-in forgets an earlier one', () => {
+    for (const hook of ['header_signin', 'settings_signin', 'template_use', 'mcp_oauth', 'assets_empty'] as const) {
+      rememberUpgradeIntent('header_pricing');
+      rememberUpgradeIntent(hook);
+      expect(peekUpgradeIntent()).toBeNull();
+      expect(localStorage.getItem(UPGRADE_RESUME_KEY)).toBeNull();
+    }
+    localStorage.setItem(UPGRADE_RESUME_KEY, JSON.stringify({ hookId: 'header_signin', savedAt: Date.now() }));
+    expect(peekUpgradeIntent()).toBeNull();
+  });
+
+  it('waits while signed out, and drops when signed in but the plan cannot be known', () => {
     rememberUpgradeIntent('header_pricing');
     const intent = peekUpgradeIntent()!;
     expect(decideUpgradeResume(null, intent).action).toBe('wait');
     expect(decideUpgradeResume({ state: 'signed-out', consoleUrl: '', authMode: 'oidc' } as CloudAccountSummary, intent).action).toBe('wait');
-    expect(decideUpgradeResume(account(undefined), intent).action).toBe('wait');
-    expect(decideUpgradeResume(account('cloud'), intent).action).toBe('wait');
-    expect(decideUpgradeResume(account('free', { billingUnavailable: true }), intent).action).toBe('wait');
+    expect(decideUpgradeResume(account(undefined), intent).action).toBe('drop');
+    expect(decideUpgradeResume(account('cloud'), intent).action).toBe('drop');
+    expect(decideUpgradeResume(account('unknown'), intent).action).toBe('drop');
+    expect(decideUpgradeResume(account('free', { billingUnavailable: true }), intent).action).toBe('drop');
   });
 
   it('resumes the upgrade modal for Free and Go with a fresh entry id, and drops it for Plus and above', () => {
@@ -71,7 +83,7 @@ describe('upgrade intent across sign-in', () => {
     const free = decideUpgradeResume(account('Free'), intent);
     expect(free.action).toBe('resume');
     if (free.action !== 'resume') return;
-    expect(free.request).toMatchObject({ mode: 'upgrade', hookId: 'agent_media_gate', attribution: { gateReason: 'plan_locked', userPlan: 'free' } });
+    expect(free.request).toMatchObject({ mode: 'upgrade', hookId: 'agent_media_gate', attribution: { gateReason: 'resumed_after_signin', userPlan: 'free' } });
     expect(free.request.entryId).toMatch(/^[0-9a-f-]{36}$/);
     expect(decideUpgradeResume(account('go'), intent).action).toBe('resume');
     expect(decideUpgradeResume(account('plus'), intent).action).toBe('drop');

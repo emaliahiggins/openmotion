@@ -48,7 +48,7 @@ describe('EntitlementModalHost resumes the upgrade step after sign-in', () => {
 
     await signIn('free');
     const modal = document.querySelector<HTMLElement>('[data-testid="modal"]');
-    expect(modal?.dataset).toMatchObject({ mode: 'upgrade', hook: 'studio_generate', reason: 'plan_locked', plan: 'free' });
+    expect(modal?.dataset).toMatchObject({ mode: 'upgrade', hook: 'studio_generate', reason: 'resumed_after_signin', plan: 'free' });
     expect(modal?.dataset.entry).toMatch(/^[0-9a-f-]{36}$/);
     expect(peekUpgradeIntent()).toBeNull();
   });

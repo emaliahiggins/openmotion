@@ -20,7 +20,7 @@ import { markAuthenticatedSession } from './authRecoveryStore';
 import { activeAccountOffer, buildSubscriptionUrl, DEFAULT_CONSOLE_URL, MULTIMODAL_CAPABILITIES } from './accountOffer';
 import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive, useBlackFridayActive } from './campaignAttribution';
 import { suppressOneTapAfterConfirmedLogout } from './googleOneTap';
-import { rememberUpgradeIntent } from './upgradeResume';
+import { clearUpgradeIntent, rememberUpgradeIntent } from './upgradeResume';
 import { ModelAvatar, SettingsError, SettingsLoading } from './settingsPrimitives';
 import offerStyles from './GenerationOffer.module.css';
 import { useShownStudioTheme } from '../utils/studioTheme';
@@ -587,8 +587,10 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
   function signInWithOidc() {
     tracking.reportSettingsClick('account', 'sign_in');
     // Opened by an Agent media gate (signed out / Free / Go): media needs Plus, so keep the upgrade step for after sign-in.
+    // Any other settings sign-in is a plain sign-in and forgets an earlier upgrade intent.
     const entry = tracking.settingsEntryFrom();
     if (entry && AGENT_MEDIA_UPGRADE_ENTRIES.has(entry)) rememberUpgradeIntent('agent_media_gate', { gateReason: 'guest_signin' });
+    else clearUpgradeIntent();
     const loginUrl = buildLoginUrl();
     if (isDesktopApp()) {
       void startDesktopBrowserLogin({ loginUrl }).then(result => {
@@ -608,6 +610,7 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
       const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
       if (!response.ok) throw new Error(t('Could not sign out'));
       suppressOneTapAfterConfirmedLogout();
+      clearUpgradeIntent();
       markAuthenticatedSession(false);
       clearPrivateSwrCache();
       resetMotionTrackingIdentity();
