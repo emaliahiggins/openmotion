@@ -4,9 +4,9 @@ import { motionApi } from '../useWorkspace';
 export type GameCardWithMeta = GameCard & {
   tags?: string[];
   topEarning?: boolean;
-  bundleUrl?: string;
-  bundleSha256?: string;
-  bundleBytes?: number;
+  bundleUrl?: string | null;
+  bundleSha256?: string | null;
+  bundleBytes?: number | null;
 };
 
 export type GameCatalogResponse = Omit<GameCatalog, 'games'> & {
