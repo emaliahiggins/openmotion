@@ -1,7 +1,9 @@
 import type { renderFailureReasons } from '../tracking/tool-fields.ts';
 
+type RenderFailureReason = (typeof renderFailureReasons)[number];
+
 // Hyperframes 0.9.7 emits a terminal @hf-diagnostic on stdout. Only transmit known reason names.
-const diagnosticReasons = new Map([
+const diagnosticReasons = new Map<string, RenderFailureReason>([
   ['CAPTURE_PROTOCOL_TIMEOUT', 'browser_protocol_timeout'],
   ['CAPTURE_TRANSIENT_BROWSER', 'transient_browser_error'],
   ['CAPTURE_MEMORY_EXHAUSTION', 'memory_exhausted'],
@@ -9,9 +11,9 @@ const diagnosticReasons = new Map([
   ['COMPOSITION_ZERO_DURATION', 'zero_duration'],
   ['ENOSPC', 'disk_full'],
   ['EMFILE', 'file_limit'],
-] as const);
+]);
 
-export function classifyRenderFailure(output: string): (typeof renderFailureReasons)[number] {
+export function classifyRenderFailure(output: string): RenderFailureReason {
   for (const line of output.split('\n').reverse()) {
     if (!line.startsWith('@hf-diagnostic ') || line.length > 16_384) continue;
     try {
