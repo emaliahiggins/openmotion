@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isDesktopApp } from '../utils/platformHost';
 import type { CloudAccountSummary } from './AccountSettings';
-import { DEFAULT_CONSOLE_URL } from './accountOffer';
+import { consolePlansHref, upgradeHandoffHref } from './accountOffer';
 import type { ExploreFilters } from './workspacePageRouting';
 
 /**
@@ -156,21 +156,10 @@ export function campaignPricingHref(
 ): string {
   const direct = campaignPricingUrl(locale, source, entryId);
   if (!useUpgradeHandoff) return direct;
-  const parsedDirect = new URL(direct);
-  const params = new URLSearchParams();
-  params.set('targetPath', locale.startsWith('zh') ? '/zh/pricing' : '/pricing');
-  if (signedInBinding?.requireAuth) {
-    params.set('requireAuth', '1');
-    if (signedInBinding.expectedAppUserId) {
-      params.set('expectedAppUserId', signedInBinding.expectedAppUserId);
-    }
-  }
-  for (const [key, value] of parsedDirect.searchParams.entries()) {
-    params.set(key, value);
-  }
-  const relative = `/auth/upgrade-handoff?${params.toString()}`;
-  const baseOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
-  return baseOrigin ? new URL(relative, baseOrigin).href : relative;
+  return upgradeHandoffHref(
+    { targetPath: locale.startsWith('zh') ? '/zh/pricing' : '/pricing', ...signedInBinding },
+    new URL(direct).searchParams,
+  );
 }
 
 /** Whether an upgrade click from this account can open the OpenDesign plans dialog directly instead of public Pricing. */
@@ -191,22 +180,14 @@ export function campaignPlansHref(
   options: { desktop?: boolean; at?: Date } = {},
 ): string {
   const at = options.at ?? new Date();
-  const params = new URLSearchParams({ billing: 'plan' });
-  for (const [key, value] of new URL(campaignPricingUrl('en', source, entryId, at)).searchParams.entries()) {
-    params.set(key, value);
-  }
-  const useUpgradeHandoff = !(options.desktop ?? isDesktopApp()) && account.authMode === 'oidc' && account.upgradeHandoffEnabled !== false;
-  if (useUpgradeHandoff && typeof window !== 'undefined' && window.location?.origin) {
-    const handoff = new URL('/auth/upgrade-handoff', window.location.origin);
-    handoff.searchParams.set('targetPath', '/dashboard');
-    handoff.searchParams.set('requireAuth', '1');
-    if (account.appUserId) handoff.searchParams.set('expectedAppUserId', account.appUserId);
-    for (const [key, value] of params.entries()) handoff.searchParams.set(key, value);
-    return handoff.href;
-  }
-  const url = new URL(`${(account.consoleUrl || DEFAULT_CONSOLE_URL).replace(/\/+$/, '')}/dashboard`);
-  url.search = params.toString();
-  return url.href;
+  const params = new URL(campaignPricingUrl('en', source, entryId, at)).searchParams;
+  const useUpgradeHandoff = !(options.desktop ?? isDesktopApp()) && account.authMode === 'oidc' && account.upgradeHandoffEnabled !== false
+    && typeof window !== 'undefined' && Boolean(window.location?.origin);
+  return consolePlansHref(
+    account.consoleUrl,
+    params,
+    useUpgradeHandoff ? { targetPath: '/dashboard', requireAuth: true, expectedAppUserId: account.appUserId } : null,
+  );
 }
 
 /**

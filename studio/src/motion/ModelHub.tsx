@@ -449,14 +449,18 @@ export function ModelHub({ id, onExplore, onProvider, onOpenMcp, onModel, onUse,
     }
     const clickedEntryId = newCampaignEntryId();
     const targetUrl = campaignPlansHref('openmotion_hub_plans', clickedEntryId, current);
-    markExternalCheckoutPending(undefined, clickedEntryId);
     track('hub_availability', 'view_plans', { entryId: clickedEntryId, destination: upgradeDestination(targetUrl) });
+    // Mark the checkout return only once the plans page opened, so a blocked window leaves no pending refresh.
     if (isDesktopApp()) {
-      void openBillingAndRefreshOnFocus(targetUrl);
+      void openBillingAndRefreshOnFocus(targetUrl).then(({ opened }) => {
+        if (opened) markExternalCheckoutPending(undefined, clickedEntryId);
+      }, () => {});
       return;
     }
     const page = window.open(targetUrl, '_blank');
-    if (page) page.opener = null;
+    if (!page) return;
+    page.opener = null;
+    markExternalCheckoutPending(undefined, clickedEntryId);
   };
 
   if (isShowcaseHub) {
