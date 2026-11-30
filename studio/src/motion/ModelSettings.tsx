@@ -17,7 +17,7 @@ import { buildLoginUrl, useAccountSummary } from './AccountSettings';
 import { hasEntitlementModalListeners, openEntitlementModal, useCloudWebMode } from './entitlementModalBus';
 import { useOptionalWorkspaceChrome } from './WorkspaceChromeContext';
 import { isDesktopApp, startDesktopBrowserLogin } from '../utils/platformHost';
-import { isAgentMediaUpgradeEntry, rememberUpgradeIntent } from './upgradeResume';
+import { clearUpgradeIntent, isAgentMediaUpgradeEntry, rememberUpgradeIntent } from './upgradeResume';
 
 export { kindLabels, modelKindLabel } from './ModelEditor';
 
@@ -190,7 +190,9 @@ export function ModelSettingsSignInGuide({ openAccount }: { openAccount?: () => 
       openAccount();
       return;
     }
+    // A plain sign-in forgets an earlier upgrade intent (e.g. from Pricing) instead of inheriting it.
     if (agentMedia) rememberUpgradeIntent('agent_media_gate', { gateReason: 'guest_signin' });
+    else clearUpgradeIntent();
     const loginUrl = buildLoginUrl();
     if (isDesktopApp()) {
       void startDesktopBrowserLogin({ loginUrl });
