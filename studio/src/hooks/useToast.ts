@@ -42,8 +42,12 @@ export function useToast() {
   );
 
   const dismissToast = useCallback(
-    (id: number) => {
+    (id: number, immediate = false) => {
       clearTimer(id);
+      if (immediate) {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+        return;
+      }
       // Mark leaving so the exit animation plays, then remove.
       setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
       const timer = setTimeout(() => removeToast(id), EXIT_MS);

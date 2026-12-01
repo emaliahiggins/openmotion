@@ -18,8 +18,8 @@ import { useCloudFeatureEnabled } from '../utils/cloudFeatures';
 import { AudioNavMenu, ImageMegaMenu, VideoMegaMenu, ScenarioMegaMenu, preloadOnIntent, workspaceMenuImports } from './workspaceFeatureImports';
 import { Skeleton } from '../components/ui/Skeleton';
 
-// The top navigation leads with Game Studio, then Motion Studio; the shared catalog order used by Explore, search and MCP is unchanged.
-const navLeadStudios: readonly string[] = ['game', 'motion'];
+// The top navigation leads with Game Studio, then OpenAds, then Motion Studio; the shared catalog order used by Explore, search and MCP is unchanged.
+const navLeadStudios: readonly string[] = ['game', 'ads', 'motion'];
 const navStudios = [
   ...navLeadStudios.flatMap(id => creativeStudios.filter(studio => studio.id === id)),
   ...creativeStudios.filter(studio => !navLeadStudios.includes(studio.id)),

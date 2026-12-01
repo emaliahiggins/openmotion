@@ -580,6 +580,14 @@ backend/data directory. Deterministic coverage lives in
   `clipboard_api` when `navigator.clipboard.writeText` wrote directly, or
   `exec_command` when the dialog-aware `document.execCommand('copy')` fallback
   wrote it; `copy_method` is omitted when manual fallback or failure occurred.
+  OpenAds (`/studios/ads` and `/scenarios/*`) reports hub and workbench
+  `page_view` (`page_name=creative_studio`, `studio_id=ads`, optional `scene_id`),
+  template recreate and workbench preview/export `surface_view`
+  (`area=ads_recreate|ads_workbench`, `element=modal|detail`, closed slug
+  `filter_value`), intentional funnel `ui_click` across `ads_hero`, `ads_kits`,
+  `ads_templates`, `ads_recreate`, and `ads_workbench` (limited to catalog slugs,
+  counts, and fixed enum values; never prompts, URLs, brand names, or copy), and
+  reference uploads via `studio_asset_import_result` (`entry_point=template_reference`).
 
 The adapter preserves fixed actions, counts, booleans and safe catalog/control
 identifiers. It drops messages/stacks, file paths, selectors, composition/block
