@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useAccountSummary } from './AccountSettings';
 import { cancelAuthPendingIntent } from './authRecoveryStore';
 import {
@@ -30,6 +30,8 @@ const LazyEntitlementPromoModal = lazy(() =>
  */
 export function EntitlementModalHost() {
   const [request, setRequest] = useState<EntitlementModalRequest | null>(null);
+  const requestRef = useRef(request);
+  requestRef.current = request;
 
   useEffect(() => {
     return subscribeEntitlementModal(next => setRequest(next));
@@ -81,8 +83,10 @@ export function EntitlementModalHost() {
         // modal once. A failed refresh, an unknown plan, or Plus and above show nothing.
         const resumeAfterReturn = (plan: string | undefined) => {
           const next = returnCheck ? resumeReturnRequest(returnCheck, plan) : null;
-          if (!next) return;
-          setRequest(current => current ?? next);
+          // Another modal opened while the refresh was in flight: it stays, and this one is neither shown nor reported.
+          if (!next || requestRef.current) return;
+          requestRef.current = next;
+          setRequest(next);
           reportUpgradeResume(next, 'upgrade_modal', 'return_no_upgrade');
         };
         const reportRefresh = (outcome: 'success' | 'failure', planAfter?: string) => {

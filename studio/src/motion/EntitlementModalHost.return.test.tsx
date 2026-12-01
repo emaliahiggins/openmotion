@@ -163,6 +163,26 @@ describe('EntitlementModalHost reopens the upgrade step when a resumed guest com
     expect(mocks.gateway).not.toHaveBeenCalled();
   });
 
+  it('does not take a check that another tab already took', async () => {
+    rememberResumeReturnCheck({ mode: 'upgrade', hookId: 'header_pricing', entryId: ENTRY }, 'new_tab');
+    // Another OpenMotion tab took it first.
+    window.localStorage.removeItem(RESUME_RETURN_KEY);
+    expect(takeResumeReturnCheck()).toBeNull();
+  });
+
+  it('keeps a modal that opened while the refresh was in flight and reports nothing for the return', async () => {
+    await signInFrom('header_pricing', 'free');
+    let resolve: (value: unknown) => void = () => {};
+    mocks.gateway.mockImplementation(() => new Promise(r => { resolve = r; }));
+    await comeBack();
+    const { openEntitlementModal } = await import('./entitlementModalBus');
+    await act(async () => { openEntitlementModal({ mode: 'upgrade', hookId: 'studio_generate', entryId: '22222222-2222-4333-8444-555555555555' }); });
+    await act(async () => { resolve({ plan: 'free' }); });
+    await flush(); await flush();
+    expect(modal()?.dataset).toMatchObject({ hook: 'studio_generate' });
+    expect(returnEvents()).toHaveLength(0);
+  });
+
   it('leaves a plain sign-in alone', async () => {
     state.account = { state: 'signed-in', plan: 'free', consoleUrl: 'https://open-design.ai/cloud', authMode: 'oidc' };
     await render();

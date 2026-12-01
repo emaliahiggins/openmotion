@@ -34,6 +34,9 @@ export interface ResumeReturnCheck {
 const DELIVERIES: ReadonlySet<string> = new Set<ReturnDelivery>(['same_tab', 'external', 'new_tab']);
 
 let inMemoryCheck: ResumeReturnCheck | null = null;
+// True when the last save could not reach storage; only then is the in-memory copy the record. Otherwise storage is
+// the shared source, so a check another tab already took is not taken again here.
+let storageWriteFailed = false;
 
 export function rememberResumeReturnCheck(request: EntitlementModalRequest, delivery: ReturnDelivery, now = Date.now()): void {
   const check: ResumeReturnCheck = {
@@ -46,8 +49,10 @@ export function rememberResumeReturnCheck(request: EntitlementModalRequest, deli
   inMemoryCheck = check;
   try {
     window.localStorage.setItem(RESUME_RETURN_KEY, JSON.stringify(check));
+    storageWriteFailed = false;
   } catch {
     // The in-memory copy still covers a return to this page (desktop or a new tab).
+    storageWriteFailed = true;
   }
 }
 
@@ -74,8 +79,7 @@ function parseCheck(raw: string | null): ResumeReturnCheck | null {
 
 function readCheck(): ResumeReturnCheck | null {
   try {
-    const raw = window.localStorage.getItem(RESUME_RETURN_KEY);
-    return raw === null ? inMemoryCheck : parseCheck(raw);
+    return storageWriteFailed ? inMemoryCheck : parseCheck(window.localStorage.getItem(RESUME_RETURN_KEY));
   } catch {
     return inMemoryCheck;
   }
@@ -83,6 +87,7 @@ function readCheck(): ResumeReturnCheck | null {
 
 export function clearResumeReturnCheck(): void {
   inMemoryCheck = null;
+  storageWriteFailed = false;
   try {
     window.localStorage.removeItem(RESUME_RETURN_KEY);
   } catch {
