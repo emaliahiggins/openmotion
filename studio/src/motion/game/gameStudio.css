@@ -71,7 +71,7 @@ button.om-game-chip:hover, .om-game-chip[aria-expanded="true"] { background: var
 .om-game-search { flex: 1 1 160px; width: 176px; max-width: 240px; min-width: 140px; }
 .om-game-search input { width: 100%; min-width: 0; }
 .om-game-sort { flex: 0 0 auto; min-width: max-content; }
-.om-game-sort select { flex: 0 0 auto; width: auto; min-width: max(6.5em, max-content); white-space: nowrap; cursor: pointer; padding-inline-end: var(--motion-space-4); }
+.om-game-sort select { flex: 0 0 auto; width: max-content; min-width: 6.5em; white-space: nowrap; cursor: pointer; padding-inline-end: var(--motion-space-4); }
 .om-game-note { margin: 0; font-size: var(--motion-text-sm); }
 .om-game-row { display: grid; gap: var(--motion-space-12); }
 .om-game-row > header { display: flex; align-items: center; justify-content: space-between; }

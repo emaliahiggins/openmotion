@@ -815,10 +815,44 @@ it('keeps Stage 1 client tabs stable with P0/P1 visible from first paint and hid
     const faqText = [...document.querySelectorAll('#mcp-faq summary')].map(node => node.textContent).join(' ');
     expect(faqText).not.toContain('ChatGPT');
 
-    // Developer drawer omits ChatGPT compatibility column in Stage 1.
+    // Developer drawer omits ChatGPT compatibility column and ChatGPT FAQ entry in Stage 1.
     await act(async () => (document.querySelector('#dev-drawer > button') as HTMLButtonElement).click());
     await act(async () => tab('客户端能力对照').click());
     expect(document.querySelector('#mcp-clients table')?.textContent).not.toContain('ChatGPT Cloud');
+    await act(async () => document.querySelectorAll<HTMLButtonElement>('.om-mcp-dev-tab')[3]!.click());
+    const drawerFaqSummaries = [...document.querySelectorAll('.om-mcp-dev-faq-list summary')];
+    expect(drawerFaqSummaries.length).toBeGreaterThan(0);
+    expect(drawerFaqSummaries.map(node => node.textContent).join(' ')).not.toContain('ChatGPT');
+  } finally {
+    setCachedCloudDisklessMode(null);
+  }
+});
+
+it('keeps local stdio client tabs free of cloud-only hosts before and after discovery resolves', async () => {
+  let resolveFetch!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.includes('template-catalog')) return Promise.resolve(Response.json({ items: [] }));
+    if (url.includes('integration')) return new Promise<Response>(resolve => { resolveFetch = resolve; });
+    return Promise.resolve(new Response('', { status: 404 }));
+  }));
+  setCachedCloudDisklessMode(false);
+  const host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  try {
+    await act(async () => root!.render(<I18nProvider initialLocale="zh-CN"><McpConnectionPage openLibrary={vi.fn()} openProviders={vi.fn()} /></I18nProvider>));
+
+    const dockTabNames = () => [...document.querySelectorAll('.om-mcp-client-dock [role=tab]')].map(node => node.textContent);
+    const initialTabs = dockTabNames();
+    expect(initialTabs).not.toContain('WorkBuddy');
+    expect(initialTabs).not.toContain('豆包工作');
+    expect(initialTabs).not.toContain('ChatGPT');
+
+    await act(async () => {
+      resolveFetch(Response.json(info));
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 0));
+    });
+    expect(dockTabNames()).toEqual(initialTabs);
   } finally {
     setCachedCloudDisklessMode(null);
   }

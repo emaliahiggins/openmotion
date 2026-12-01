@@ -694,14 +694,70 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
     }
   });
 
-  it('keeps GameStudio sort control uncrushed and light-mode genre labels high-contrast in CSS (OPEND-6068 / OPEND-6069)', () => {
+  it('renders uncrushed sort control and high-contrast light-mode genre pills with valid computed styles (OPEND-6068 / OPEND-6069)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      if (input.includes('/motion-api/games')) return Response.json({ items: [sampleOfficialTemplate] });
+      return Response.json(cloudInfo);
+    }));
     const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-    const css = readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameStudio.css'), 'utf8');
-    expect(css).toContain('.om-game-sort { flex: 0 0 auto; min-width: max-content; }');
-    expect(css).toContain('white-space: nowrap;');
-    expect(css).toContain('[data-theme="paper"] .om-game-option > span:last-child');
-    expect(css).toContain('background: var(--motion-panel);');
-    expect(css).toContain('color: var(--motion-strong);');
-    expect(css).toContain('[data-theme="paper"] .om-game-option[aria-pressed="true"] > span:last-child');
+    const style = document.createElement('style');
+    style.textContent = [
+      readFileSync(resolve(repoRoot, 'packages/design-system/tokens.css'), 'utf8'),
+      readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameStudio.css'), 'utf8'),
+    ].join('\n');
+    document.head.append(style);
+    try {
+      await act(async () => {
+        root!.render(
+          <I18nProvider initialLocale="en">
+            <div data-motion-ui="" data-motion-studio="" data-theme="paper">
+              <GameStudio
+                onExplore={vi.fn()}
+                onOpenMcp={vi.fn()}
+                onOpenAccountTokens={vi.fn()}
+                onOpenSuperAgent={vi.fn()}
+              />
+            </div>
+          </I18nProvider>,
+        );
+      });
+      await act(async () => { await new Promise(resolveDelay => setTimeout(resolveDelay, 0)); });
+
+      const sortLabel = document.querySelector<HTMLLabelElement>('.om-game-filters label.om-field.om-game-sort');
+      const sortSelect = sortLabel?.querySelector<HTMLSelectElement>('select');
+      expect(sortLabel).not.toBeNull();
+      expect(sortSelect).not.toBeNull();
+      expect(sortSelect?.options.length).toBeGreaterThanOrEqual(3);
+
+      const labelStyle = getComputedStyle(sortLabel!);
+      const selectStyle = getComputedStyle(sortSelect!);
+      expect(labelStyle.flexShrink).toBe('0');
+      expect(labelStyle.minWidth).toBe('max-content');
+      expect(selectStyle.width).toBe('max-content');
+      expect(Number.parseFloat(selectStyle.minWidth)).toBeCloseTo(Number.parseFloat(selectStyle.fontSize) * 6.5, 1);
+      expect(Number.parseFloat(selectStyle.minWidth)).toBeGreaterThanOrEqual(72);
+      expect(selectStyle.whiteSpace).toBe('nowrap');
+
+      const paperRoot = document.querySelector<HTMLElement>('[data-theme="paper"]')!;
+      const paperVars = getComputedStyle(paperRoot);
+      const genreButtons = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-option')];
+      expect(genreButtons).toHaveLength(6);
+      const unselectedBtn = genreButtons.find(btn => btn.getAttribute('aria-pressed') === 'false')!;
+      expect(unselectedBtn).toBeDefined();
+      const labelSpan = unselectedBtn.querySelector<HTMLSpanElement>(':scope > span:last-child')!;
+      const restStyle = getComputedStyle(labelSpan);
+      expect(restStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-panel').trim());
+      expect(restStyle.color).toBe(paperVars.getPropertyValue('--motion-strong').trim());
+      expect(restStyle.color).not.toBe('#ffffff');
+      expect(restStyle.color).not.toBe('rgb(255, 255, 255)');
+
+      await act(async () => unselectedBtn.click());
+      expect(unselectedBtn.getAttribute('aria-pressed')).toBe('true');
+      const pressedStyle = getComputedStyle(labelSpan);
+      expect(pressedStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-accent-soft').trim());
+      expect(pressedStyle.borderColor).toBe(paperVars.getPropertyValue('--motion-accent').trim());
+    } finally {
+      style.remove();
+    }
   });
 });

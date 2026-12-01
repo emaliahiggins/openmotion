@@ -26,7 +26,7 @@ import { McpManualConfiguration } from './McpManualConfiguration';
 import { McpSiteFooter } from './McpSiteFooter';
 import { McpTemplateShowcase } from './McpTemplateShowcase';
 import { McpTiltCard } from './McpTiltCard';
-import { mcpBenefits, mcpCapabilities, mcpFaq, mcpScenarios, platformExportExample, searchRecoveryExample } from './mcpCapabilities';
+import { filterMcpFaqEntries, mcpBenefits, mcpCapabilities, mcpScenarios, platformExportExample, searchRecoveryExample } from './mcpCapabilities';
 import { buildCursorMcpInstallDeeplink, gameMcpClients, mcpClients as clients, supportsConnection, supportsLocalConnection, type GameMcpClientId, type McpClient } from './mcpClients';
 import { buildGameClientConfigs, buildGameConnectPrompt, resolveGameMcpEndpoints } from './game/gameClientPrompts';
 import { reportOpenGameMcpConnectCopy, reportOpenGameMcpGuideClick } from './game/gameTracking';
@@ -42,19 +42,6 @@ import { useAccountSummary } from './AccountSettings';
 import { hasEntitlementModalListeners, openEntitlementModal, useCloudWebMode } from './entitlementModalBus';
 import { isDesktopApp } from '../utils/platformHost';
 import './McpConnectionPage.css';
-
-const cloudFaqQuestions = new Set<string>([
-  'Which Agents are supported?',
-  'How do I switch from local OpenMotion to Cloud?',
-  'Does connecting start generation or spend credits?',
-  'Do I need an OpenMotion API key or third-party BYOK keys?',
-  'Can ChatGPT Cloud connect to this workspace?',
-  'How do I import my own files into a cloud project?',
-  'Can I transcribe recordings and make multilingual platform videos?',
-]);
-const cloudQuickFaq = mcpFaq
-  .filter(([question]) => cloudFaqQuestions.has(question))
-  .map(([questionKey, answerKey]) => ({ id: questionKey, questionKey, answerKey }));
 
 const DSH_PLUGIN_URL = 'https://github.com/nexu-io/openmotion/tree/main/integrations/dsh';
 
@@ -89,12 +76,11 @@ export function McpConnectionPage({
   const cloudHostedGames = useCloudFeatureEnabled('cloudHostedGames');
   const stage1Cloud = !cloudHostedGames;
   const httpTransport = isStreamableHttpTransport(info?.transport) ? info.transport : null;
-  const stdioOnly = Boolean(info && !httpTransport);
-  const primaryClients = stdioOnly
-    ? clients.filter(supportsLocalConnection)
-    : cloudHostedGames && httpTransport
+  const primaryClients = stage1Cloud
+    ? gameMcpClients
+    : httpTransport
       ? [...gameMcpClients, ...clients.filter(item => item.host === 'chatgpt')]
-      : gameMcpClients;
+      : clients.filter(supportsLocalConnection);
   const [manualScenario, setManualScenario] = useState<{ id: string; text: string } | null>(null);
   const [localRoute, setLocalRoute] = useState(() => readWorkspacePage(location.search, location.hash, location.pathname));
   const [setupResult, setSetupResult] = useState<{
@@ -783,7 +769,11 @@ export function McpConnectionPage({
 
             <div className="om-mcp-faq-acc-list">
               {(httpTransport
-                ? (stage1Cloud ? cloudQuickFaq.filter(item => item.id !== 'Can ChatGPT Cloud connect to this workspace?') : cloudQuickFaq)
+                ? filterMcpFaqEntries({ cloudHostedGames, cloudQuickOnly: true }).map(entry => ({
+                    id: entry.id,
+                    questionKey: entry.question,
+                    answerKey: entry.answer,
+                  }))
                 : mcpQuickFaq
               ).map((item, idx) => (
                 <details

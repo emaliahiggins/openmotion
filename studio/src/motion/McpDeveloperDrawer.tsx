@@ -9,7 +9,7 @@ import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { useCloudFeatureEnabled } from '../utils/cloudFeatures';
 import { GITHUB_REPOSITORY } from './githubRepository';
-import { mcpCapabilities, mcpClientComparison, mcpFaq, mcpReviewGuide, mcpScenarios, mcpWorkflowComparison } from './mcpCapabilities';
+import { filterMcpFaqEntries, mcpCapabilities, mcpClientComparison, mcpReviewGuide, mcpScenarios, mcpWorkflowComparison } from './mcpCapabilities';
 import { SettingsError } from './settingsPrimitives';
 
 type DevTab = 'tools' | 'compat' | 'privacy' | 'faq';
@@ -118,12 +118,11 @@ export function McpDeveloperDrawer({
     if (!isHttp && ['project-file', 'project-edit', 'clip-move'].includes(id)) return false;
     return true;
   });
-  const visibleFaq = mcpFaq.filter(([question]) => {
-    if (!cloudHostedGames && question === 'Can ChatGPT Cloud connect to this workspace?') return false;
-    if (!brandKit && question === 'How is a Brand Kit different from a Template?') return false;
-    if (!designStudio && question === 'How does Design Studio work in Cloud Phase 1?') return false;
-    if (!workflows && question === 'How does my Agent run a workflow and save results to Assets?') return false;
-    return true;
+  const visibleFaq = filterMcpFaqEntries({
+    cloudHostedGames,
+    brandKit,
+    designStudio,
+    workflows,
   });
   const costs = isHttp ? [
     'Connecting does not run a model or start a render. Agent subscriptions and OpenDesign media charges are separate.',
@@ -360,19 +359,19 @@ export function McpDeveloperDrawer({
 
           <TabPanel value="faq" keepMounted className="om-mcp-dev-pane om-mcp-faq" data-active={tab === 'faq' || undefined}>
             <div className="om-mcp-dev-faq-list">
-              {visibleFaq.map(([question, answer], index) => (
+              {visibleFaq.map((entry, index) => (
                 <details
-                  key={question}
+                  key={entry.id}
                   className="om-mcp-faq-acc"
                   onToggle={event => {
                     if (event.currentTarget.open) onFaqOpen(index + 1);
                   }}
                 >
                   <summary>
-                    <span>{t(question)}</span>
+                    <span>{t(entry.question)}</span>
                     <RemixIcon name="arrow-down-s-line" size={18} />
                   </summary>
-                  <p className="om-mcp-faq-ans">{t(answer)}</p>
+                  <p className="om-mcp-faq-ans">{t(entry.answer)}</p>
                 </details>
               ))}
             </div>
