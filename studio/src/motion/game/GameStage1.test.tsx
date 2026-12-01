@@ -343,7 +343,8 @@ describe('OpenGame Stage 1 — Unified Multi-Client Modal', () => {
     expect(copied).toContain('START_MARKER');
     expect(copied).toContain('END_MARKER');
     expect(onNotify).toHaveBeenLastCalledWith(expect.stringContaining(String(MAX_PROTOCOL_PROMPT_CHARS)), 'info');
-    expect(document.querySelector('[data-testid="game-modal-inline-status"]')?.textContent).toContain(String(MAX_PROTOCOL_PROMPT_CHARS));
+    expect(document.querySelector('[data-testid="game-modal-inline-status"]')).toBeNull();
+    expect(document.querySelector('[data-testid="game-agent-launch-modal"]')?.hasAttribute('data-feedback-modal')).toBe(true);
 
     // Cursor Copy & Open also preserves full >4,000-char prompt in clipboard and triggers degraded notice
     await act(async () => document.querySelector<HTMLButtonElement>('[data-client-id="cursor"]')!.click());
@@ -495,6 +496,32 @@ describe('OpenGame Stage 1 — Game Studio 288+ Market, Guest Zero-Error & Indep
     expect(document.querySelectorAll('[data-testid="game-detail-remix-btn"]')).toHaveLength(1);
     expect(document.querySelectorAll('[data-testid="game-detail-share-btn"]')).toHaveLength(1);
 
+    // OPEND-6072 + OPEND-6074: Opening Remix suspends/hides underlying cross-origin play iframe, Copy Prompt Only floats Toast, and closing restores iframe
+    expect(document.title).toContain('Stack Tower');
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-detail-remix-btn"]')!.click();
+    });
+    await flush();
+    expect(iframe?.hidden).toBe(true);
+    expect(iframe?.getAttribute('data-suspended')).toBe('true');
+    expect(document.querySelector('[data-testid="game-stage-suspended"]')).not.toBeNull();
+
+    vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-modal-copy-only-cta"]')!.click();
+    });
+    expect(document.querySelector('[data-testid="game-modal-inline-status"]')).toBeNull();
+    expect(document.querySelector('[data-testid="game-agent-launch-modal"] .motion-feedback-layer [role="status"]')?.textContent).toContain('copied to clipboard');
+
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-agent-launch-modal"] button[aria-label="Close"]')!.click();
+    });
+    await flush();
+    expect(iframe?.hidden).toBe(false);
+    expect(iframe?.getAttribute('data-suspended')).toBeNull();
+    expect(iframe?.getAttribute('src')).toBe('https://play.example.test/games/stack-tower/index.html');
+    expect(document.querySelector('[data-testid="game-stage-suspended"]')).toBeNull();
+
     // Close detail view, verify localized Top Earning filter label, 0-result Reset filters button, and registered dock icon
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[aria-label="Back to the game market"]')!.click();
@@ -541,10 +568,19 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
 
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).not.toContain('Stage 2');
+    expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).toContain('288+');
+    expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).not.toContain('274');
+    expect(document.title).toContain('Super Agent');
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-testid="superagent-configure-mcp-btn"]')!.click();
     });
     expect(document.querySelector('[data-testid="game-agent-launch-modal"]')).not.toBeNull();
+    vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-modal-copy-only-cta"]')!.click();
+    });
+    expect(document.querySelector('[data-testid="game-modal-inline-status"]')).toBeNull();
+    expect(document.querySelector('[data-testid="game-agent-launch-modal"] .motion-feedback-layer [role="status"]')?.textContent).toContain('copied to clipboard');
     expect(sent.some(item => item.name === 'opengame_mcp_guide_click' && item.properties?.entry_source === 'super_agent_prompt')).toBe(true);
 
     await act(async () => {
@@ -624,5 +660,50 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
       expect(source, `${rel} must not hardcode apps.open-design.ai`).not.toContain('apps.open-design.ai');
       expect(source, `${rel} must not hardcode app.open-design.ai`).not.toContain('app.open-design.ai');
     }
+  });
+
+  it('aborts pending cached /connect/integration fetches cleanly without unhandled promise rejections (OPEND-6072)', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on('unhandledRejection', onUnhandled);
+    vi.resetModules();
+    vi.stubEnv('VITEST', '');
+    vi.stubEnv('NODE_ENV', 'production');
+    let rejectedSignal: AbortSignal | undefined;
+    vi.stubGlobal('fetch', vi.fn((_input: string, init?: RequestInit) => new Promise((_resolve, reject) => {
+      rejectedSignal = init?.signal ?? undefined;
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    })));
+    try {
+      const { useIntegrationInfo } = await import('../useIntegrationInfo');
+      function Probe() {
+        useIntegrationInfo();
+        return null;
+      }
+      const probeHost = document.createElement('div');
+      document.body.append(probeHost);
+      const probeRoot = createRoot(probeHost);
+      await act(async () => probeRoot.render(<Probe />));
+      await act(async () => probeRoot.unmount());
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 20));
+      probeHost.remove();
+      expect(rejectedSignal?.aborted).toBe(true);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it('keeps GameStudio sort control uncrushed and light-mode genre labels high-contrast in CSS (OPEND-6068 / OPEND-6069)', () => {
+    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+    const css = readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameStudio.css'), 'utf8');
+    expect(css).toContain('.om-game-sort { flex: 0 0 auto; min-width: max-content; }');
+    expect(css).toContain('white-space: nowrap;');
+    expect(css).toContain('[data-theme="paper"] .om-game-option > span:last-child');
+    expect(css).toContain('background: var(--motion-panel);');
+    expect(css).toContain('color: var(--motion-strong);');
+    expect(css).toContain('[data-theme="paper"] .om-game-option[aria-pressed="true"] > span:last-child');
   });
 });

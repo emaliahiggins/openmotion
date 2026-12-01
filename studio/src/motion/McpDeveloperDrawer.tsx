@@ -34,6 +34,8 @@ const MCP_TOOL_SUMMARIES: Readonly<Record<string, string>> = {
   openmotion_show_video: 'Display a fallback player for a completed, technically verified MP4 export.',
   openmotion_list_versions: 'List saved project content snapshots and version history.',
   openmotion_restore_version: 'Restore an explicitly selected project snapshot as a new version.',
+  openmotion_game_catalog: 'Browse 288+ playable HTML5/3D game templates and 4 official starter kits with direct play and bundle links.',
+  openmotion_game_asset_search: 'Search 10 open/free 2D and 3D game asset libraries by dimension, query, and category.',
   openmotion_design_catalog: 'Browse Design Studio HTML scenarios, starter templates, design systems, and craft rules.',
   openmotion_design_project: 'Create, inspect, preview, export, or import HTML Design Studio projects.',
   openmotion_design_edit: 'Read and edit files in an HTML Design Studio project with revision checks and version history.',
@@ -103,6 +105,7 @@ export function McpDeveloperDrawer({
   const [open, setOpen] = useState(Boolean(deepLinkExample));
   const [tab, setTab] = useState<DevTab>('tools');
   const isHttp = isStreamableHttpTransport(info?.transport);
+  const cloudHostedGames = useCloudFeatureEnabled('cloudHostedGames');
   const designStudio = useCloudFeatureEnabled('designStudio');
   const workflows = useCloudFeatureEnabled('workflows');
   const reviewComments = useCloudFeatureEnabled('reviewComments');
@@ -118,6 +121,7 @@ export function McpDeveloperDrawer({
     return true;
   });
   const visibleFaq = mcpFaq.filter(([question]) => {
+    if (!cloudHostedGames && question === 'Can ChatGPT Cloud connect to this workspace?') return false;
     if (!brandKit && question === 'How is a Brand Kit different from a Template?') return false;
     if (!designStudio && question === 'How does Design Studio work in Cloud Phase 1?') return false;
     if (!workflows && question === 'How does my Agent run a workflow and save results to Assets?') return false;
@@ -286,11 +290,15 @@ export function McpDeveloperDrawer({
           <TabPanel value="compat" keepMounted className="om-mcp-dev-pane" data-active={tab === 'compat' || undefined} id="mcp-clients">
             <ComparisonTable
               label="Client compatibility"
-              columns={['Capability', 'Codex / Claude Code / Cursor / DeepSeek', 'Desktop / other MCP clients', 'ChatGPT Cloud']}
-              rows={mcpClientComparison}
+              columns={cloudHostedGames
+                ? ['Capability', 'Codex / Claude Code / Cursor / DeepSeek', 'Desktop / other MCP clients', 'ChatGPT Cloud']
+                : ['Capability', 'Codex / Claude Code / Cursor / DeepSeek', 'Desktop / other MCP clients']}
+              rows={cloudHostedGames ? mcpClientComparison : mcpClientComparison.map(row => row.slice(0, 3))}
             />
             <p className="om-mcp-footnote">{t(isHttp
-              ? 'Every client connects to the same Streamable HTTP /mcp endpoint using OAuth 2.1 or a workspace Personal Access Token. ChatGPT Cloud requires a public HTTPS URL with OAuth 2.1.'
+              ? (cloudHostedGames
+                ? 'Every client connects to the same Streamable HTTP /mcp endpoint using OAuth 2.1 or a workspace Personal Access Token. ChatGPT Cloud requires a public HTTPS URL with OAuth 2.1.'
+                : 'Every client connects to the same Streamable HTTP /mcp endpoint using OAuth 2.1 or a workspace Personal Access Token.')
               : 'Support here describes this local installation. Your Agent must expose the tools and resources; media generation also needs an available provider.')}</p>
             <div className="om-mcp-dev-subhead" id="mcp-comparison">
               <h3>{t('Choose the workflow that fits your idea')}</h3>
