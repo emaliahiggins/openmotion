@@ -763,6 +763,20 @@ describe('Streamable HTTP /mcp Multi-Replica Sessions, 22 Tools, Security & 10 M
     assert.ok(resources.some((r) => r.uri === 'openmotion://workflow/production/start'));
     assert.ok(resources.some((r) => r.uri === 'openmotion://engine/SKILL.md'));
 
+    // resources/templates/list returns an empty list rather than -32601 Method not found
+    // (Codex's MCP router calls resources/templates/list when exploring server resources).
+    const resTemplatesList = await rpcPost(
+      app,
+      { jsonrpc: '2.0', id: 2015, method: 'resources/templates/list', params: {} },
+      { Authorization: `Bearer ${pat.token}` },
+    );
+    const resTemplatesBody = (await resTemplatesList.json()) as {
+      result?: { resourceTemplates: unknown[] };
+      error?: unknown;
+    };
+    assert.equal(resTemplatesBody.error, undefined);
+    assert.deepEqual(resTemplatesBody.result?.resourceTemplates, []);
+
     const engineRead = await rpcPost(
       app,
       {
