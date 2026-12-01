@@ -60,7 +60,7 @@ ${GAME_PLAY_PUBLIC_ORIGIN}/games/${encodeURIComponent(id)}/index.html
 ### Prerequisites
 
 - Node.js 22+ (`node --experimental-strip-types`)
-- For remote R2 uploads only (`--publish` / `--upload`): `aws` CLI v2 + scoped R2 access key (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). Dry-run and local staging require **zero** cloud credentials.
+- For remote R2 uploads only: a scoped R2 access key in `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. Step 1 `--publish` also needs `aws` CLI v2; Step 2 `--upload` writes through the bundled S3 SDK. Dry-run and local staging require **zero** cloud credentials.
 
 ### Step 1 — Package the 27 In-Repo Templates into R2 Zips (274/274 Uniform CDN)
 
@@ -125,6 +125,10 @@ node --experimental-strip-types scripts/deploy-static-game-play.ts \
   --output /tmp/opengame-static-site
 ```
 
+- The full site is about 115k files (2.2 GB). The upload lists the bucket first and skips every object whose ETag already matches the local MD5, so a re-run after an interruption only sends what is missing. `--force-upload` rewrites everything (use it after changing cache or content-type rules); `--upload-concurrency` (default 16) sets parallel writes, and each write retries up to six times with backoff.
+- Assets are written first, then every `games/<id>/index.html`, then `manifest.json`, so a live page never points at a file that has not arrived yet.
+- Bundle downloads allow two minutes plus time for a 64 KB/s link, so the 30 MB games no longer time out on a slow network; the zip cache makes re-runs resume.
+
 ### Step 3 — Verify All 274 Official Templates, R2 Bundles & Live Cookieless Domain
 
 **Pre-deploy local & R2 verification (checks 274 listed, 243 `TOP赚钱`, 3 withdrawn excluded, 3 historical 503 community IDs excluded, in-repo audit, staged audit, and R2 HEAD checks):**
@@ -153,10 +157,23 @@ node --experimental-strip-types scripts/verify-static-game-templates.ts \
 
 ## 4. Independent Cookieless Domain Provisioning Spec & Edge Checklist
 
-As of Stage 1 pre-launch audit, no dedicated cookieless static playable R2 bucket or custom domain is provisioned yet in `infra-cloud` / `infra/apps`. Provisioning requirements for ops (`infra/apps`):
+### Production state (provisioned 2026-12-01)
+
+| Item | Value |
+| --- | --- |
+| Play origin (`GAME_PLAY_PUBLIC_ORIGIN`) | `https://play.open-design.app` |
+| R2 bucket (`GAME_PLAY_R2_BUCKET`) | `opengame-static-play`, custom domain `play.open-design.app`, minimum TLS 1.2 |
+| Bucket CORS | `GET`/`HEAD` from any origin (Studio's code tab reads `index.html` cross-origin) |
+| Deploy credential | Bucket-scoped token with Object Read & Write on `opengame-static-play` only, expires 2027-06-01. It is not stored in this repository. |
+
+**Why `open-design.app` and not `open-design.ai`:** the main site writes JavaScript-readable cookies on the parent domain `.open-design.ai` (`od_attr`, `od_registration_utm`, `signals-sdk-user-id`, `signals-sdk-session-id`). A page on any `*.open-design.ai` host could read them and overwrite them for every other subdomain, and it would count as same-site to `apps.open-design.ai` and the sign-in service. Sign-in and session cookies are host-only today, but templates run third-party code, and stage 2 will host player-made games, so the play site lives on a separate registrable domain.
+
+**Still open:** R2 custom domains do not apply the generated `_headers` file. The `X-Content-Type-Options`, `Referrer-Policy` and `Cross-Origin-Resource-Policy` headers need a response-header Transform Rule for `play.open-design.app` from whoever administers that zone. Content types and cache rules are already set per object, and no `Set-Cookie` or `X-Frame-Options` header is sent.
+
+### Provisioning requirements
 
 1. **Dedicated R2 bucket & custom domain (zero main-site cookies)**:
-   - Create a dedicated Cloudflare R2 bucket (e.g. `opengame-static-play`) and attach an independent custom domain (e.g. `play.open-design.ai` or a dedicated non-cookie domain; must NOT be `apps.open-design.ai` or a subdomain of `apps.open-design.ai`, and ensure main-site auth cookies are host-only on `apps.open-design.ai` rather than wildcard `.open-design.ai`).
+   - Create a dedicated Cloudflare R2 bucket (`opengame-static-play`) and attach an independent custom domain on a registrable domain that carries no main-site cookies (`play.open-design.app`; never `apps.open-design.ai`, a subdomain of it, or another `*.open-design.ai` host while the parent domain carries cookies).
    - Emit **zero `Set-Cookie`** response headers on the static play domain.
 2. **Iframe & mobile compatibility**: Do **not** set `X-Frame-Options: DENY` or `SAMEORIGIN` on `/games/*`. Apply `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cross-Origin-Resource-Policy: cross-origin` (see generated `_headers`).
 3. **Wire env vars in `infra/apps` (`kubernetes/charts/openmotion/templates/configmap.yaml` + `values.yaml`)**:

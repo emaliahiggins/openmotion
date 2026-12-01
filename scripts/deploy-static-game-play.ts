@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { access, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { isMain } from '../shared/entry.ts';
 import {
   assertDistinctCookielessPlayOrigin,
@@ -32,8 +32,6 @@ import { readProjectZip } from '../shared/project-zip.ts';
 import { boundedMediaBody } from '../shared/repository-media.ts';
 import { collectInRepoTemplateFiles, readGameDownloadsManifest } from './package-in-repo-game-templates.ts';
 
-const runExecFile = promisify(execFile);
-
 export type PlannedStaticTemplate = {
   id: string;
   source: 'in-repo' | 'r2-hosted';
@@ -57,18 +55,26 @@ export type DeployStaticGamePlayOptions = {
   topOnly?: boolean;
   ids?: string[];
   concurrency?: number;
+  /** Parallel object writes; uploads are many small files, so this is higher than the unpack concurrency. */
+  uploadConcurrency?: number;
   upload?: boolean;
+  /** Re-upload objects whose remote ETag already matches the local MD5. */
+  forceUpload?: boolean;
   r2Endpoint?: string;
   r2Bucket?: string;
   fetcher?: typeof fetch;
-  uploadFile?: (params: {
-    key: string;
-    filePath: string;
-    contentType: string;
-    cacheControl: string;
-    endpoint: string;
-    bucket: string;
-  }) => Promise<void>;
+  uploadFile?: (params: StaticUploadParams) => Promise<void>;
+  /** Remote object key -> ETag (MD5 hex, unquoted) for the uploaded prefixes. */
+  listRemoteEtags?: (params: { endpoint: string; bucket: string; prefixes: string[] }) => Promise<Map<string, string>>;
+};
+
+type StaticUploadParams = {
+  key: string;
+  filePath: string;
+  contentType: string;
+  cacheControl: string;
+  endpoint: string;
+  bucket: string;
 };
 
 export type DeployStaticGamePlayResult = {
@@ -82,6 +88,7 @@ export type DeployStaticGamePlayResult = {
   stagedTemplates: number;
   skippedUnchangedTemplates: number;
   uploadedFiles: number;
+  skippedUnchangedFiles: number;
   playOrigin: string | null;
   manifest: StaticGameDeployManifest | null;
   plan: PlannedStaticTemplate[];
@@ -123,24 +130,64 @@ function assertValidStaticR2Config(
   return { endpoint: endpoint.origin, bucket };
 }
 
-async function defaultUploadStaticFile(params: {
-  key: string;
-  filePath: string;
-  contentType: string;
-  cacheControl: string;
-  endpoint: string;
-  bucket: string;
-}): Promise<void> {
-  await runExecFile('aws', [
-    '--endpoint-url', params.endpoint,
-    '--region', 'auto',
-    's3api', 'put-object',
-    '--bucket', params.bucket,
-    '--key', params.key,
-    '--body', params.filePath,
-    '--content-type', params.contentType,
-    '--cache-control', params.cacheControl,
-  ]);
+let staticS3Client: { endpoint: string; client: S3Client } | null = null;
+
+// Credentials come from the standard AWS environment (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY) or profile.
+function staticS3ClientFor(endpoint: string): S3Client {
+  if (staticS3Client?.endpoint !== endpoint) {
+    staticS3Client = { endpoint, client: new S3Client({ region: 'auto', endpoint, maxAttempts: 5 }) };
+  }
+  return staticS3Client.client;
+}
+
+/** A 115k-object upload sees the odd connection reset; retry each request with backoff instead of failing the run. */
+export async function withUploadRetries<T>(label: string, run: () => Promise<T>, attempts = 6, baseDelayMs = 500): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1)));
+    }
+  }
+  throw new Error(`${label} failed after ${attempts} attempts`, { cause: lastError });
+}
+
+async function defaultUploadStaticFile(params: StaticUploadParams): Promise<void> {
+  const body = await readFile(params.filePath);
+  await withUploadRetries(`Upload ${params.key}`, () => staticS3ClientFor(params.endpoint).send(new PutObjectCommand({
+    Bucket: params.bucket,
+    Key: params.key,
+    Body: body,
+    ContentType: params.contentType,
+    CacheControl: params.cacheControl,
+  })));
+}
+
+async function defaultListRemoteEtags(params: { endpoint: string; bucket: string; prefixes: string[] }): Promise<Map<string, string>> {
+  const client = staticS3ClientFor(params.endpoint);
+  const etags = new Map<string, string>();
+  for (const prefix of params.prefixes) {
+    let token: string | undefined;
+    do {
+      const page = await withUploadRetries(`List ${prefix}`, () => client.send(new ListObjectsV2Command({
+        Bucket: params.bucket,
+        Prefix: prefix,
+        ContinuationToken: token,
+      })));
+      for (const object of page.Contents ?? []) {
+        if (object.Key && object.ETag) etags.set(object.Key, object.ETag.replace(/"/g, ''));
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+  }
+  return etags;
+}
+
+/** Bundle downloads get a floor of two minutes plus time for a slow (64 KB/s) link, so large games do not time out. */
+export function bundleDownloadTimeoutMs(bytes: number): number {
+  return 120_000 + Math.ceil(bytes / 64_000) * 1_000;
 }
 
 async function loadTemplateCardMeta(templateDir: string, id: string): Promise<{
@@ -254,7 +301,7 @@ async function fetchOrCacheBundleZip(
   let lastError: unknown;
   for (let attempt = 1; attempt <= 3 && !archive; attempt += 1) {
     try {
-      const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(120_000) });
+      const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(bundleDownloadTimeoutMs(lock.bytes)) });
       archive = await boundedMediaBody(response, lock.bytes);
     } catch (error) {
       lastError = error;
@@ -295,6 +342,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
   const pathPrefix = options.pathPrefix ?? GAME_PLAY_PATH_PREFIX;
   const bundleOrigin = options.bundleOrigin ?? resolveGameBundleOriginFromEnv();
   const concurrency = Math.max(1, options.concurrency ?? 8);
+  const uploadConcurrency = Math.max(1, options.uploadConcurrency ?? 16);
   const fetcher = options.fetcher ?? globalThis.fetch;
 
   const { plan, allListedCount, withdrawnExcluded, playOrigin } = await planStaticGamePlay({
@@ -337,6 +385,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
       stagedTemplates: 0,
       skippedUnchangedTemplates: 0,
       uploadedFiles: 0,
+      skippedUnchangedFiles: 0,
       playOrigin,
       manifest: null,
       plan,
@@ -455,8 +504,12 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
   await writeFile(path.join(options.outputDir, '_headers'), buildStaticPlayHeadersFile(), 'utf8');
 
   let uploadedFiles = 0;
+  let skippedUnchangedFiles = 0;
   if (upload && r2Config) {
     const uploadFile = options.uploadFile ?? defaultUploadStaticFile;
+    // Injected uploaders (tests, custom sinks) start from an empty remote unless a lister is also injected.
+    const listRemoteEtags = options.listRemoteEtags
+      ?? (options.uploadFile ? async () => new Map<string, string>() : defaultListRemoteEtags);
     const uploadQueue: { key: string; filePath: string; contentType: string; cacheControl: string }[] = [];
 
     for (const entry of sortedEntries) {
@@ -472,20 +525,37 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
         });
       }
     }
-    uploadQueue.push({
+
+    const remoteEtags = options.forceUpload
+      ? new Map<string, string>()
+      : await listRemoteEtags({
+        endpoint: r2Config.endpoint,
+        bucket: r2Config.bucket,
+        prefixes: sortedEntries.map(entry => `${pathPrefix}/${entry.id}/`),
+      });
+    const pending: typeof uploadQueue = [];
+    for (const task of uploadQueue) {
+      const remote = remoteEtags.get(task.key);
+      if (remote && remote === createHash('md5').update(await readFile(task.filePath)).digest('hex')) {
+        skippedUnchangedFiles += 1;
+      } else {
+        pending.push(task);
+      }
+    }
+
+    // Write assets before entry pages and the manifest so a live page never points at files that are not there yet.
+    const isEntry = (key: string) => key.endsWith('/index.html');
+    const put = async (task: (typeof uploadQueue)[number]) => {
+      await uploadFile({ ...task, endpoint: r2Config!.endpoint, bucket: r2Config!.bucket });
+      uploadedFiles += 1;
+    };
+    await mapConcurrent(pending.filter(task => !isEntry(task.key)), uploadConcurrency, put);
+    await mapConcurrent(pending.filter(task => isEntry(task.key)), uploadConcurrency, put);
+    await put({
       key: 'manifest.json',
       filePath: manifestPath,
       contentType: 'application/json; charset=utf-8',
       cacheControl: cacheControlForStaticGamePath('manifest.json'),
-    });
-
-    await mapConcurrent(uploadQueue, concurrency, async task => {
-      await uploadFile({
-        ...task,
-        endpoint: r2Config!.endpoint,
-        bucket: r2Config!.bucket,
-      });
-      uploadedFiles += 1;
     });
   }
 
@@ -500,6 +570,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
     stagedTemplates,
     skippedUnchangedTemplates,
     uploadedFiles,
+    skippedUnchangedFiles,
     playOrigin,
     manifest,
     plan,
@@ -519,7 +590,9 @@ function parseCliArgs(argv: string[]): DeployStaticGamePlayOptions & { json: boo
   let topOnly = false;
   let ids: string[] | undefined;
   let concurrency = 8;
+  let uploadConcurrency = 16;
   let upload = false;
+  let forceUpload = false;
   let json = false;
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -536,7 +609,9 @@ function parseCliArgs(argv: string[]): DeployStaticGamePlayOptions & { json: boo
     else if (arg === '--top-only') topOnly = true;
     else if (arg === '--ids') ids = argv[++i].split(',').map(s => s.trim()).filter(Boolean);
     else if (arg === '--concurrency') concurrency = Number(argv[++i]);
+    else if (arg === '--upload-concurrency') uploadConcurrency = Number(argv[++i]);
     else if (arg === '--upload') upload = true;
+    else if (arg === '--force-upload') forceUpload = true;
     else if (arg === '--dry-run') upload = false;
     else if (arg === '--json') json = true;
     else throw new Error(`Unknown option: ${arg}`);
@@ -555,7 +630,9 @@ function parseCliArgs(argv: string[]): DeployStaticGamePlayOptions & { json: boo
     topOnly,
     ids,
     concurrency,
+    uploadConcurrency,
     upload,
+    forceUpload,
     json,
   };
 }
@@ -579,7 +656,10 @@ if (isMain(import.meta.url)) {
       console.log(`Staged ${result.stagedTemplates} template(s), skipped ${result.skippedUnchangedTemplates} unchanged in ${cli.outputDir}`);
     }
     if (!result.dryRun) {
-      console.log(`Uploaded ${result.uploadedFiles} static file(s) to cookieless static playable bucket`);
+      console.log(
+        `Uploaded ${result.uploadedFiles} static file(s) to cookieless static playable bucket, ` +
+        `skipped ${result.skippedUnchangedFiles} unchanged`,
+      );
     }
   }
 }

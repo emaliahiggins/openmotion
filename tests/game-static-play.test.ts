@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,7 +23,7 @@ import {
 } from '../shared/game-static-play.ts';
 import { readProjectZip } from '../shared/project-zip.ts';
 import { packageInRepoGameTemplates } from '../scripts/package-in-repo-game-templates.ts';
-import { deployStaticGamePlay } from '../scripts/deploy-static-game-play.ts';
+import { bundleDownloadTimeoutMs, deployStaticGamePlay, withUploadRetries } from '../scripts/deploy-static-game-play.ts';
 import { verifyStaticGameTemplates } from '../scripts/verify-static-game-templates.ts';
 
 const tempDirs: string[] = [];
@@ -359,6 +360,47 @@ describe('packaging, static deploy, and verification scripts end-to-end', () => 
     assert.equal(deploySecond.skippedUnchangedTemplates, 2);
     assert(uploadedStaticKeys.some(item => item.key === 'games/catch-goose-3d/index.html' && item.contentType === 'text/html; charset=utf-8'));
     assert(uploadedStaticKeys.some(item => item.key === 'manifest.json'));
+    assert.equal(deploySecond.skippedUnchangedFiles, 0);
+    // Assets go first, entry pages next and the manifest last, so a live page never references a missing file.
+    const firstEntryIndex = uploadedStaticKeys.findIndex(item => item.key.endsWith('/index.html'));
+    assert(firstEntryIndex > 0);
+    assert(uploadedStaticKeys.slice(firstEntryIndex).every(item => item.key.endsWith('/index.html') || item.key === 'manifest.json'));
+    assert.equal(uploadedStaticKeys.at(-1)?.key, 'manifest.json');
+
+    // A re-run against a bucket that already holds identical objects only refreshes the manifest.
+    const remoteEtags = new Map<string, string>();
+    for (const item of uploadedStaticKeys) {
+      if (item.key === 'manifest.json') continue;
+      const data = await readFile(path.join(stageOutDir, item.key));
+      remoteEtags.set(item.key, createHash('md5').update(data).digest('hex'));
+    }
+    const listedPrefixes: string[][] = [];
+    const reuploadedKeys: string[] = [];
+    const deployThird = await deployStaticGamePlay({
+      templatesDir,
+      downloadsIndexPath,
+      fallbackSourceDir: fallbackDir,
+      outputDir: stageOutDir,
+      cacheDir,
+      bundleOrigin: 'https://cdn.example',
+      playOrigin: 'https://play.static-example.test',
+      appOrigin: 'https://app.example.test',
+      upload: true,
+      r2Endpoint: 'https://acct.r2.cloudflarestorage.com',
+      r2Bucket: 'opengame-static-play',
+      fetcher: mockFetch,
+      listRemoteEtags: async ({ prefixes }) => {
+        listedPrefixes.push(prefixes);
+        return remoteEtags;
+      },
+      uploadFile: async ({ key }) => {
+        reuploadedKeys.push(key);
+      },
+    });
+    assert.deepEqual(listedPrefixes, [['games/catch-goose-3d/', 'games/tidebreaker/']]);
+    assert.deepEqual(reuploadedKeys, ['manifest.json']);
+    assert.equal(deployThird.uploadedFiles, 1);
+    assert.equal(deployThird.skippedUnchangedFiles, remoteEtags.size);
 
     // Step D: Verify community 503 guard catches historical 503 IDs, then passes when cleaned
     const [sample503Id] = [...HISTORICAL_503_COMMUNITY_GAME_IDS];
@@ -419,5 +461,38 @@ describe('packaging, static deploy, and verification scripts end-to-end', () => 
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
+  });
+});
+
+describe('static deploy download budget', () => {
+  test('gives large bundles time for a slow link while keeping a two-minute floor', () => {
+    assert.equal(bundleDownloadTimeoutMs(0), 120_000);
+    assert.equal(bundleDownloadTimeoutMs(64_000), 121_000);
+    // A 31 MB game needs about eight minutes at 64 KB/s on top of the floor.
+    assert(bundleDownloadTimeoutMs(31_000_000) >= 120_000 + 484_000);
+  });
+});
+
+describe('static deploy upload retries', () => {
+  test('retries a reset connection and gives up with the last cause after the budget', async () => {
+    let calls = 0;
+    const value = await withUploadRetries('Upload games/x/index.html', async () => {
+      calls += 1;
+      if (calls < 3) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+      return 'ok';
+    }, 6, 1);
+    assert.equal(value, 'ok');
+    assert.equal(calls, 3);
+
+    let failures = 0;
+    await assert.rejects(
+      withUploadRetries('Upload games/y/index.html', async () => {
+        failures += 1;
+        throw new Error('still down');
+      }, 3, 1),
+      (error: Error) => error.message === 'Upload games/y/index.html failed after 3 attempts'
+        && (error.cause as Error).message === 'still down',
+    );
+    assert.equal(failures, 3);
   });
 });
