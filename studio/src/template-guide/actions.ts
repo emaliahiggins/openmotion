@@ -1,11 +1,11 @@
-import { parseTemplateGuideDraft, templateGuideContinuationInstruction, type TemplateGuideDraft } from '../../../shared/template-guide';
+import { parseTemplateGuideDraft, templateGuideContinuationInstruction, type GuideOpenErrorCode, type TemplateGuideDraft } from '../../../shared/template-guide';
 import { formatTemplatePrompt } from '../../../shared/template-prompts';
 import { gatewayRequest } from '../motion/gatewayClient';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { getCachedCloudDisklessMode } from '../utils/cloudRuntime';
 
+export type { GuideOpenErrorCode };
 export type GuideAction = 'load' | 'save' | 'copy' | 'open' | 'download' | 'source' | 'library';
-export type GuideOpenErrorCode = 'not_editable' | 'create_failed' | 'invalid_preview' | 'other';
 
 export function classifyGuideOpenError(error: unknown): GuideOpenErrorCode {
   const tagged = (error as { guideErrorCode?: GuideOpenErrorCode } | null)?.guideErrorCode;

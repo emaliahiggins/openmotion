@@ -3,6 +3,7 @@ import type { Entry, Registry } from './core.ts';
 import { studioUsageEvents } from './studio-events.ts';
 import { providerSetupEntries, type ProviderSetupEntry } from '../shared/workspace-url.ts';
 import { ENTITLEMENT_HOOK_IDS } from '../shared/entitlement-hooks.ts';
+import { templateGuideOpenErrorCodes } from '../shared/template-guide.ts';
 export { providerSetupEntries, type ProviderSetupEntry };
 
 export const toolNames = ['motion_assets', 'motion_media_use', 'motion_list_templates', 'motion_get_template', 'motion_list_skills', 'motion_get_skill', 'motion_create_project', 'motion_open_preview',
@@ -269,7 +270,7 @@ export const omEvents = {
     action: ['shown', 'edit', 'chapter', 'reference', 'reset', 'copy', 'open_editor', 'download', 'document', 'source'],
     expanded: 'boolean', delivery_status: ['browser_save_requested', 'fetch_failed'],
     field: ['title', 'accent'], outcome: ['success', 'failure', 'manual_fallback'],
-    error_code: ['not_editable', 'create_failed', 'invalid_preview', 'other'] }, required: ['page_name', 'template_id', 'view_id', 'action'] },
+    error_code: templateGuideOpenErrorCodes }, required: ['page_name', 'template_id', 'view_id', 'action'] },
   template_instruction_copy_result: { producers: ['studio'], fields: { host_product: hosts, copy_status: ['clipboard_written', 'manual_fallback_shown', 'failed'],
     page_name: ['home', 'studio'], copy_attempt_id: 'uuid', ...templateList, ...templateDetail, ...project, ...template, ...templateSeries }, required: ['host_product', 'copy_status'] },
   // One observed Studio handoff operation result, not an Agent receipt or a completed film.

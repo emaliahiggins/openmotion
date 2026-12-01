@@ -10,9 +10,9 @@ export class AssetUploadError extends Error {
 export function uploadResponseError(status: number, data?: { error?: unknown; applied?: unknown }) {
   const message = typeof data?.error === 'string' ? data.error : '';
   if (status === 413 || message === 'Asset exceeds 500 MB') return new AssetUploadError('rejected', 'size');
-  if (message.startsWith('This file is not readable')
+  if (/^(?:This )?[Ff]ile is not readable\b/.test(message)
     || message === 'The media file could not be decoded') return new AssetUploadError('rejected', 'unreadable');
-  if (message === 'Unsupported media type'
+  if (message.startsWith('Unsupported media type')
     || message === 'Generated media type does not match the request') return new AssetUploadError('rejected', 'unsupported');
   // These are validation failures before the library commits a version. Other
   // server errors can occur after writing, including response/cleanup failures.
