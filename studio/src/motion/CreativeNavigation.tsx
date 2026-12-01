@@ -38,8 +38,8 @@ export type CreativeNavigationProps = {
   onOpenScenarioHub?: () => void;
   onNavigate: (destination: StudioDestination | null) => void;
   onNavigateSound?: (destination: StudioDestination, soundTab?: SoundTabId | null) => void;
-  currentPage: 'explore' | 'mcp' | null;
-  onOpenPage: (page: 'explore' | 'mcp', client?: McpClient) => void;
+  currentPage: 'explore' | 'mcp' | 'agent' | null;
+  onOpenPage: (page: 'explore' | 'mcp' | 'agent', client?: McpClient) => void;
   /** The page this navigation is shown on, so its clicks segment by where the user was. */
   trackingPage: CreativePage;
 };
@@ -107,7 +107,8 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
       menuLabel: 'Generate with Open Design MCP', onActivate: () => onOpenPage('mcp') },
   ];
   const splitStart = 1;
-  const studioStart = splitStart + menuDestinations.length;
+  const superAgentIndex = splitStart + menuDestinations.length;
+  const studioStart = superAgentIndex + 1;
   const count = studioStart + visibleStudios.length;
   const hasMore = visibleCount < count || Boolean(overflowActions);
 
@@ -208,16 +209,24 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
         </div>;
   }
 
+  const isStudioCurrent = (studio: (typeof visibleStudios)[number]) => (
+    studio.surface === 'editor' ? motionActive
+      : (studio.id === 'design' && Boolean(designActive)) || (studio.id === 'cinema' && Boolean(cinemaActive))
+        || (studio.id === destination?.studio.id && !destination?.landing && !destination?.mediaTab) || studio.id === specialty?.id
+  );
+
   function item(index: number, inPanel = false) {
     if (index === 0) return <Button variant="plain" className="om-nav-item om-explore-link" aria-label={t('Explore')} title={t('Explore')}
       aria-current={currentPage === 'explore' ? 'page' : undefined} onPointerEnter={() => preloadWorkspacePage('explore')} onFocus={() => preloadWorkspacePage('explore')} onClick={() => { track('nav_explore', { navTarget: 'explore', inOverflow: inPanel }); choose(() => onOpenPage('explore')); }}>
       <RemixIcon name="global-line" size={17} /><span>{t('Explore')}</span>
     </Button>;
-    if (index < studioStart) return splitItem(index, inPanel);
+    if (index === superAgentIndex) return <Button variant="plain" className="om-nav-item" aria-label={t('Super Agent')} title={t('Super Agent')}
+      aria-current={currentPage === 'agent' ? 'page' : undefined} onPointerEnter={() => preloadStudioRoute('agent')} onFocus={() => preloadStudioRoute('agent')} onClick={() => { track('nav_studio', { navTarget: 'agent', studio: 'super-agent', inOverflow: inPanel }); choose(() => onOpenPage('agent')); }}>
+      <RemixIcon name="robot-line" size={16} /><span>{t('Super Agent')}</span>
+    </Button>;
+    if (index < superAgentIndex) return splitItem(index, inPanel);
     const studio = visibleStudios[index - studioStart];
-    const isCurrent = studio.surface === 'editor' ? motionActive
-      : (studio.id === 'design' && Boolean(designActive)) || (studio.id === 'cinema' && Boolean(cinemaActive))
-        || (studio.id === destination?.studio.id && !destination?.landing && !destination?.mediaTab) || studio.id === specialty?.id;
+    const isCurrent = isStudioCurrent(studio);
     const badge = 'navBadge' in studio ? studio.navBadge : undefined;
     const badgeId = badge && studio.id !== '3d' ? navId + '-' + studio.id + (inPanel ? '-more' : '') : undefined;
     const preloadTarget = studio.surface === 'techniques' ? 'skills' : studio.id;
@@ -230,6 +239,13 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
 
   const indices = Array.from({ length: count }, (_, index) => index);
   const hidden = indices.slice(visibleCount);
+  const hasHiddenActive = hidden.some(index => {
+    if (index === 0) return currentPage === 'explore';
+    if (index === superAgentIndex) return currentPage === 'agent';
+    if (index < superAgentIndex) return Boolean(menuDestinations[index - splitStart]?.current);
+    const studio = visibleStudios[index - studioStart];
+    return Boolean(studio && isStudioCurrent(studio));
+  });
   return <nav ref={rail} className="om-creative-navigation" data-compact-actions={overflowActions ? true : undefined} aria-label={t('Creative studio')}>
     <div className="om-creative-strip" ref={strip}>
       {indices.map(index => <div key={index} data-nav-slot="" data-studio-start={index === studioStart || undefined}
@@ -248,7 +264,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
             }
             setMoreOpen(next);
           }} aria-label={t('More Studio')} className="om-selection-panel om-nav-more-panel"
-          trigger={<Button variant="plain" type="button" className="om-nav-item">{t('More Studio')}</Button>}>
+          trigger={<Button variant="plain" type="button" className="om-nav-item" data-active={hasHiddenActive ? 'true' : undefined}>{t('More Studio')}</Button>}>
           {moreOpen && (overflowActions || hidden.some(index => index < studioStart)) && <div className="om-nav-more-tools">
             {overflowActions?.(() => setMoreOpen(false))}
             {hidden.filter(index => index < studioStart).map(index => <div key={index}>{item(index, true)}</div>)}

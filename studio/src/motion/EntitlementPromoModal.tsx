@@ -133,7 +133,7 @@ export function EntitlementPromoModal({
       ...(pricingUrl ? { destination: upgradeDestination(pricingUrl) } : {}),
       ...attrFields,
     });
-    if (isGuest) {
+    if (isGuest || !pricingUrl) {
       // Signing in leaves the page; keep the upgrade step so it comes back once the account is known to be Free or Go.
       rememberUpgradeIntent(hookId, attribution, { entryId });
     }
