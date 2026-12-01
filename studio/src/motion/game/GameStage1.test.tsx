@@ -314,6 +314,62 @@ describe('OpenGame Stage 1 — Unified Multi-Client Modal', () => {
     expect(textarea?.readOnly).toBe(true);
     expect(textarea?.value).toContain('https://preview.example.test/mcp');
   });
+
+  it('supports >4,000-char custom remix notes, preserves full clipboard text on degraded launch, and resets notes on target change (OG-13 / OG-26)', async () => {
+    const copySpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const { onNotify, onClose, onOpenAccountTokens } = await mountModal({
+      kind: 'official-remix',
+      game: sampleOfficialTemplate,
+      isTopEarning: true,
+    });
+
+    const notes = document.querySelector<HTMLTextAreaElement>('#om-game-remix-notes')!;
+    expect(notes.maxLength).toBeGreaterThanOrEqual(4500);
+    const longNotes = `START_MARKER ${'x'.repeat(4100)} END_MARKER`;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      setter.call(notes, longNotes);
+      notes.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // Codex Copy & Open preserves full >4,000-char prompt in clipboard and triggers empty-session degradation notice
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-modal-primary-cta"]')!.click();
+    });
+    const copied = copySpy.mock.calls.at(-1)?.[0] ?? '';
+    expect(copied.length).toBeGreaterThan(4000);
+    expect(copied).toContain('START_MARKER');
+    expect(copied).toContain('END_MARKER');
+    expect(onNotify).toHaveBeenLastCalledWith(expect.stringContaining(String(MAX_PROTOCOL_PROMPT_CHARS)), 'info');
+
+    // Cursor Copy & Open also preserves full >4,000-char prompt in clipboard and triggers degraded notice
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-client-id="cursor"]')!.click());
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-modal-primary-cta"]')!.click();
+    });
+    const cursorCopied = copySpy.mock.calls.at(-1)?.[0] ?? '';
+    expect(cursorCopied).toContain('START_MARKER');
+    expect(cursorCopied).toContain('END_MARKER');
+    expect(onNotify).toHaveBeenLastCalledWith(expect.stringContaining(String(MAX_PROTOCOL_PROMPT_CHARS)), 'info');
+
+    // Switching target resets customNotes cleanly (OG-26 zero cross-contamination)
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <div data-motion-studio="">
+            <GameAgentLaunchModal
+              target={{ kind: 'community-remix', game: sampleCommunityGame }}
+              onClose={onClose}
+              onOpenAccountTokens={onOpenAccountTokens}
+              onNotify={onNotify}
+            />
+          </div>
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    expect(document.querySelector<HTMLTextAreaElement>('#om-game-remix-notes')?.value).toBe('');
+  });
 });
 
 describe('OpenGame Stage 1 — Game Studio 288+ Market, Guest Zero-Error & Independent Play Domain', () => {

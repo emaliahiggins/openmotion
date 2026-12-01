@@ -161,6 +161,10 @@ export function GameAgentLaunchModal({
     }
   }, [clipboardFallback]);
 
+  useEffect(() => {
+    setCustomNotes('');
+  }, [target]);
+
   const reportCopyOrLaunch = (
     action: 'copy' | 'copy_and_open',
     outcome: 'success' | 'fallback_manual' | 'failure',
@@ -377,7 +381,7 @@ export function GameAgentLaunchModal({
                 <label htmlFor="om-game-remix-notes">{t('Custom remix instructions (optional)')}</label>
                 <textarea
                   id="om-game-remix-notes"
-                  maxLength={1000}
+                  maxLength={8000}
                   value={customNotes}
                   onChange={event => setCustomNotes(event.target.value)}
                   placeholder={t('e.g. Change the art style to cyberpunk neon, add a boss wave at level 3, or adapt for 9:16 portrait touch controls')}
