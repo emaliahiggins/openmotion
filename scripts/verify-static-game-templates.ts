@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { access, lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { isMain } from '../shared/entry.ts';
 import {
   assertDistinctCookielessPlayOrigin,
@@ -35,10 +36,13 @@ export type VerifyStaticGameTemplatesOptions = {
   topOnly?: boolean;
   checkR2?: boolean;
   checkLive?: boolean;
+  checkLiveAssets?: boolean;
   checkCommunityLive?: boolean;
   expectListedCount?: number;
   expectTopEarningCount?: number;
   concurrency?: number;
+  retries?: number;
+  retryDelayMs?: number;
   fetcher?: typeof fetch;
 };
 
@@ -55,12 +59,74 @@ export type VerifyStaticGameTemplatesReport = {
     auditedStagedCount: number;
     checkedR2Count: number;
     checkedLiveCount: number;
+    checkedLiveAssetCount: number;
+    checkedWithdrawnLiveCount: number;
     checkedCommunityCount: number;
   };
   errors: string[];
   warnings: string[];
   failedTemplates: StaticGameAuditResult[];
 };
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]';
+}
+
+async function fetchWithRetry(
+  fetcher: typeof fetch,
+  url: string,
+  init: RequestInit,
+  attempts: number,
+  baseDelayMs: number,
+  timeoutMs: number,
+): Promise<Response> {
+  const maxAttempts = Math.max(1, attempts);
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const res = await fetcher(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      if (res.status < 500 || attempt === maxAttempts) return res;
+      lastError = new Error(`HTTP ${res.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < maxAttempts && baseDelayMs > 0) {
+      await sleep(baseDelayMs * attempt);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
+function extractLiveReferencedAssets(html: string): string[] {
+  const htmlNoComments = html.replace(/<!--[\s\S]*?-->/g, '');
+  const assets = new Set<string>();
+  const mapMatches = htmlNoComments.matchAll(/\b(?:MAP|chunks)\s*=\s*(\{[\s\S]*?\});/g);
+  for (const match of mapMatches) {
+    try {
+      const parsed = JSON.parse(match[1]) as Record<string, unknown>;
+      for (const [key, parts] of Object.entries(parsed)) {
+        const cleanKey = key.replace(/^\.\//, '');
+        const dir = cleanKey.includes('/') ? cleanKey.slice(0, cleanKey.lastIndexOf('/') + 1) : '';
+        if (Array.isArray(parts)) {
+          for (const part of parts) {
+            if (typeof part === 'string' && part) assets.add(`${dir}${part}`);
+          }
+        }
+      }
+    } catch {
+      // Ignore non-JSON literals.
+    }
+  }
+  const refPattern = /<(?:script|link|img|audio|video|source)\b[^>]*\b(?:src|href)=["']([^"']+)["']/gi;
+  for (const match of htmlNoComments.matchAll(refPattern)) {
+    const rawRef = match[1].trim();
+    if (!rawRef || /^(?:https?:|data:|blob:|#|\/\/|mailto:|javascript:)/i.test(rawRef)) continue;
+    const cleanRef = rawRef.split('?')[0].split('#')[0];
+    if (!cleanRef || cleanRef.startsWith('/')) continue;
+    assets.add(cleanRef.replace(/^\.\//, ''));
+  }
+  return [...assets];
+}
 
 async function pathExists(target: string): Promise<boolean> {
   return access(target).then(() => true, error => {
@@ -274,6 +340,9 @@ export async function verifyStaticGameTemplates(
     }
   }
 
+  const retries = options.retries ?? 3;
+  const retryDelayMs = options.retryDelayMs ?? 300;
+
   // 3. Verify community catalog excludes the 3 historical 503 Vercel games (and optionally probe live).
   let checkedCommunityCount = 0;
   if (options.communityManifestPath && await pathExists(options.communityManifestPath)) {
@@ -290,7 +359,7 @@ export async function verifyStaticGameTemplates(
         if (!game.url) return;
         checkedCommunityCount += 1;
         try {
-          const response = await fetcher(game.url, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(15_000) });
+          const response = await fetchWithRetry(fetcher, game.url, { method: 'GET', redirect: 'follow' }, retries, retryDelayMs, 15_000);
           if (response.status >= 400) {
             errors.push(`Community game ${game.id ?? game.url} returned HTTP ${response.status} (${game.url})`);
           }
@@ -312,7 +381,7 @@ export async function verifyStaticGameTemplates(
       const url = buildGameBundleUrl(lock.sha256, bundleOrigin);
       checkedR2Count += 1;
       try {
-        const res = await fetcher(url, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(20_000) });
+        const res = await fetchWithRetry(fetcher, url, { method: 'HEAD', redirect: 'error' }, retries, retryDelayMs, 20_000);
         if (res.status !== 200) {
           errors.push(`R2 bundle HEAD failed for ${id}: HTTP ${res.status} (${url})`);
           return;
@@ -329,13 +398,19 @@ export async function verifyStaticGameTemplates(
 
   // 5. Optional live cookieless static playable domain verification.
   let checkedLiveCount = 0;
+  let checkedLiveAssetCount = 0;
+  let checkedWithdrawnLiveCount = 0;
   if (options.checkLive && normalizedPlayOrigin) {
+    const playUrlObj = new URL(normalizedPlayOrigin);
+    const enforceEdgeSecurityHeaders = playUrlObj.protocol === 'https:' && !isLoopbackHost(playUrlObj.hostname);
     const targetIds = listedIds.filter(matchesFilter);
+    const liveAssetQueue: { id: string; rel: string }[] = [];
+
     await mapConcurrent(targetIds, concurrency, async id => {
       const url = buildStaticGamePlayUrl(normalizedPlayOrigin!, id, { prefix: pathPrefix });
       checkedLiveCount += 1;
       try {
-        const res = await fetcher(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(20_000) });
+        const res = await fetchWithRetry(fetcher, url, { method: 'GET', redirect: 'error' }, retries, retryDelayMs, 20_000);
         if (res.status !== 200) {
           errors.push(`Live static play failed for ${id}: HTTP ${res.status} (${url})`);
           return;
@@ -352,6 +427,17 @@ export async function verifyStaticGameTemplates(
         if (csp && /frame-ancestors\s+['"]?(?:none|self)['"]?/i.test(csp)) {
           errors.push(`Live static play for ${id} blocks desktop iframe via CSP: ${csp}`);
         }
+        if (enforceEdgeSecurityHeaders) {
+          if ((res.headers.get('x-content-type-options') ?? '').toLowerCase() !== 'nosniff') {
+            errors.push(`Live static play for ${id} missing X-Content-Type-Options: nosniff (${url})`);
+          }
+          if ((res.headers.get('referrer-policy') ?? '').toLowerCase() !== 'no-referrer') {
+            errors.push(`Live static play for ${id} missing Referrer-Policy: no-referrer (${url})`);
+          }
+          if ((res.headers.get('cross-origin-resource-policy') ?? '').toLowerCase() !== 'cross-origin') {
+            errors.push(`Live static play for ${id} missing Cross-Origin-Resource-Policy: cross-origin (${url})`);
+          }
+        }
         const contentType = res.headers.get('content-type') ?? '';
         if (!contentType.toLowerCase().includes('text/html')) {
           errors.push(`Live static play for ${id} returned non-HTML Content-Type (${contentType})`);
@@ -360,8 +446,49 @@ export async function verifyStaticGameTemplates(
         if (!/<meta\b[^>]*\bname=["']viewport["']/i.test(body)) {
           errors.push(`Live static play HTML for ${id} is missing <meta name="viewport">`);
         }
+        if (options.checkLiveAssets) {
+          for (const rel of extractLiveReferencedAssets(body)) {
+            liveAssetQueue.push({ id, rel });
+          }
+        }
       } catch (error) {
         errors.push(`Live static play request error for ${id}: ${(error as Error).message}`);
+      }
+    });
+
+    if (options.checkLiveAssets && liveAssetQueue.length > 0) {
+      const cleanPrefix = pathPrefix.replace(/^\/+|\/+$/g, '');
+      await mapConcurrent(liveAssetQueue, Math.max(concurrency, 16), async ({ id, rel }) => {
+        checkedLiveAssetCount += 1;
+        const encodedRel = rel.split('/').map(encodeURIComponent).join('/');
+        const assetPath = cleanPrefix ? `${cleanPrefix}/${encodeURIComponent(id)}/${encodedRel}` : `${encodeURIComponent(id)}/${encodedRel}`;
+        const assetUrl = `${normalizedPlayOrigin!}/${assetPath}`;
+        try {
+          const res = await fetchWithRetry(fetcher, assetUrl, { method: 'HEAD', redirect: 'error' }, retries, retryDelayMs, 15_000);
+          if (res.status !== 200) {
+            errors.push(`Live static play asset missing for ${id}/${rel}: HTTP ${res.status} (${assetUrl})`);
+          }
+        } catch (error) {
+          errors.push(`Live static play asset HEAD error for ${id}/${rel}: ${(error as Error).message}`);
+        }
+      });
+    }
+
+    // Confirm withdrawn templates return 404 on the live static play domain.
+    const cleanPrefix = pathPrefix.replace(/^\/+|\/+$/g, '');
+    await mapConcurrent([...WITHDRAWN_GAME_TEMPLATE_IDS], 3, async withdrawnId => {
+      checkedWithdrawnLiveCount += 1;
+      const withdrawnPath = cleanPrefix
+        ? `${cleanPrefix}/${encodeURIComponent(withdrawnId)}/index.html`
+        : `${encodeURIComponent(withdrawnId)}/index.html`;
+      const withdrawnUrl = `${normalizedPlayOrigin!}/${withdrawnPath}`;
+      try {
+        const res = await fetchWithRetry(fetcher, withdrawnUrl, { method: 'HEAD', redirect: 'error' }, retries, retryDelayMs, 15_000);
+        if (res.status !== 404) {
+          errors.push(`Withdrawn template ${withdrawnId} must return HTTP 404 on live play domain, got HTTP ${res.status} (${withdrawnUrl})`);
+        }
+      } catch (error) {
+        errors.push(`Withdrawn template live check error for ${withdrawnId}: ${(error as Error).message}`);
       }
     });
   }
@@ -379,6 +506,8 @@ export async function verifyStaticGameTemplates(
       auditedStagedCount,
       checkedR2Count,
       checkedLiveCount,
+      checkedLiveAssetCount,
+      checkedWithdrawnLiveCount,
       checkedCommunityCount,
     },
     errors,
@@ -401,6 +530,7 @@ function parseCliArgs(argv: string[]): VerifyStaticGameTemplatesOptions & { json
   let topOnly = false;
   let checkR2 = false;
   let checkLive = false;
+  let checkLiveAssets = false;
   let checkCommunityLive = false;
   let expectListedCount: number | undefined;
   let expectTopEarningCount: number | undefined;
@@ -423,6 +553,7 @@ function parseCliArgs(argv: string[]): VerifyStaticGameTemplatesOptions & { json
     else if (arg === '--top-only') topOnly = true;
     else if (arg === '--check-r2') checkR2 = true;
     else if (arg === '--check-live') checkLive = true;
+    else if (arg === '--check-live-assets') { checkLive = true; checkLiveAssets = true; }
     else if (arg === '--check-community') checkCommunityLive = true;
     else if (arg === '--expect-listed') expectListedCount = Number(argv[++i]);
     else if (arg === '--expect-top-earning') expectTopEarningCount = Number(argv[++i]);
@@ -445,6 +576,7 @@ function parseCliArgs(argv: string[]): VerifyStaticGameTemplatesOptions & { json
     topOnly,
     checkR2,
     checkLive,
+    checkLiveAssets,
     checkCommunityLive,
     expectListedCount,
     expectTopEarningCount,
@@ -463,7 +595,8 @@ if (isMain(import.meta.url)) {
     console.log(
       `[VERIFY ${report.ok ? 'PASS' : 'FAIL'}] ` +
       `listed=${s.listedCount} (in-repo=${s.inRepoCount}, r2-hosted=${s.hostedListedCount}, TOP赚钱=${s.topEarningCount}, withdrawn=${s.withdrawnExcluded.length}) ` +
-      `auditedInRepo=${s.auditedInRepoCount} auditedStaged=${s.auditedStagedCount} checkedR2=${s.checkedR2Count} checkedLive=${s.checkedLiveCount} community=${s.checkedCommunityCount}`,
+      `auditedInRepo=${s.auditedInRepoCount} auditedStaged=${s.auditedStagedCount} checkedR2=${s.checkedR2Count} ` +
+      `checkedLive=${s.checkedLiveCount} checkedLiveAssets=${s.checkedLiveAssetCount} checkedWithdrawn404=${s.checkedWithdrawnLiveCount} community=${s.checkedCommunityCount}`,
     );
     for (const warning of report.warnings) console.warn(`WARN: ${warning}`);
     for (const error of report.errors) console.error(`ERROR: ${error}`);

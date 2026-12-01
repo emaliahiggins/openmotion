@@ -141,17 +141,27 @@ node --experimental-strip-types scripts/verify-static-game-templates.ts \
   --check-r2
 ```
 
-**Post-deploy live verification (verifies HTTP 200, zero `Set-Cookie`, no `X-Frame-Options: DENY/SAMEORIGIN` iframe blockers, valid mobile `<meta name="viewport">`, and live community URLs):**
+**Post-deploy live verification (verifies HTTP 200, zero `Set-Cookie`, no `X-Frame-Options: DENY/SAMEORIGIN` iframe blockers, all 3 Cloudflare Transform Rule security headers `nosniff` / `no-referrer` / `cross-origin`, 3 withdrawn 404s, valid mobile `<meta name="viewport">`, optional `--check-live-assets` referenced-asset HEAD sweep, and live community URLs):**
 
 ```bash
-GAME_PLAY_PUBLIC_ORIGIN="https://<static-play-domain>" \
-APP_PUBLIC_ORIGIN="https://<app-domain>" \
+GAME_PLAY_PUBLIC_ORIGIN="https://play.open-design.app" \
+APP_PUBLIC_ORIGIN="https://apps.open-design.ai" \
 node --experimental-strip-types scripts/verify-static-game-templates.ts \
   --expect-listed 274 \
   --expect-top-earning 243 \
   --check-live \
+  --check-live-assets \
+  --check-r2 \
   --check-community
 ```
+
+### Step 4 — One-Click GitHub Actions Workflow (`.github/workflows/publish-game-static-play.yml`)
+
+Operators can also trigger `.github/workflows/publish-game-static-play.yml` via `workflow_dispatch` (safe `dry_run: true` by default):
+
+- `publish_in_repo_zips` (uses existing `CLOUDFLARE_R2_RELEASES_AK` / `SK` / `URL` / `BUCKET` to upload only missing in-repo zips such as the remaining 92 KB `tidebreaker` zip to reach 274/274 on `releases.open-design.ai`).
+- `deploy_static_play` (uses `GAME_PLAY_R2_AK` / `SK` / `ENDPOINT` / `BUCKET` + `GAME_PLAY_PUBLIC_ORIGIN` to sync updated templates to `opengame-static-play`).
+- `verify_live` (runs `scripts/verify-static-game-templates.ts --expect-listed 274 --expect-top-earning 243 --check-live --check-r2 --check-community`).
 
 ---
 
@@ -168,7 +178,7 @@ node --experimental-strip-types scripts/verify-static-game-templates.ts \
 
 **Why `open-design.app` and not `open-design.ai`:** the main site writes JavaScript-readable cookies on the parent domain `.open-design.ai` (`od_attr`, `od_registration_utm`, `signals-sdk-user-id`, `signals-sdk-session-id`). A page on any `*.open-design.ai` host could read them and overwrite them for every other subdomain, and it would count as same-site to `apps.open-design.ai` and the sign-in service. Sign-in and session cookies are host-only today, but templates run third-party code, and stage 2 will host player-made games, so the play site lives on a separate registrable domain.
 
-**Still open:** R2 custom domains do not apply the generated `_headers` file. The `X-Content-Type-Options`, `Referrer-Policy` and `Cross-Origin-Resource-Policy` headers need a response-header Transform Rule for `play.open-design.app` from whoever administers that zone. Content types and cache rules are already set per object, and no `Set-Cookie` or `X-Frame-Options` header is sent.
+**Verified live (2026-12-01):** Cloudflare Modify Response Header Transform Rule (`http.host eq "play.open-design.app"`) is active and verified across all **274/274** live games (**243/243** `TOP赚钱`, **2,203/2,203** live referenced HTML assets & split-chunk parts, **99/99** Cocos chunk guards, **274/274** mobile viewport & touch guards): `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: cross-origin`, `Access-Control-Allow-Origin: *`, zero `Set-Cookie`, zero `X-Frame-Options`, and HTTP **404** for all 3 withdrawn templates (`school-tycoon-3d`, `arrow-pop-clear`, `shaman-block-pop`).
 
 ### Provisioning requirements
 

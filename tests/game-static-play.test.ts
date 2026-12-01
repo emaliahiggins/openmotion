@@ -451,6 +451,7 @@ describe('packaging, static deploy, and verification scripts end-to-end', () => 
         playOrigin: localPlayOrigin,
         appOrigin: 'http://127.0.0.1:4173',
         checkLive: true,
+        checkLiveAssets: true,
         expectListedCount: 2,
         expectTopEarningCount: 1,
       });
@@ -458,9 +459,81 @@ describe('packaging, static deploy, and verification scripts end-to-end', () => 
       assert.equal(passReport.summary.auditedInRepoCount, 1);
       assert.equal(passReport.summary.auditedStagedCount, 2);
       assert.equal(passReport.summary.checkedLiveCount, 2);
+      assert.equal(passReport.summary.checkedLiveAssetCount, 2);
+      assert.equal(passReport.summary.checkedWithdrawnLiveCount, WITHDRAWN_GAME_TEMPLATE_IDS.size);
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
+
+    // Step F: Verify transient network retries, HTTPS edge security headers, and withdrawn-404 guard
+    let transientCalls = 0;
+    const httpsHeaders = {
+      'content-type': 'text/html; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'cross-origin-resource-policy': 'cross-origin',
+    };
+    const retryFetcher: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/games/school-tycoon-3d/') || url.includes('/games/arrow-pop-clear/') || url.includes('/games/shaman-block-pop/')) {
+        return new Response(null, { status: 404 });
+      }
+      if (url.includes('/games/tidebreaker/index.html') && transientCalls < 1) {
+        transientCalls += 1;
+        throw new Error('simulated transient network reset');
+      }
+      if (init?.method === 'HEAD') {
+        return new Response(null, { status: 200, headers: httpsHeaders });
+      }
+      return new Response('<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body></body></html>', {
+        status: 200,
+        headers: httpsHeaders,
+      });
+    };
+    const httpsPass = await verifyStaticGameTemplates({
+      templatesDir,
+      downloadsIndexPath,
+      fallbackSourceDir: fallbackDir,
+      communityManifestPath: communityPath,
+      playOrigin: 'https://play.static-example.test',
+      appOrigin: 'https://app.example.test',
+      checkLive: true,
+      retries: 3,
+      retryDelayMs: 1,
+      fetcher: retryFetcher,
+    });
+    assert.equal(httpsPass.ok, true, httpsPass.errors.join('; '));
+    assert.equal(transientCalls, 1);
+
+    // Missing Transform Rule security header or leaked withdrawn game must fail
+    const badEdgeFetcher: typeof fetch = async input => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/games/school-tycoon-3d/')) {
+        return new Response('leaked', { status: 200 });
+      }
+      if (url.includes('/games/arrow-pop-clear/') || url.includes('/games/shaman-block-pop/')) {
+        return new Response(null, { status: 404 });
+      }
+      return new Response('<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body></body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    };
+    const httpsFail = await verifyStaticGameTemplates({
+      templatesDir,
+      downloadsIndexPath,
+      fallbackSourceDir: fallbackDir,
+      communityManifestPath: communityPath,
+      playOrigin: 'https://play.static-example.test',
+      appOrigin: 'https://app.example.test',
+      checkLive: true,
+      retries: 1,
+      retryDelayMs: 0,
+      fetcher: badEdgeFetcher,
+    });
+    assert.equal(httpsFail.ok, false);
+    assert(httpsFail.errors.some(err => err.includes('missing X-Content-Type-Options: nosniff')));
+    assert(httpsFail.errors.some(err => err.includes('Withdrawn template school-tycoon-3d must return HTTP 404')));
   });
 });
 
