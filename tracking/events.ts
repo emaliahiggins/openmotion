@@ -3,6 +3,7 @@ import type { Entry, Registry } from './core.ts';
 import { studioUsageEvents } from './studio-events.ts';
 import { providerSetupEntries, type ProviderSetupEntry } from '../shared/workspace-url.ts';
 import { ENTITLEMENT_HOOK_IDS } from '../shared/entitlement-hooks.ts';
+import { templateGuideOpenErrorCodes } from '../shared/template-guide.ts';
 export { providerSetupEntries, type ProviderSetupEntry };
 
 export const toolNames = ['motion_assets', 'motion_media_use', 'motion_list_templates', 'motion_get_template', 'motion_list_skills', 'motion_get_skill', 'motion_create_project', 'motion_open_preview',
@@ -70,7 +71,8 @@ const entitlementAttribution = {
   model_provider: 'slug',
   model_id: 'code',
 } as const;
-const campaign = { campaign_id: ['black_friday_2026'], entry_id: 'uuid', hook_id: entitlementHookIds } as const;
+// `destination` tells whether an upgrade click opened the console plans dialog or the website Pricing page.
+const campaign = { campaign_id: ['black_friday_2026'], entry_id: 'uuid', hook_id: entitlementHookIds, destination: ['amr_plans', 'landing_pricing'] } as const;
 // Workspace assets: which shelf the library shows and what kind of media an action is about.
 const assetKind = ['all', 'image', 'video', 'audio', 'trash'] as const;
 const modality = ['image', 'video', 'audio'] as const;
@@ -139,6 +141,13 @@ export const omEvents = {
     last_stage: accountStages, last_result: ['started', 'success', 'failed'], error_kind: accountErrorKinds, browser_opened: 'boolean',
     receipt: ['accepted', 'rejected'], exit_code: 'integer', duration_ms: 'integer', prepare_ms: 'integer', link_ms: 'integer', approved_ms: 'integer' },
     required: ['attempt_id', 'outcome', 'connector_version', 'resumed', 'duration_ms'] },
+  // The upgrade step continued after a guest signed in from an upgrade surface on a Free or Go account: the OpenDesign
+  // plans dialog opened directly (`plans_dialog`), or the in-app upgrade modal when the dialog could not open. entry_id
+  // is the od_entry_id of the original upgrade click when known, so sign-in -> plans dialog -> checkout joins one entry.
+  upgrade_resume_open: { producers: ['studio'], fields: { page_name: ['studio'], hook_id: entitlementHookIds, entry_id: 'uuid',
+    destination: ['plans_dialog', 'upgrade_modal'], delivery: ['same_tab', 'external', 'new_tab', 'popup_blocked', 'unavailable'],
+    billing_interval: ['monthly'], ...entitlementAttribution },
+    required: ['hook_id', 'destination', 'delivery'] },
   entitlement_refresh_result: { producers: ['studio'], fields: { outcome: ['success', 'failure'], hook_id: entitlementHookIds, entry_id: 'uuid', plan_before: 'code', plan_after: 'code', ...entitlementAttribution },
     required: ['outcome'] },
   work_generation_stage: { producers: ['mcp', 'worker'], fields: {
@@ -272,11 +281,12 @@ export const omEvents = {
   template_guide_interaction: { producers: ['studio'], fields: { page_name: ['studio'], template_id: 'code', view_id: 'uuid', project_id: 'uuid',
     action: ['shown', 'edit', 'chapter', 'reference', 'reset', 'copy', 'open_editor', 'download', 'document', 'source'],
     expanded: 'boolean', delivery_status: ['browser_save_requested', 'fetch_failed'],
-    field: ['title', 'accent'], outcome: ['success', 'failure', 'manual_fallback'] }, required: ['page_name', 'template_id', 'view_id', 'action'] },
+    field: ['title', 'accent'], outcome: ['success', 'failure', 'manual_fallback'],
+    error_code: templateGuideOpenErrorCodes }, required: ['page_name', 'template_id', 'view_id', 'action'] },
   template_instruction_copy_result: { producers: ['studio'], fields: { host_product: hosts, copy_status: ['clipboard_written', 'manual_fallback_shown', 'failed'], copy_method: copyMethod,
     page_name: ['home', 'studio'], copy_attempt_id: 'uuid', ...templateList, ...templateDetail, ...project, ...template, ...templateSeries }, required: ['host_product', 'copy_status'] },
   // One observed Studio handoff operation result, not an Agent receipt or a completed film.
-  template_project_result: { producers: ['studio'], fields: { page_name: ['studio'], ...template, ...project, ...templateDetail,
+  template_project_result: { producers: ['studio'], fields: { page_name: ['studio'], ...template, ...project, ...templateDetail, ...templateList, ...templateSeries,
     operation_id: 'uuid', handoff_attempt_id: 'uuid', stage: ['create', 'reconcile', 'open'], outcome: ['success', 'failure', 'unknown', 'not_found'] },
     required: ['template_id', 'operation_id', 'handoff_attempt_id', 'stage', 'outcome'] },
   // Skills page. One search result per settled query; the brief itself is reduced to its choices and two yes/no flags.
