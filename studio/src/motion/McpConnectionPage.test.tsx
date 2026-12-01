@@ -771,7 +771,7 @@ it.each(['en', 'zh-CN'] as const)('shows local-to-cloud migration guidance on /m
   expect(document.querySelector('[data-mcp-manual-migration-note]')).toBeNull();
 });
 
-it('keeps Stage 1 client tabs stable with P0/P1 visible from first paint, hides ChatGPT, and updates localized 288+ docs (OPEND-6070 / OPEND-6074)', async () => {
+it('keeps Stage 1 client tabs stable with P0/P1 visible from first paint and hides ChatGPT (OPEND-6070 / OPEND-6074)', async () => {
   const { phase1Tools } = await import('../../../shared/phase1-tools');
   const cloud = buildCloudIntegrationInfo({
     publicOrigin: 'https://openmotion.example.com',
@@ -815,11 +815,8 @@ it('keeps Stage 1 client tabs stable with P0/P1 visible from first paint, hides 
     const faqText = [...document.querySelectorAll('#mcp-faq summary')].map(node => node.textContent).join(' ');
     expect(faqText).not.toContain('ChatGPT');
 
-    // Developer drawer localizes openmotion_game_catalog with 288+ and omits ChatGPT compatibility column.
+    // Developer drawer omits ChatGPT compatibility column in Stage 1.
     await act(async () => (document.querySelector('#dev-drawer > button') as HTMLButtonElement).click());
-    const catalogChip = [...document.querySelectorAll('.om-mcp-tool-chip')].find(el => el.querySelector('code')?.textContent === 'openmotion_game_catalog');
-    expect(catalogChip?.querySelector('span')?.textContent).toContain('288+');
-    expect(catalogChip?.querySelector('span')?.textContent).not.toContain('274');
     await act(async () => tab('客户端能力对照').click());
     expect(document.querySelector('#mcp-clients table')?.textContent).not.toContain('ChatGPT Cloud');
   } finally {

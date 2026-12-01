@@ -53,7 +53,7 @@ export function SuperAgentPromptPage({
         <ul className="om-superagent-prompt-highlights">
           <li>
             <RemixIcon name="check-line" size={16} aria-hidden="true" />
-            <span>{t('Browse & remix 288+ playable templates and 4 starter kits directly from your local Agent.')}</span>
+            <span>{t('Browse & remix 274+ official playable templates and 4 starter kits directly from your local Agent.')}</span>
           </li>
           <li>
             <RemixIcon name="check-line" size={16} aria-hidden="true" />

@@ -568,8 +568,6 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
 
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).not.toContain('Stage 2');
-    expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).toContain('288+');
-    expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).not.toContain('274');
     expect(document.title).toContain('Super Agent');
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-testid="superagent-configure-mcp-btn"]')!.click();

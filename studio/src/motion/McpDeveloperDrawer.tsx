@@ -34,8 +34,6 @@ const MCP_TOOL_SUMMARIES: Readonly<Record<string, string>> = {
   openmotion_show_video: 'Display a fallback player for a completed, technically verified MP4 export.',
   openmotion_list_versions: 'List saved project content snapshots and version history.',
   openmotion_restore_version: 'Restore an explicitly selected project snapshot as a new version.',
-  openmotion_game_catalog: 'Browse 288+ playable HTML5/3D game templates and 4 official starter kits with direct play and bundle links.',
-  openmotion_game_asset_search: 'Search 10 open/free 2D and 3D game asset libraries by dimension, query, and category.',
   openmotion_design_catalog: 'Browse Design Studio HTML scenarios, starter templates, design systems, and craft rules.',
   openmotion_design_project: 'Create, inspect, preview, export, or import HTML Design Studio projects.',
   openmotion_design_edit: 'Read and edit files in an HTML Design Studio project with revision checks and version history.',

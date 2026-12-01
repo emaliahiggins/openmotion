@@ -300,7 +300,7 @@ export function GameAgentLaunchModal({
 
   const modalSubtitle =
     target.kind === 'connect'
-      ? t('Connect your local Agent to OpenDesign Cloud MCP for 288+ playable templates, 2D/3D free assets, 21 game dev guides, and cloud multimodal generation.')
+      ? t('Connect your local Agent to OpenDesign Cloud MCP for 274+ official templates, 2D/3D free assets, 21 game dev guides, and cloud multimodal generation.')
       : t('We copy the full instruction to your clipboard first, then hand it off to your local Agent. First-time users authenticate via web OAuth or Personal Access Token automatically.');
 
   const setupExpandedByDefault =
