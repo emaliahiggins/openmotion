@@ -76,15 +76,25 @@ describe('template-only search matching', () => {
       expect(matchesTemplateSearch(brandOnly, word, t)).toBe(false);
     }
   });
-  it('recommends up to 3 matching Skills on template zero-result fallback', () => {
+  it('recommends up to 3 relevant Skills on template zero-result fallback and returns none for nonsense queries', () => {
     const zh = (value: string) => translate('zh-CN', value);
     expect(matchingSkillsForQuery('', zh)).toEqual([]);
+    expect(matchingSkillsForQuery('zzzzzz_nonexistent_xyzzy_999', t, 3)).toEqual([]);
+
+    const confettiSkills = matchingSkillsForQuery('confetti', t, 3);
+    expect(confettiSkills.length).toBeGreaterThan(0);
+    expect(confettiSkills.length).toBeLessThanOrEqual(3);
+    expect(confettiSkills.map(s => s.id)).toContain('proton');
+
     const ecommerceSkills = matchingSkillsForQuery('电商', zh, 3);
     expect(ecommerceSkills.length).toBeGreaterThan(0);
     expect(ecommerceSkills.length).toBeLessThanOrEqual(3);
+    expect(ecommerceSkills.some(s => s.category === 'Product ads')).toBe(true);
+
     const explainerSkills = matchingSkillsForQuery('科普', zh, 3);
     expect(explainerSkills.length).toBeGreaterThan(0);
     expect(explainerSkills.length).toBeLessThanOrEqual(3);
+    expect(explainerSkills.some(s => s.category === 'Explainers')).toBe(true);
   });
 });
 describe('reference handoff', () => {

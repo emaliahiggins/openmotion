@@ -43,7 +43,7 @@ export function reportSkillCardOpened(skill: MotionSkill, position: number, sear
 export function reportSkillDetailShown(skill: MotionSkill, detailViewId: string) {
   send('surface_view', { ...skills, area: 'skill_detail', element: 'detail', ...skillFields(skill), detail_view_id: detailViewId });
 }
-export function reportSkillDetailClick(skill: MotionSkill, element: Extract<Click['element'], 'copy_instruction' | 'open_command' | 'view_source' | 'close_detail' | 'toggle_options' | 'toggle_instruction' | 'run_super_agent'>,
+export function reportSkillDetailClick(skill: MotionSkill, element: Extract<Click['element'], 'copy_instruction' | 'open_command' | 'view_source' | 'close_detail' | 'toggle_options' | 'toggle_instruction'>,
   detailViewId: string | undefined, copyAttemptId?: string, expanded?: boolean) {
   send('ui_click', { ...skills, area: 'skill_detail', element, ...skillFields(skill), ...(detailViewId ? { detail_view_id: detailViewId } : {}),
     ...(copyAttemptId ? { copy_attempt_id: copyAttemptId } : {}), ...(expanded === undefined ? {} : { expanded }) });

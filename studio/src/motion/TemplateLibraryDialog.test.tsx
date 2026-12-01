@@ -1887,6 +1887,8 @@ it('recommends matching Skills on ordinary library zero-result search and invoke
   const skillButtons = [...fallbackBlock.querySelectorAll<HTMLButtonElement>('button')];
   expect(skillButtons.length).toBeGreaterThan(0);
   expect(skillButtons.length).toBeLessThanOrEqual(3);
-  await act(async () => skillButtons[0].click());
-  expect(onOpenSkill).toHaveBeenCalledWith(expect.any(String), skillButtons[0]);
+  const protonButton = skillButtons.find(btn => btn.textContent?.includes('Particle effects'));
+  expect(protonButton).toBeDefined();
+  await act(async () => protonButton!.click());
+  expect(onOpenSkill).toHaveBeenCalledWith('proton', protonButton);
 });
