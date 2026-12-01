@@ -176,8 +176,11 @@ describe('EntitlementModalHost reopens the upgrade step when a resumed guest com
     mocks.gateway.mockImplementation(() => new Promise(r => { resolve = r; }));
     await comeBack();
     const { openEntitlementModal } = await import('./entitlementModalBus');
-    await act(async () => { openEntitlementModal({ mode: 'upgrade', hookId: 'studio_generate', entryId: '22222222-2222-4333-8444-555555555555' }); });
-    await act(async () => { resolve({ plan: 'free' }); });
+    // The other request and the refresh land in the same tick, before React renders.
+    await act(async () => {
+      openEntitlementModal({ mode: 'upgrade', hookId: 'studio_generate', entryId: '22222222-2222-4333-8444-555555555555' });
+      resolve({ plan: 'free' });
+    });
     await flush(); await flush();
     expect(modal()?.dataset).toMatchObject({ hook: 'studio_generate' });
     expect(returnEvents()).toHaveLength(0);

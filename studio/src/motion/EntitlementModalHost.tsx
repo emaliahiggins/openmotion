@@ -30,11 +30,15 @@ const LazyEntitlementPromoModal = lazy(() =>
  */
 export function EntitlementModalHost() {
   const [request, setRequest] = useState<EntitlementModalRequest | null>(null);
-  const requestRef = useRef(request);
-  requestRef.current = request;
+  // Updated together with the state so a request made in the same tick (before React renders) is already visible.
+  const requestRef = useRef<EntitlementModalRequest | null>(null);
+  const showRequest = (next: EntitlementModalRequest | null) => {
+    requestRef.current = next;
+    setRequest(next);
+  };
 
   useEffect(() => {
-    return subscribeEntitlementModal(next => setRequest(next));
+    return subscribeEntitlementModal(next => showRequest(next));
   }, []);
 
   // A guest who started signing in from an upgrade surface gets that upgrade step back once the account is known:
@@ -54,7 +58,7 @@ export function EntitlementModalHost() {
       reportUpgradeResume(resumed, toModal ? 'upgrade_modal' : 'plans_dialog', delivery);
       if (toModal) {
         clearResumeReturnCheck();
-        setRequest(current => current ?? resumed);
+        if (!requestRef.current) showRequest(resumed);
         return;
       }
       // Only a plans dialog that actually opened elsewhere can bring the guest back from checkout; a blocked or
@@ -85,8 +89,7 @@ export function EntitlementModalHost() {
           const next = returnCheck ? resumeReturnRequest(returnCheck, plan) : null;
           // Another modal opened while the refresh was in flight: it stays, and this one is neither shown nor reported.
           if (!next || requestRef.current) return;
-          requestRef.current = next;
-          setRequest(next);
+          showRequest(next);
           reportUpgradeResume(next, 'upgrade_modal', 'return_no_upgrade');
         };
         const reportRefresh = (outcome: 'success' | 'failure', planAfter?: string) => {
@@ -158,7 +161,7 @@ export function EntitlementModalHost() {
             cancelAuthPendingIntent();
             clearUpgradeIntent();
           }
-          setRequest(null);
+          showRequest(null);
         }}
       />
     </Suspense>
