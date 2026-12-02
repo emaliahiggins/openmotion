@@ -26,6 +26,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { setObservabilityContext } from '@openmotion/observability/browser';
 
 import { CreativeNavigation, type CreativeNavigationProps } from './CreativeNavigation';
+import type { CreativePage } from './exploreTracking';
+import { AccountAvatar, BalanceMenuItem, planLabel, quotaShare } from './BalanceEntry';
+import balanceStyles from './BalanceEntry.module.css';
 import { PricingEntry } from './PricingEntry';
 import { WorkspaceResourceActions } from './WorkspaceResourceActions';
 import { WorkspaceSearch } from './WorkspaceSearch';
@@ -73,7 +76,7 @@ export function ApplicationHeader({ settings, atExploreHome, onSkill, openAsset,
       {!compactActions && workspaceActions()}
       <div className="om-app-header-links"><CommunityLink /><GitHubLink /></div>
       <PricingEntry trackingPage={navigation.trackingPage} />
-      <ApplicationAccountMenu settings={settings} openSettings={openSettings} />
+      <ApplicationAccountMenu settings={settings} openSettings={openSettings} trackingPage={navigation.trackingPage} />
       {desktopChrome?.customWindowControls && desktopBridge && (
         <div className="om-desktop-window-controls" role="group" aria-label={t('Window controls')}>
           <IconButton
@@ -120,9 +123,13 @@ export function WorkspaceUtilityActions({ openSettings }: { openSettings: (secti
   </nav>;
 }
 
-export function ApplicationAccountMenu({ settings, openSettings }: { settings: SettingsSection | null; openSettings: (section: SettingsSection) => void }) {
+export function ApplicationAccountMenu({ settings, openSettings, trackingPage }: {
+  settings: SettingsSection | null;
+  openSettings: (section: SettingsSection) => void;
+  trackingPage?: CreativePage;
+}) {
   const { t, locale, setLocale } = useI18n();
-  const { account } = useAccountSummary();
+  const { account, refresh } = useAccountSummary();
   useEffect(() => {
     if (!account) return;
     setObservabilityContext({
@@ -139,6 +146,20 @@ export function ApplicationAccountMenu({ settings, openSettings }: { settings: S
       planTier: account.state === 'signed-in' && !account.billingUnavailable ? (account.plan ?? null) : null,
     });
   }, [account]);
+  const signedIn = account?.state === 'signed-in';
+  // Top-ups and upgrades happen in the console: refresh plan, quota and balance when returning to Studio.
+  useEffect(() => {
+    if (!signedIn || !refresh) return;
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') void refresh(true);
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [signedIn, refresh]);
   const cloudWeb = useCloudWebMode();
   const theme = useStudioThemePreference();
   const desktopApp = isDesktopApp();
@@ -154,10 +175,20 @@ export function ApplicationAccountMenu({ settings, openSettings }: { settings: S
     ? (/^v/i.test(updateState.availableVersion) ? updateState.availableVersion : `v${updateState.availableVersion}`)
     : '';
   const userName = account?.user?.name?.trim() || account?.user?.email?.trim() || t('Account');
-  const workspaceLabel = account?.activeWorkspace?.name;
   const isDevMode = account?.authMode === 'dev';
-  const signedIn = account?.state === 'signed-in';
   const avatarInitial = avatarSegmenter.segment(userName)[Symbol.iterator]().next().value?.segment;
+  const normalizedPlan = account?.plan?.trim().toLowerCase();
+  const hasDisplayPlan = Boolean(
+    signedIn &&
+    !account?.billingUnavailable &&
+    normalizedPlan &&
+    normalizedPlan !== 'unknown' &&
+    normalizedPlan !== 'cloud',
+  );
+  const planText = hasDisplayPlan ? planLabel(account!.plan!, t) : null;
+  const balance = signedIn && !account?.billingUnavailable && account?.balance != null ? account.balance : null;
+  const quota = signedIn && !account?.billingUnavailable ? account?.quota : undefined;
+  const share = quotaShare(quota);
   async function signOut() {
     try {
       const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
@@ -190,8 +221,15 @@ export function ApplicationAccountMenu({ settings, openSettings }: { settings: S
           onPointerEnter={() => preloadWorkspacePage('settings')}
           onFocus={() => preloadWorkspacePage('settings')}
         >
-          <span className="om-avatar" aria-hidden="true">
-            {signedIn ? avatarInitial : <><RemixIcon className="om-default-avatar-icon om-default-avatar-icon-outline" name="user-3-line" size={14} /><svg className="om-default-avatar-icon om-default-avatar-icon-solid" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 22H4V20C4 17.2386 6.23858 15 9 15H15C17.7614 15 20 17.2386 20 20V22ZM12 13C8.68629 13 6 10.3137 6 7C6 3.68629 8.68629 1 12 1C15.3137 1 18 3.68629 18 7C18 10.3137 15.3137 13 12 13Z" /></svg></>}
+          <span className="om-avatar" aria-hidden="true" data-round={signedIn || undefined}>
+            {signedIn ? (
+              <AccountAvatar initial={avatarInitial} share={share} />
+            ) : (
+              <>
+                <RemixIcon className="om-default-avatar-icon om-default-avatar-icon-outline" name="user-3-line" size={14} />
+                <svg className="om-default-avatar-icon om-default-avatar-icon-solid" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 22H4V20C4 17.2386 6.23858 15 9 15H15C17.7614 15 20 17.2386 20 20V22ZM12 13C8.68629 13 6 10.3137 6 7C6 3.68629 8.68629 1 12 1C15.3137 1 18 3.68629 18 7C18 10.3137 15.3137 13 12 13Z" /></svg>
+              </>
+            )}
             {hasPendingDesktopUpdate && <span className="om-desktop-update-dot" />}
           </span>
           {isDevMode && <span className="om-badge" data-active="true">{t('Dev')}</span>}
@@ -201,16 +239,14 @@ export function ApplicationAccountMenu({ settings, openSettings }: { settings: S
       <MenuItem onClick={() => openSettings('account')}>
         <span className="om-menu-label">
           <RemixIcon name="user-3-line" size={16} />
-          <strong>{userName}</strong>
+          <span className={balanceStyles.identity}>
+            <strong>{userName}</strong>
+            {planText && <span className={balanceStyles.plan}>{planText}</span>}
+          </span>
         </span>
       </MenuItem>
-      {workspaceLabel && (
-        <MenuItem onClick={() => openSettings('account')}>
-          <span className="om-menu-label">
-            <RemixIcon name="apps-2-line" size={16} />
-            <span>{workspaceLabel}</span>
-          </span>
-        </MenuItem>
+      {(balance !== null || share !== null) && (
+        <BalanceMenuItem balance={balance} quota={quota} trackingPage={trackingPage} openUsage={() => openSettings('subscription')} />
       )}
       {hasPendingDesktopUpdate && updateState && (
         <>
@@ -240,9 +276,6 @@ export function ApplicationAccountMenu({ settings, openSettings }: { settings: S
       <MenuSeparator />
       <MenuItem onClick={() => openSettings('subscription')}>
         <span className="om-menu-label"><RemixIcon name="bank-card-line" size={16} />{t('Subscription & usage')}</span>
-      </MenuItem>
-      <MenuItem onClick={() => openSettings('account')}>
-        <span className="om-menu-label"><RemixIcon name="lock-line" size={16} />{t('Personal access tokens')}</span>
       </MenuItem>
       <MenuSeparator />
       <MenuItem shortcut="⌘ ," onClick={() => openSettings('general')}>

@@ -844,4 +844,84 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
     const plusCatalogBody = (await plusCatalogRes.json()) as { models: unknown[] };
     assert.equal(plusCatalogBody.models.length, 0);
   });
+
+  it('fetches best-effort Design Plan quota alongside billing summary without degrading plan or balance on snapshot failure', async () => {
+    const gateway = new OpenDesignModelGateway({
+      apiUrl: 'https://amr-api.open-design.ai',
+      linkUrl: 'https://amr-link.open-design.ai',
+      internalToken: 'test-token',
+      billingSyncEnabled: true,
+      fetcher: async (url) => {
+        if (String(url).includes('/api/internal/billing/summary/usr_1')) {
+          return new Response(
+            JSON.stringify({
+              membershipTier: 'plus',
+              totalAvailableCreditsUsd: '85.00',
+              subscriptionEntitlementStatus: 'active',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (String(url).includes('/api/v1/workspaces/ws_ext_1/billing/snapshot')) {
+          return new Response(
+            JSON.stringify({
+              schemaVersion: 1,
+              workspaceId: 'ws_ext_1',
+              designPlanWindows: [
+                { kind: '5h', remainingCredits: '800', limitCredits: '1000', windowStart: '2026-12-01T00:00:00Z', resetsAt: '2026-12-01T05:00:00Z' },
+                { kind: '7d', remainingCredits: '620', limitCredits: '1000', windowStart: '2026-11-25T00:00:00Z', resetsAt: '2026-12-02T00:00:00Z' },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('not found', { status: 404 });
+      },
+    });
+
+    const summary = await gateway.getBillingSummary({
+      workspaceId: 'ws-local',
+      appUserId: 'usr_1',
+      externalWorkspaceId: 'ws_ext_1',
+    });
+    assert.equal(summary.plan, 'plus');
+    assert.equal(summary.balanceUsd, '85.00');
+    assert.equal(summary.mediaEntitlement, 'included');
+    assert.deepEqual(summary.quota, {
+      kind: '7d',
+      remainingPercent: 62,
+      resetsAt: '2026-12-02T00:00:00Z',
+    });
+
+    // When the snapshot endpoint fails, plan and balance still succeed and quota is simply omitted.
+    const degraded = new OpenDesignModelGateway({
+      apiUrl: 'https://amr-api.open-design.ai',
+      linkUrl: 'https://amr-link.open-design.ai',
+      internalToken: 'test-token',
+      billingSyncEnabled: true,
+      fetcher: async (url) => {
+        if (String(url).includes('/api/internal/billing/summary/usr_1')) {
+          return new Response(
+            JSON.stringify({
+              membershipTier: 'pro',
+              totalAvailableCreditsUsd: '42.50',
+              subscriptionEntitlementStatus: 'active',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('upstream unavailable', { status: 503 });
+      },
+    });
+
+    const fallback = await degraded.getBillingSummary({
+      workspaceId: 'ws-local',
+      appUserId: 'usr_1',
+      externalWorkspaceId: 'ws_ext_1',
+    });
+    assert.equal(fallback.plan, 'pro');
+    assert.equal(fallback.balanceUsd, '42.50');
+    assert.equal(fallback.quota, undefined);
+    assert.equal(fallback.unavailable, undefined);
+  });
 });

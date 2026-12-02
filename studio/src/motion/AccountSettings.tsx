@@ -100,6 +100,7 @@ interface CloudSummaryApiResponse {
     mediaEntitlement?: 'included' | 'not-included' | 'unknown';
     hasBalance?: boolean;
     balanceUsd?: number | null;
+    quota?: AccountSummary['quota'];
     unavailable?: boolean;
   };
   modelGateway?: {
@@ -111,6 +112,7 @@ interface CloudSummaryApiResponse {
   state?: AccountSummary['state'];
   plan?: string;
   balance?: string | number | null;
+  quota?: AccountSummary['quota'];
   billingUnavailable?: boolean;
   billingError?: { status: number; code?: string };
   error?: string;
@@ -143,6 +145,7 @@ function normalizeAccountSummary(raw: CloudSummaryApiResponse): CloudAccountSumm
       user: raw.user ? { name: raw.user.name ?? raw.user.displayName ?? undefined, email: raw.user.email ?? undefined } : undefined,
       plan: raw.plan,
       balance: normalizeBalance(raw.balance),
+      quota: raw.quota ?? raw.billing?.quota,
       billingUnavailable: raw.billingUnavailable,
       billingError: raw.billingError,
       error: raw.error,
@@ -170,6 +173,7 @@ function normalizeAccountSummary(raw: CloudSummaryApiResponse): CloudAccountSumm
       : undefined,
     plan,
     balance: normalizeBalance(raw.billing?.balanceUsd),
+    quota: raw.billing?.quota ?? raw.quota,
     billingUnavailable: raw.billing?.unavailable,
     billingError: raw.billingError,
     authMode: raw.authMode ?? 'oidc',
@@ -507,7 +511,15 @@ function PlanUsagePanel({
   );
 }
 
-export function AccountSettings({ subscription = false, openProviders }: { subscription?: boolean; openProviders?: () => void }) {
+export function AccountSettings({
+  subscription = false,
+  openProviders,
+  openSubscription,
+}: {
+  subscription?: boolean;
+  openProviders?: () => void;
+  openSubscription?: () => void;
+}) {
   const { t } = useI18n();
   const state = useAccountSummary();
   const toast = useToast();
@@ -707,6 +719,21 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
   const name = account?.user?.name?.trim();
   const email = account?.user?.email;
   const named = Boolean(name) && name!.toLowerCase() !== email?.toLowerCase();
+  const showWorkspaces = workspaces.length > 1;
+  const displayPlanName =
+    signedIn && !account?.billingUnavailable && account?.plan
+      ? (() => {
+          const normalized = account.plan.trim().toLowerCase();
+          if (!normalized || normalized === 'unknown' || normalized === 'cloud') return null;
+          return normalized === 'free'
+            ? t('Free plan')
+            : account.plan.trim().charAt(0).toUpperCase() + account.plan.trim().slice(1);
+        })()
+      : null;
+  const displayBalance =
+    signedIn && !account?.billingUnavailable && account?.balance != null
+      ? formatUsd(account.balance)
+      : null;
 
   return (
     <div className="om-settings-page">
@@ -728,7 +755,7 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
             </section>
           )}
 
-          {signedOutGuide ? (
+          {signedOutGuide && (
             campaign ? (
               <SubscriptionGuide kind="sign-in">
                 <Button variant="plain" title={t('Sign in with OpenDesign')} disabled={busy} onClick={signInWithOidc}>
@@ -748,104 +775,6 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
                 <div className="om-settings-actions">{signIn}</div>
               </section>
             )
-          ) : (
-            <section className="om-card om-account-summary">
-              <div>
-                <h2 className="om-subtitle">{t(isDevMode ? 'Local developer session' : 'Connected to OpenDesign')}</h2>
-                <p className="om-muted">
-                  {t(isDevMode
-                    ? 'Running in local development mode with the default local workspace.'
-                    : 'Signed in via OpenDesign OIDC. Your workspace, personal access tokens and model gateway stay in sync.')}
-                </p>
-                {account.activeWorkspace && (
-                  <div className="om-settings-tags">
-                    <span className="om-badge" data-active="true">{account.activeWorkspace.name}</span>
-                    <span className="om-badge">{t(account.activeWorkspace.role)}</span>
-                  </div>
-                )}
-              </div>
-              {!isDevMode && (
-                <div className="om-settings-actions">
-                  <Button variant="ghost" className="om-button h-auto" onClick={() => void signOut()} disabled={busy}>
-                    {t('Sign out')}
-                  </Button>
-                </div>
-              )}
-            </section>
-          )}
-
-          {!subscription && signedIn && activeWorkspace && (
-            <section className="om-card min-w-0" aria-label={t('Workspaces')}>
-              <div className="om-preference-row">
-                <h2 className="om-subtitle">{t('Workspaces')}</h2>
-                <div className="om-label w-full min-w-0 sm:w-1/2">
-                  {canSwitchWorkspace ? (
-                    <Select
-                      label={t('Switch workspace')}
-                      value={activeWorkspace.id}
-                      options={workspaces.map(ws => ({ value: ws.id, label: ws.name, description: `${ws.slug} · ${t(ws.role)}` }))}
-                      disabled={switchingWorkspace}
-                      onCommit={switchWorkspace}
-                    />
-                  ) : <strong className="wrap-anywhere">{activeWorkspace.name}</strong>}
-                  <span className="om-muted wrap-anywhere" aria-live="polite">
-                    {switchingWorkspace ? t('Switching…') : `${activeWorkspace.slug} · ${t(activeWorkspace.role)}`}
-                  </span>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {!subscription && signedIn && (
-            <section id="account-connections" className="om-settings-section" aria-label={t('Connected applications')}>
-              <div className="om-settings-row">
-                <div>
-                  <h2 className="om-subtitle">{t('Connected applications')}</h2>
-                  <p className="om-muted">{t('External MCP agents (such as Codex or Claude Code) authorized to connect to your OpenDesign Workbench. Revoking an app immediately invalidates all of its access and refresh tokens.')}</p>
-                </div>
-                <Tooltip label={t('Refresh connections')} wrap>
-                  <IconButton
-                    variant="ghost"
-                    className="motion-icon-button"
-                    aria-label={t('Refresh connections')}
-                    onClick={() => void loadConnections()}
-                    icon={<RemixIcon name="refresh-line" size={17} />}
-                  />
-                </Tooltip>
-              </div>
-              <div className="om-card om-card-stack">
-                {!connections || connections.length === 0 ? (
-                  <p className="om-muted">{t('No connected applications yet.')}</p>
-                ) : (
-                  connections.map(conn => (
-                    <div className="om-preference-row" key={conn.clientId}>
-                      <div>
-                        <strong>{conn.clientName}</strong>
-                        <p className="om-muted">
-                          {conn.redirectHost} · {t('Authorized')}: {formatDate(conn.firstAuthorizedAt)} · {t('Last used')}: {formatDate(conn.lastUsedAt)}
-                        </p>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        className="om-button h-auto"
-                        disabled={revokingClientId === conn.clientId}
-                        onClick={() => void revokeConnection(conn.clientId)}
-                      >
-                        {t(revokingClientId === conn.clientId ? 'Revoking…' : 'Revoke')}
-                      </Button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
-          )}
-
-          {!subscription && signedIn && (
-            <WorkspaceTokens
-              key={`${account.userId ?? account.user?.email ?? ''}:${activeWorkspace?.id ?? ''}`}
-              switchingWorkspace={switchingWorkspace}
-              showToast={toast.showToast}
-            />
           )}
 
           {upgradeGuide && (
@@ -882,80 +811,199 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
             )
           )}
 
-          <section className="om-settings-section">
-            <div className="om-settings-row">
-              <h2 className="om-subtitle">{t('Subscription & usage')}</h2>
-              {signedIn && (
-                <Tooltip label={t('Refresh account')} wrap>
-                  <IconButton
-                    variant="ghost"
-                    className="motion-icon-button"
-                    aria-label={t('Refresh account')}
-                    disabled={refreshing}
-                    aria-busy={refreshing}
-                    onClick={() => void refreshBilling()}
-                    icon={<RemixIcon name={refreshing ? 'loader-4-line' : 'refresh-line'} size={17} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />}
-                  />
-                </Tooltip>
-              )}
-            </div>
-            {signedIn && !account.billingUnavailable && (
-              <PlanUsagePanel
-                account={account}
-                upgradable={!freeOrGoPlan && Boolean(plan) && plan !== 'max'}
-                subscriptionLink={subscriptionLink}
-              />
-            )}
-            {!signedIn && (
-              <div className="om-account-metrics">
-                <div className="om-card">
-                  <span className="om-muted">{t('Current plan')}</span>
-                  <h3 className="om-title">—</h3>
-                  <p className="om-muted">{t('Sign in to view your plan')}</p>
-                </div>
-                <div className="om-card">
-                  <span className="om-muted">{t('Available balance')}</span>
-                  <h3 className="om-title">—</h3>
-                  <p className="om-muted">{t('Sign in to view usage')}</p>
-                </div>
-              </div>
-            )}
-            {signedIn && account.billingUnavailable && (
+          {subscription ? (
+            <section className="om-settings-section">
               <div className="om-settings-row">
-                <p className="om-muted">
-                  {t(account.billingError?.status === 403
-                    ? 'The billing service declined this request. Open Manage subscription to check your plan in OpenDesign.'
-                    : noAvailableModels
-                      ? "Couldn't load your plan and balance. No media models are currently available for this workspace — check or upgrade your plan in OpenDesign."
-                      : "Couldn't load your plan and balance. Account models are unaffected and can be used as usual.")}
-                </p>
-                <Button variant="ghost" className="om-button h-auto" disabled={refreshing} aria-busy={refreshing} onClick={() => void refreshBilling()}>
-                  <RemixIcon name={refreshing ? 'loader-4-line' : 'refresh-line'} size={15} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />
-                  {t('Refresh')}
-                </Button>
+                <h2 className="om-subtitle">{t('Subscription & usage')}</h2>
+                {signedIn && (
+                  <Tooltip label={t('Refresh account')} wrap>
+                    <IconButton
+                      variant="ghost"
+                      className="motion-icon-button"
+                      aria-label={t('Refresh account')}
+                      disabled={refreshing}
+                      aria-busy={refreshing}
+                      onClick={() => void refreshBilling()}
+                      icon={<RemixIcon name={refreshing ? 'loader-4-line' : 'refresh-line'} size={17} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />}
+                    />
+                  </Tooltip>
+                )}
               </div>
-            )}
-            {signedIn && (!upgradeGuide || showBlackFridayUpgradeCard) && (
-              <>
+              {signedIn && !account.billingUnavailable && (
+                <PlanUsagePanel
+                  account={account}
+                  upgradable={!freeOrGoPlan && Boolean(plan) && plan !== 'max'}
+                  subscriptionLink={subscriptionLink}
+                />
+              )}
+              {!signedIn && (
+                <div className="om-account-metrics">
+                  <div className="om-card">
+                    <span className="om-muted">{t('Current plan')}</span>
+                    <h3 className="om-title">—</h3>
+                    <p className="om-muted">{t('Sign in to view your plan')}</p>
+                  </div>
+                  <div className="om-card">
+                    <span className="om-muted">{t('Available balance')}</span>
+                    <h3 className="om-title">—</h3>
+                    <p className="om-muted">{t('Sign in to view usage')}</p>
+                  </div>
+                </div>
+              )}
+              {signedIn && account.billingUnavailable && (
+                <div className="om-settings-row">
+                  <p className="om-muted">
+                    {t(account.billingError?.status === 403
+                      ? 'The billing service declined this request. Open Manage subscription to check your plan in OpenDesign.'
+                      : noAvailableModels
+                        ? "Couldn't load your plan and balance. No media models are currently available for this workspace — check or upgrade your plan in OpenDesign."
+                        : "Couldn't load your plan and balance. Account models are unaffected and can be used as usual.")}
+                  </p>
+                  <Button variant="ghost" className="om-button h-auto" disabled={refreshing} aria-busy={refreshing} onClick={() => void refreshBilling()}>
+                    <RemixIcon name={refreshing ? 'loader-4-line' : 'refresh-line'} size={15} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />
+                    {t('Refresh')}
+                  </Button>
+                </div>
+              )}
+              {signedIn && account.billingUnavailable && !upgradeGuide && (
                 <a className="om-button" {...subscriptionLink('openmotion_manage_subscription', 'manage_subscription')}>
                   {t('Manage subscription')}<RemixIcon name="external-link-line" size={15} />
                 </a>
-                {desktopBillingHint}
-              </>
-            )}
-          </section>
+              )}
+              {signedIn && (!upgradeGuide || showBlackFridayUpgradeCard) && desktopBillingHint}
+            </section>
+          ) : (
+            <>
+              {signedIn && (
+                <section className="om-card om-account-summary">
+                  <div>
+                    <h2 className="om-subtitle">{t(isDevMode ? 'Local developer session' : 'Connected to OpenDesign')}</h2>
+                    <p className="om-muted">
+                      {t(isDevMode
+                        ? 'Running in local development mode with the default local workspace.'
+                        : 'Signed in via OpenDesign OIDC. Your workspace, personal access tokens and model gateway stay in sync.')}
+                    </p>
+                    {(displayPlanName || displayBalance || (showWorkspaces && account.activeWorkspace)) && (
+                      <div className="om-settings-tags">
+                        {displayPlanName && (
+                          <span className="om-badge" data-active="true" data-account-plan>{displayPlanName}</span>
+                        )}
+                        {displayBalance && (
+                          <span className="om-badge" data-account-balance>{t('Available balance')} · {displayBalance}</span>
+                        )}
+                        {showWorkspaces && account.activeWorkspace && (
+                          <>
+                            <span className="om-badge">{account.activeWorkspace.name}</span>
+                            <span className="om-badge">{t(account.activeWorkspace.role)}</span>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {(openSubscription || !isDevMode) && (
+                    <div className="om-settings-actions">
+                      {openSubscription && (
+                        <Button variant="ghost" className="om-button h-auto" onClick={openSubscription}>
+                          {t('Subscription & usage')}<RemixIcon name="arrow-right-line" size={15} />
+                        </Button>
+                      )}
+                      {!isDevMode && (
+                        <Button variant="ghost" className="om-button h-auto" onClick={() => void signOut()} disabled={busy}>
+                          {t('Sign out')}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
 
-          <section className="om-card om-settings-row">
-            <div>
-              <h2 className="om-subtitle">{t('Unified model gateway')}</h2>
-              <p className="om-muted">{t('All image, video, speech and music generation routes through the OpenDesign platform gateway. No third-party API keys are required.')}</p>
-            </div>
-            {openProviders && (
-              <Button variant="ghost" className="om-button h-auto" onClick={openProviders}>
-                {t('Model gateway')}<RemixIcon name="arrow-right-line" size={15} />
-              </Button>
-            )}
-          </section>
+              <section className="om-card om-settings-row">
+                <div>
+                  <h2 className="om-subtitle">{t('Unified model gateway')}</h2>
+                  <p className="om-muted">{t('All image, video, speech and music generation routes through the OpenDesign platform gateway. No third-party API keys are required.')}</p>
+                </div>
+                {openProviders && (
+                  <Button variant="ghost" className="om-button h-auto" onClick={openProviders}>
+                    {t('Model gateway')}<RemixIcon name="arrow-right-line" size={15} />
+                  </Button>
+                )}
+              </section>
+
+              {signedIn && activeWorkspace && showWorkspaces && (
+                <section className="om-card min-w-0" aria-label={t('Workspaces')}>
+                  <div className="om-preference-row">
+                    <h2 className="om-subtitle">{t('Workspaces')}</h2>
+                    <div className="om-label w-full min-w-0 sm:w-1/2">
+                      {canSwitchWorkspace ? (
+                        <Select
+                          label={t('Switch workspace')}
+                          value={activeWorkspace.id}
+                          options={workspaces.map(ws => ({ value: ws.id, label: ws.name, description: `${ws.slug} · ${t(ws.role)}` }))}
+                          disabled={switchingWorkspace}
+                          onCommit={switchWorkspace}
+                        />
+                      ) : <strong className="wrap-anywhere">{activeWorkspace.name}</strong>}
+                      <span className="om-muted wrap-anywhere" aria-live="polite">
+                        {switchingWorkspace ? t('Switching…') : `${activeWorkspace.slug} · ${t(activeWorkspace.role)}`}
+                      </span>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {signedIn && (
+                <section id="account-connections" className="om-settings-section" aria-label={t('Connected applications')}>
+                  <div className="om-settings-row">
+                    <div>
+                      <h2 className="om-subtitle">{t('Connected applications')}</h2>
+                      <p className="om-muted">{t('External MCP agents (such as Codex or Claude Code) authorized to connect to your OpenDesign Workbench. Revoking an app immediately invalidates all of its access and refresh tokens.')}</p>
+                    </div>
+                    <Tooltip label={t('Refresh connections')} wrap>
+                      <IconButton
+                        variant="ghost"
+                        className="motion-icon-button"
+                        aria-label={t('Refresh connections')}
+                        onClick={() => void loadConnections()}
+                        icon={<RemixIcon name="refresh-line" size={17} />}
+                      />
+                    </Tooltip>
+                  </div>
+                  <div className="om-card om-card-stack">
+                    {!connections || connections.length === 0 ? (
+                      <p className="om-muted">{t('No connected applications yet.')}</p>
+                    ) : (
+                      connections.map(conn => (
+                        <div className="om-preference-row" key={conn.clientId}>
+                          <div>
+                            <strong>{conn.clientName}</strong>
+                            <p className="om-muted">
+                              {conn.redirectHost} · {t('Authorized')}: {formatDate(conn.firstAuthorizedAt)} · {t('Last used')}: {formatDate(conn.lastUsedAt)}
+                            </p>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            className="om-button h-auto"
+                            disabled={revokingClientId === conn.clientId}
+                            onClick={() => void revokeConnection(conn.clientId)}
+                          >
+                            {t(revokingClientId === conn.clientId ? 'Revoking…' : 'Revoke')}
+                          </Button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {signedIn && (
+                <WorkspaceTokens
+                  key={`${account.userId ?? account.user?.email ?? ''}:${activeWorkspace?.id ?? ''}`}
+                  switchingWorkspace={switchingWorkspace}
+                  showToast={toast.showToast}
+                />
+              )}
+            </>
+          )}
         </>
       )}
       <StudioToastViewport {...toast} />
