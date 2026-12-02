@@ -4,8 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { gameGenres, type GameGenre } from '../../../../shared/game-contract';
 import { useI18n } from '../../i18n/I18n';
 import { RemixIcon } from '../../icons/RemixIcons';
-import { isTopEarningGame, type GameCardWithMeta } from './gameCatalog';
-import { marketGenreLabels } from './gameSearch';
+import { genreLabels, isTopEarningGame, type GameCardWithMeta } from './gameCatalog';
 
 export type MarketCategory = GameGenre | 'all' | 'top-earning' | 'portrait' | 'mine';
 export type MarketSort = 'relevance' | 'plays' | 'newest';
@@ -44,7 +43,7 @@ export function GameMarketBar({
     // Leaderboards belongs here when its dedicated view is available.
     { id: 'top-earning', label: 'Top Earning', count: published.filter(isTopEarningGame).length },
     ...(mine ? [{ id: 'mine' as const, label: 'My games', count: mine.length }] : []),
-    ...gameGenres.map(id => ({ id, label: marketGenreLabels[id], count: published.filter(game => game.genre === id).length })),
+    ...gameGenres.map(id => ({ id, label: genreLabels[id], count: published.filter(game => game.genre === id).length })),
     { id: 'portrait', label: 'Playable ads', count: published.filter(game => game.orientation === 'portrait').length },
   ];
 

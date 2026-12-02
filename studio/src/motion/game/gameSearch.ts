@@ -5,12 +5,9 @@ import {
   scoreSearchDocument,
   type SearchDocumentInput,
 } from '../../../../shared/fuzzy-search';
-import { compareGameCatalogOrder, type GameCard, type GameGenre } from '../../../../shared/game-contract';
+import { compareGameCatalogOrder, type GameCard } from '../../../../shared/game-contract';
 import type { Translate } from '../../i18n/messages';
 import { genreLabels, isTopEarningGame, TOP_EARNING_TAG } from './gameCatalog';
-
-// Match OpenGame's market vocabulary without changing the landing/composer genre labels.
-export const marketGenreLabels: Record<GameGenre, string> = { ...genreLabels, story: 'Visual novel' };
 
 export type GameSearchFallbackKind = 'none' | 'cross-category' | 'similar' | 'popular';
 
@@ -40,11 +37,10 @@ export function buildGameSearchDoc(game: GameCard, locale: string, t: Translate)
   return {
     id: game.id,
     title: game.i18n?.[locale]?.title ?? game.title,
-    subtitle: t(marketGenreLabels[game.genre] ?? game.genre),
+    subtitle: t(genreLabels[game.genre] ?? game.genre),
     description: game.i18n?.[locale]?.description ?? game.description,
     tags: [
       game.genre,
-      marketGenreLabels[game.genre] ?? game.genre,
       genreLabels[game.genre] ?? game.genre,
       ...(game.style ? [game.style] : []),
       ...(game.setting ? [game.setting] : []),
