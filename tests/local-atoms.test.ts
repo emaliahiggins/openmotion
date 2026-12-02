@@ -25,9 +25,11 @@ import {
   createSerialMutationQueue,
   defaultCodeSignatureVerifier,
   evaluateWindowsAuthenticodeResult,
+  parseJsonMcpEntry,
   parseMacOsCodesignTeamId,
   parseTomlMcpEntry,
   resolveWindowsCmdShimInvocation,
+  upsertJsonMcpEntry,
   upsertTomlMcpEntry,
   type CommandRunnerInput,
 } from '../packages/local-atoms/index.ts';
@@ -1456,6 +1458,48 @@ describe('Security & robustness regressions (PR #1001 review)', () => {
       if (process.platform !== 'win32') {
         assert.equal(statSync(claudePath).mode & 0o777, 0o600);
       }
+    }
+  });
+
+  it('treats Antigravity legacy serverUrl JSON entries as remote MCP entries', () => {
+    const antigravityJson = `${JSON.stringify(
+      {
+        mcpServers: {
+          openmotion: { disabled: false, serverUrl: 'https://app.open-design.ai/mcp' },
+          other: { command: 'node', args: ['server.js'] },
+        },
+      },
+      null,
+      2,
+    )}\n`;
+
+    const parsed = parseJsonMcpEntry(antigravityJson, 'mcpServers', 'openmotion');
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) assert.equal(parsed.entry?.url, 'https://app.open-design.ai/mcp');
+
+    const sameUrl = upsertJsonMcpEntry(
+      antigravityJson,
+      'mcpServers',
+      { serverName: 'openmotion', url: 'https://app.open-design.ai/mcp' },
+      'abort',
+    );
+    assert.equal(sameUrl.ok, true);
+    if (sameUrl.ok) {
+      const servers = JSON.parse(sameUrl.content).mcpServers;
+      assert.deepEqual(servers.openmotion, { disabled: false, type: 'http', url: 'https://app.open-design.ai/mcp' });
+      assert.deepEqual(servers.other, { command: 'node', args: ['server.js'] });
+    }
+
+    const differentUrl = upsertJsonMcpEntry(
+      antigravityJson,
+      'mcpServers',
+      { serverName: 'openmotion', url: 'https://staging.open-design.ai/mcp' },
+      'abort',
+    );
+    assert.equal(differentUrl.ok, false);
+    if (!differentUrl.ok) {
+      assert.equal(differentUrl.code, 'CONFLICT');
+      assert.equal(differentUrl.existingUrl, 'https://app.open-design.ai/mcp');
     }
   });
 

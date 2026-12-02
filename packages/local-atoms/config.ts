@@ -165,6 +165,16 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * Reads the remote endpoint of a JSON MCP entry. `url` is the common key; Antigravity's
+ * `agy mcp add` and older Antigravity builds write the legacy `serverUrl` key instead.
+ */
+function readJsonMcpEntryUrl(entry: Record<string, unknown>): string | undefined {
+  if (typeof entry.url === 'string') return entry.url;
+  if (typeof entry.serverUrl === 'string') return entry.serverUrl;
+  return undefined;
+}
+
 function writeAtomicFile(targetPath: string, content: string): void {
   const dir = path.dirname(targetPath);
   mkdirSync(dir, { recursive: true });
@@ -228,7 +238,7 @@ export function parseJsonMcpEntry(
     return { ok: true, entry: undefined };
   }
 
-  const url = typeof rawEntry.url === 'string' ? rawEntry.url : undefined;
+  const url = readJsonMcpEntryUrl(rawEntry);
   const transport =
     typeof rawEntry.type === 'string'
       ? rawEntry.type
@@ -297,7 +307,7 @@ export function upsertJsonMcpEntry(
   const desiredTransport = value.transport ?? 'http';
   const existing = cursor[value.serverName];
   if (isPlainRecord(existing)) {
-    const existingUrl = typeof existing.url === 'string' ? existing.url : undefined;
+    const existingUrl = readJsonMcpEntryUrl(existing);
     const existingTransport =
       typeof existing.type === 'string'
         ? existing.type
@@ -331,8 +341,12 @@ export function upsertJsonMcpEntry(
         url: value.url,
       };
     } else {
+      // Antigravity (`agy mcp add`) writes the legacy `serverUrl` key; normalise it to `url`
+      // so the entry never carries two disagreeing endpoint fields.
+      const rest: Record<string, unknown> = { ...existing };
+      delete rest.serverUrl;
       cursor[value.serverName] = {
-        ...existing,
+        ...rest,
         type: desiredTransport,
         url: value.url,
       };

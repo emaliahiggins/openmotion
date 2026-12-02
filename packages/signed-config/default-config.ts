@@ -162,7 +162,7 @@ export function createBundledDefaultConfigPayload(
         agentId: 'antigravity',
         displayName: 'Antigravity MCP Configuration',
         fileFormat: 'json',
-        homeRelativePath: '.gemini/antigravity/mcp_config.json',
+        homeRelativePath: '.gemini/config/mcp_config.json',
         fieldType: 'remote_mcp_entry',
         sectionPath: 'mcpServers',
       },

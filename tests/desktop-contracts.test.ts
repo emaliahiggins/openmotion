@@ -209,7 +209,7 @@ test('Declarative MCP config path bounds allow mainstream agent configs and bloc
     ['.cursor/mcp.json', 'json'],
     ['.codeium/windsurf/mcp_config.json', 'json'],
     ['.config/opencode/opencode.json', 'json'],
-    ['.gemini/antigravity/mcp_config.json', 'json'],
+    ['.gemini/config/mcp_config.json', 'json'],
     ['.codex/config.toml', 'toml'],
   ] as const) {
     assert.equal(isAllowedMcpConfigRelativePath(safe[0], safe[1]), true, `Expected safe path: ${safe[0]}`);
