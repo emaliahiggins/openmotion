@@ -5,7 +5,6 @@ import type { CloudAccountSummary } from './AccountSettings';
 import { campaignPricingHref, newCampaignEntryId } from './campaignAttribution';
 import { clearPrivateSwrCache } from './swrCache';
 import { trackMotion } from './tracking';
-import { clearUpgradeIntent } from './upgradeResume';
 import { syncMotionTrackingIdentity } from './trackingIdentity';
 
 export const GOOGLE_GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client' as const;
@@ -999,8 +998,6 @@ export function useMotionGoogleOneTap({
             // unknown tiers stay signed in on the current page.
             const planTier = normalizeDesktopHandoffPlanTier(data.planTier);
             const redirectToPricing = planTier === 'free' || planTier === 'go';
-            // One Tap already takes Free and Go to Pricing; a saved upgrade step must not open the modal on top of it.
-            if (redirectToPricing) clearUpgradeIntent();
 
             const successTracked = trackMotion('onetap_login_success', {
               surface: 'motion_web',
