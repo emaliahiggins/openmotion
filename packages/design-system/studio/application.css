@@ -543,9 +543,14 @@
   [data-motion-studio] .om-card[data-interactive] { transition: background-color var(--motion-duration-fast), border-color var(--motion-duration-fast); }
   [data-motion-studio] .om-progress > span { transition: transform var(--motion-duration-normal) var(--motion-ease-out); }
   [data-motion-studio] .om-content-enter { animation: om-content-enter var(--motion-duration-normal) var(--motion-ease-out); }
+  [data-motion-studio] .om-route-surface:not([hidden]) { animation: om-route-surface-enter var(--motion-duration-fast) var(--motion-ease-out); }
   [data-motion-studio] .om-busy-icon { animation: om-busy-spin var(--motion-duration-loading) linear infinite; }
 }
 @keyframes om-content-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes om-route-surface-enter {
+  from { opacity: 0; transform: translateY(var(--motion-space-4)); }
+  to { opacity: 1; transform: translateY(0); }
+}
 @keyframes om-busy-spin { to { transform: rotate(360deg); } }
 
 [data-motion-studio] .om-artwork-type { font-size: var(--motion-text-title); }
