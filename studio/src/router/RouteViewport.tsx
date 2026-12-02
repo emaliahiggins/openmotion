@@ -496,6 +496,7 @@ export function RouteViewport({
         <div className="om-skills-host">
           <RouteSurface>
             <LazySuperAgentPromptPage
+              onOpenMcpPage={() => openMcp(undefined, undefined, true)}
               onOpenGameStudio={() => {
                 const gameStudio = findTechniqueStudio('game');
                 if (gameStudio) navigatePage({ specialty: gameStudio, skill: null, templates: false });

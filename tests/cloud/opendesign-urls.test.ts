@@ -6,8 +6,8 @@ import {
   deriveOpenDesignConsoleUrlFromOrigin,
   deriveOpenDesignOriginFromHostname,
   deriveOpenDesignPricingOrigin,
-} from '../shared/opendesign-urls.ts';
-import { parseConfig } from '../src/infra/config.ts';
+} from '../../shared/opendesign-urls.ts';
+import { parseConfig } from '../../src/infra/config.ts';
 
 const baseDevEnv = (overrides: Record<string, string | undefined> = {}): NodeJS.ProcessEnv => ({
   DATABASE_URL: 'postgres://user:pass@127.0.0.1:5432/openmotion',

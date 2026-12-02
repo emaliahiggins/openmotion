@@ -41,7 +41,7 @@ export function createAccountRoutes(deps: AccountRoutesDeps): Hono<AuthEnv> {
         deps.authStore.findWorkspaceById(auth.workspaceId),
         deps.authStore.listUserWorkspaces(auth.userId),
         deps.gateway.getBillingSummary
-          ? deps.gateway.getBillingSummary(gatewayCtx, { refresh })
+          ? deps.gateway.getBillingSummary(gatewayCtx, { refresh, includeQuota: true })
           : Promise.resolve(null),
         deps.gateway.listMediaModels(gatewayCtx, { refresh }).catch(() => null),
       ]);

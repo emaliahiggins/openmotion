@@ -130,7 +130,7 @@ export interface PlatformModelGateway {
   ): Promise<ReadableStream<Uint8Array>>;
   getBillingSummary?(
     ctx: GatewayCallContext,
-    options?: { refresh?: boolean },
+    options?: { refresh?: boolean; includeQuota?: boolean },
   ): Promise<GatewayBillingSummary>;
   transcribeAudio?(
     ctx: GatewayCallContext,

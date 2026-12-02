@@ -6,7 +6,7 @@ import { studioEvents } from '../../../tracking/events.ts';
 import { validProperties } from '../../../tracking/core.ts';
 import { Menu } from '../components/ui/Menu';
 import { I18nProvider } from '../i18n/I18n';
-import { BalanceMenuItem, BalanceRing, formatBalance, planLabel, quotaShare } from './BalanceEntry';
+import { BalanceMenuItem, BalanceRing, formatBalance, isDisplayablePlan, planLabel, quotaShare } from './BalanceEntry';
 import { trackMotion } from './tracking';
 
 vi.mock('./tracking', () => ({ trackMotion: vi.fn(async () => 'queued') }));
@@ -73,9 +73,19 @@ it('falls back to the wallet balance left, with no bar, when the plan has no quo
   expect(item.querySelector('[style*="width"]')).toBeNull();
 });
 
-it('names the plan under the account name', () => {
+it('names the plan under the account name and filters internal placeholder tiers', () => {
   const t = (message: string, values?: Record<string, string | number>) => ({ 'Free plan': '免费版', '{plan} plan': `${values?.plan} 套餐` })[message] ?? message;
+  expect(isDisplayablePlan('free')).toBe(true);
+  expect(isDisplayablePlan('plus')).toBe(true);
+  expect(isDisplayablePlan('unknown')).toBe(false);
+  expect(isDisplayablePlan('cloud')).toBe(false);
+  expect(isDisplayablePlan('  ')).toBe(false);
+  expect(isDisplayablePlan(null)).toBe(false);
+  expect(isDisplayablePlan(undefined)).toBe(false);
   expect(planLabel('free', t)).toBe('免费版');
   expect(planLabel('plus', t)).toBe('Plus 套餐');
   expect(planLabel('Pro', t)).toBe('Pro 套餐');
+  expect(planLabel('free', t, { suffix: false })).toBe('免费版');
+  expect(planLabel('plus', t, { suffix: false })).toBe('Plus');
+  expect(planLabel('Pro', t, { suffix: false })).toBe('Pro');
 });

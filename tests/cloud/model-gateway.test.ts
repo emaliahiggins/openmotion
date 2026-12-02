@@ -845,14 +845,17 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
     assert.equal(plusCatalogBody.models.length, 0);
   });
 
-  it('fetches best-effort Design Plan quota alongside billing summary without degrading plan or balance on snapshot failure', async () => {
+  it('skips billing snapshot by default, fetches Design Plan quota only when includeQuota is true, and degrades cleanly on snapshot failure or timeout', async () => {
+    const requestedUrls: string[] = [];
     const gateway = new OpenDesignModelGateway({
       apiUrl: 'https://amr-api.open-design.ai',
       linkUrl: 'https://amr-link.open-design.ai',
       internalToken: 'test-token',
       billingSyncEnabled: true,
       fetcher: async (url) => {
-        if (String(url).includes('/api/internal/billing/summary/usr_1')) {
+        const urlStr = String(url);
+        requestedUrls.push(urlStr);
+        if (urlStr.includes('/api/internal/billing/summary/usr_1')) {
           return new Response(
             JSON.stringify({
               membershipTier: 'plus',
@@ -862,7 +865,7 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
         }
-        if (String(url).includes('/api/v1/workspaces/ws_ext_1/billing/snapshot')) {
+        if (urlStr.includes('/api/v1/workspaces/ws_ext_1/billing/snapshot')) {
           return new Response(
             JSON.stringify({
               schemaVersion: 1,
@@ -879,19 +882,37 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
       },
     });
 
-    const summary = await gateway.getBillingSummary({
+    const ctx = {
       workspaceId: 'ws-local',
       appUserId: 'usr_1',
       externalWorkspaceId: 'ws_ext_1',
-    });
-    assert.equal(summary.plan, 'plus');
-    assert.equal(summary.balanceUsd, '85.00');
-    assert.equal(summary.mediaEntitlement, 'included');
-    assert.deepEqual(summary.quota, {
+    };
+
+    // Default (includeQuota omitted/false) skips /billing/snapshot completely.
+    const defaultSummary = await gateway.getBillingSummary(ctx);
+    assert.equal(defaultSummary.plan, 'plus');
+    assert.equal(defaultSummary.balanceUsd, '85.00');
+    assert.equal(defaultSummary.mediaEntitlement, 'included');
+    assert.equal(defaultSummary.quota, undefined);
+    assert.equal(
+      requestedUrls.some((u) => u.includes('/billing/snapshot')),
+      false,
+    );
+
+    // Explicit includeQuota: true fetches /billing/snapshot and populates quota.
+    const summaryWithQuota = await gateway.getBillingSummary(ctx, { includeQuota: true });
+    assert.equal(summaryWithQuota.plan, 'plus');
+    assert.equal(summaryWithQuota.balanceUsd, '85.00');
+    assert.equal(summaryWithQuota.mediaEntitlement, 'included');
+    assert.deepEqual(summaryWithQuota.quota, {
       kind: '7d',
       remainingPercent: 62,
       resetsAt: '2026-12-02T00:00:00Z',
     });
+    assert.equal(
+      requestedUrls.filter((u) => u.includes('/billing/snapshot')).length,
+      1,
+    );
 
     // When the snapshot endpoint fails, plan and balance still succeed and quota is simply omitted.
     const degraded = new OpenDesignModelGateway({
@@ -914,15 +935,54 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
       },
     });
 
-    const fallback = await degraded.getBillingSummary({
-      workspaceId: 'ws-local',
-      appUserId: 'usr_1',
-      externalWorkspaceId: 'ws_ext_1',
-    });
+    const fallback = await degraded.getBillingSummary(ctx, { includeQuota: true });
     assert.equal(fallback.plan, 'pro');
     assert.equal(fallback.balanceUsd, '42.50');
     assert.equal(fallback.quota, undefined);
     assert.equal(fallback.unavailable, undefined);
+
+    // When /billing/snapshot hangs past the bounded timeout, it aborts and falls back to null without stalling summary.
+    let snapshotAborted = false;
+    const slowSnapshot = new OpenDesignModelGateway({
+      apiUrl: 'https://amr-api.open-design.ai',
+      linkUrl: 'https://amr-link.open-design.ai',
+      internalToken: 'test-token',
+      billingSyncEnabled: true,
+      billingSnapshotTimeoutMs: 40,
+      fetcher: async (url, init) => {
+        if (String(url).includes('/api/internal/billing/summary/usr_1')) {
+          return new Response(
+            JSON.stringify({
+              membershipTier: 'plus',
+              totalAvailableCreditsUsd: '19.00',
+              subscriptionEntitlementStatus: 'active',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return await new Promise<Response>((_resolve, reject) => {
+          const onAbort = () => {
+            snapshotAborted = true;
+            reject(init?.signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+          };
+          if (init?.signal?.aborted) {
+            onAbort();
+            return;
+          }
+          init?.signal?.addEventListener('abort', onAbort, { once: true });
+        });
+      },
+    });
+
+    const startedAt = Date.now();
+    const timedOut = await slowSnapshot.getBillingSummary(ctx, { includeQuota: true });
+    const elapsedMs = Date.now() - startedAt;
+    assert.equal(snapshotAborted, true);
+    assert.ok(elapsedMs < 1_000, `expected bounded snapshot timeout, took ${elapsedMs}ms`);
+    assert.equal(timedOut.plan, 'plus');
+    assert.equal(timedOut.balanceUsd, '19.00');
+    assert.equal(timedOut.quota, undefined);
+    assert.equal(timedOut.unavailable, undefined);
   });
 
   it('evicts session, AMR identity, and model catalog caches on Free -> Plus workspace switch so media models immediately reflect Plus entitlement', async () => {
@@ -1040,6 +1100,7 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
 
     const seenMediaRequests: Array<{ workspaceId: string | null; memberId: string | null }> = [];
     const seenBillingUrls: string[] = [];
+    const seenSnapshotUrls: string[] = [];
     const gateway = new OpenDesignModelGateway({
       apiUrl: 'https://amr-api.open-design.ai',
       linkUrl: 'https://amr-link.open-design.ai',
@@ -1075,6 +1136,17 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
               membershipTier: isPlus ? 'plus' : null,
               subscriptionEntitlementStatus: isPlus ? 'active' : null,
               totalAvailableCreditsUsd: isPlus ? '223.41' : '0.00',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (parsed.pathname.endsWith('/billing/snapshot')) {
+          seenSnapshotUrls.push(urlStr);
+          return new Response(
+            JSON.stringify({
+              schemaVersion: 1,
+              workspaceId: parsed.pathname.split('/')[4],
+              designPlanWindows: [],
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
           );
@@ -1156,10 +1228,15 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
       ['opendesign:gpt-image-2', 'opendesign:wan-2.7'],
     );
 
+    const snapshotCountBeforeStatus = seenSnapshotUrls.length;
+    assert.equal(snapshotCountBeforeStatus, 2);
+
     const plusStatusRes = await app.request('/motion-api/models/status?refresh=true', {
       headers: cookieHeaders,
     });
     assert.equal(plusStatusRes.status, 200);
+    // /motion-api/models/status must skip /billing/snapshot completely.
+    assert.equal(seenSnapshotUrls.length, snapshotCountBeforeStatus);
     const plusStatus = (await plusStatusRes.json()) as {
       providers: Array<{ available: boolean; plan?: string; mediaEntitlement?: string }>;
     };

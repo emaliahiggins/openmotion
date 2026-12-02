@@ -15,11 +15,25 @@ export function formatBalance(balance: string) {
   return value === null ? `$${balance}` : `$${value.toFixed(2)}`;
 }
 
-/** The plan's display name: `free` becomes the Free plan; other tiers are capitalised, as the account service names them. */
-export function planLabel(plan: string, t: (message: string, values?: Record<string, string | number>) => string) {
+/** Whether a plan tier string is a concrete user-facing tier rather than an internal fallback (`unknown` / `cloud`). */
+export function isDisplayablePlan(plan?: string | null): plan is string {
+  const normalized = plan?.trim().toLowerCase();
+  return Boolean(normalized && normalized !== 'unknown' && normalized !== 'cloud');
+}
+
+/**
+ * The plan's display name: `free` becomes the Free plan; other tiers are capitalised,
+ * optionally formatted with the `{plan} plan` suffix (default: `true`).
+ */
+export function planLabel(
+  plan: string,
+  t: (message: string, values?: Record<string, string | number>) => string,
+  options?: { suffix?: boolean },
+) {
   const name = plan.trim();
   if (!name || name.toLowerCase() === 'free') return t('Free plan');
-  return t('{plan} plan', { plan: name.charAt(0).toUpperCase() + name.slice(1) });
+  const capitalized = name.charAt(0).toUpperCase() + name.slice(1);
+  return options?.suffix === false ? capitalized : t('{plan} plan', { plan: capitalized });
 }
 
 /** Share of the Design Plan quota left, 0–1, from the account's tightest quota window; null when there is none. */

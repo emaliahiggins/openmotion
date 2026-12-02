@@ -27,7 +27,7 @@ import { setObservabilityContext } from '@openmotion/observability/browser';
 
 import { CreativeNavigation, type CreativeNavigationProps } from './CreativeNavigation';
 import type { CreativePage } from './exploreTracking';
-import { AccountAvatar, BalanceMenuItem, planLabel, quotaShare } from './BalanceEntry';
+import { AccountAvatar, BalanceMenuItem, isDisplayablePlan, planLabel, quotaShare } from './BalanceEntry';
 import balanceStyles from './BalanceEntry.module.css';
 import { PricingEntry } from './PricingEntry';
 import { WorkspaceResourceActions } from './WorkspaceResourceActions';
@@ -177,15 +177,10 @@ export function ApplicationAccountMenu({ settings, openSettings, trackingPage }:
   const userName = account?.user?.name?.trim() || account?.user?.email?.trim() || t('Account');
   const isDevMode = account?.authMode === 'dev';
   const avatarInitial = avatarSegmenter.segment(userName)[Symbol.iterator]().next().value?.segment;
-  const normalizedPlan = account?.plan?.trim().toLowerCase();
-  const hasDisplayPlan = Boolean(
-    signedIn &&
-    !account?.billingUnavailable &&
-    normalizedPlan &&
-    normalizedPlan !== 'unknown' &&
-    normalizedPlan !== 'cloud',
-  );
-  const planText = hasDisplayPlan ? planLabel(account!.plan!, t) : null;
+  const planText =
+    signedIn && !account?.billingUnavailable && isDisplayablePlan(account?.plan)
+      ? planLabel(account.plan, t)
+      : null;
   const balance = signedIn && !account?.billingUnavailable && account?.balance != null ? account.balance : null;
   const quota = signedIn && !account?.billingUnavailable ? account?.quota : undefined;
   const share = quotaShare(quota);

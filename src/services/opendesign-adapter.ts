@@ -34,6 +34,7 @@ const MAX_JSON_BYTES = 16 * 1024 * 1024;
 const MAX_METADATA_BYTES = 2_000_000;
 const MODEL_CACHE_TTL_SEC = 300;
 const DEFAULT_MAX_REF_IMAGE_BYTES = 20 * 1024 * 1024;
+const DEFAULT_BILLING_SNAPSHOT_TIMEOUT_MS = 1_500;
 
 export interface ModelCatalogCache {
   get(key: string): Promise<string | null>;
@@ -60,6 +61,8 @@ export interface OpenDesignGatewayOptions {
   s2sApiKey?: string;
   asrUrl?: string;
   billingSyncEnabled?: boolean;
+  /** Maximum wait for the best-effort `/billing/snapshot` quota fetch (defaults to 1500ms). */
+  billingSnapshotTimeoutMs?: number;
   maxRefImageBytes?: number;
   workspaceHeaderName?: string;
   userHeaderName?: string;
@@ -233,6 +236,7 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
   private readonly internalToken: string;
   private readonly asrUrl?: string;
   private readonly billingSyncEnabled: boolean;
+  private readonly billingSnapshotTimeoutMs: number;
   private readonly maxRefImageBytes: number;
   private readonly workspaceHeaderName: string;
   private readonly userHeaderName: string;
@@ -247,6 +251,8 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
     this.internalToken = options.internalToken ?? options.s2sApiKey ?? '';
     this.asrUrl = options.asrUrl?.replace(/\/$/, '');
     this.billingSyncEnabled = options.billingSyncEnabled ?? false;
+    this.billingSnapshotTimeoutMs =
+      options.billingSnapshotTimeoutMs ?? DEFAULT_BILLING_SNAPSHOT_TIMEOUT_MS;
     this.maxRefImageBytes = options.maxRefImageBytes ?? DEFAULT_MAX_REF_IMAGE_BYTES;
     this.workspaceHeaderName = options.workspaceHeaderName ?? 'x-vela-workspace-id';
     this.userHeaderName = options.userHeaderName ?? 'X-OpenDesign-User-Id';
@@ -853,7 +859,7 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
 
   async getBillingSummary(
     ctx: GatewayCallContext,
-    _options?: { refresh?: boolean },
+    options?: { refresh?: boolean; includeQuota?: boolean },
   ): Promise<GatewayBillingSummary> {
     if (!this.billingSyncEnabled) {
       return {
@@ -864,6 +870,7 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
     }
 
     const signal = ctx.signal ?? new AbortController().signal;
+    const includeQuota = options?.includeQuota === true;
     const snapshotPath = ctx.externalWorkspaceId
       ? `/api/v1/workspaces/${encodeURIComponent(ctx.externalWorkspaceId)}/billing/snapshot`
       : null;
@@ -882,12 +889,16 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
         signal,
       });
       const snapshotPromise =
-        snapshotPath && path !== snapshotPath
-          ? this.requestJson(`${this.apiUrl}${snapshotPath}`, {
-              method: 'GET',
-              headers,
-              signal,
-            }).catch(() => null)
+        includeQuota && snapshotPath && path !== snapshotPath
+          ? this.requestJson(
+              `${this.apiUrl}${snapshotPath}`,
+              {
+                method: 'GET',
+                headers,
+                signal,
+              },
+              this.billingSnapshotTimeoutMs,
+            ).catch(() => null)
           : Promise.resolve(null);
       const [body, snapshotBody] = await Promise.all([summaryPromise, snapshotPromise]);
       const rawBalance =

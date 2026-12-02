@@ -18,6 +18,7 @@ import { notifyProvidersChanged } from './useProviderDirectory';
 import { clearPrivateSwrCache, setPrivateSwrIdentity } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
 import { activeAccountOffer, buildSubscriptionUrl, MULTIMODAL_CAPABILITIES, resolveDefaultConsoleUrl, subscriptionEntryId } from './accountOffer';
+import { isDisplayablePlan, planLabel } from './BalanceEntry';
 import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive, useBlackFridayActive } from './campaignAttribution';
 import { suppressOneTapAfterConfirmedLogout } from './googleOneTap';
 import { ModelAvatar, SettingsError, SettingsLoading } from './settingsPrimitives';
@@ -724,14 +725,8 @@ export function AccountSettings({
   const named = Boolean(name) && name!.toLowerCase() !== email?.toLowerCase();
   const showWorkspaces = workspaces.length > 1;
   const displayPlanName =
-    signedIn && !account?.billingUnavailable && account?.plan
-      ? (() => {
-          const normalized = account.plan.trim().toLowerCase();
-          if (!normalized || normalized === 'unknown' || normalized === 'cloud') return null;
-          return normalized === 'free'
-            ? t('Free plan')
-            : account.plan.trim().charAt(0).toUpperCase() + account.plan.trim().slice(1);
-        })()
+    signedIn && !account?.billingUnavailable && isDisplayablePlan(account?.plan)
+      ? planLabel(account.plan, t, { suffix: false })
       : null;
   const displayBalance =
     signedIn && !account?.billingUnavailable && account?.balance != null
