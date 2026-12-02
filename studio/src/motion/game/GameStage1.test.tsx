@@ -705,7 +705,6 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
     style.textContent = [
       readFileSync(resolve(repoRoot, 'packages/design-system/tokens.css'), 'utf8'),
       readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameStudio.css'), 'utf8'),
-      readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameComposer.css'), 'utf8'),
     ].join('\n');
     document.head.append(style);
     try {
@@ -742,37 +741,30 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
 
       const paperRoot = document.querySelector<HTMLElement>('[data-theme="paper"]')!;
       const paperVars = getComputedStyle(paperRoot);
-      // The composer pickers are OpenGame's popover art grids; check the Art style grid on the paper theme.
-      const stylePill = () => document.querySelector<HTMLButtonElement>('.om-game-hero .om-sa-composer-top-pill[data-menu="game-style"]')!;
-      const artOptions = () => [...document.querySelectorAll<HTMLButtonElement>('.om-sa-mode-popover button.om-sa-game-art-option')];
-      expect(stylePill().textContent).toBe('Art style');
-      // The popover portals out of the studio subtree, as in the app where the theme sits on <html>.
-      document.documentElement.setAttribute('data-motion-ui', '');
-      document.documentElement.setAttribute('data-motion-studio', '');
-      document.documentElement.setAttribute('data-theme', 'paper');
-      await act(async () => stylePill().click());
-      expect(artOptions()).toHaveLength(gameStyles.length);
-      const unselectedBtn = artOptions().find(btn => btn.getAttribute('aria-pressed') === 'false')!;
+      // The landing's genre figures replace the composer genre picker, so check the same pills in the Style menu.
+      const styleChip = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-chip')].find(btn => btn.textContent === 'Style')!;
+      await act(async () => styleChip.click());
+      const genreButtons = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-option')];
+      expect(genreButtons).toHaveLength(gameStyles.length);
+      const unselectedBtn = genreButtons.find(btn => btn.getAttribute('aria-pressed') === 'false')!;
       expect(unselectedBtn).toBeDefined();
-      const restStyle = getComputedStyle(unselectedBtn);
-      expect(restStyle.color).toBe(paperVars.getPropertyValue('--motion-muted').trim());
+      const labelSpan = unselectedBtn.querySelector<HTMLSpanElement>(':scope > span:last-child')!;
+      const restStyle = getComputedStyle(labelSpan);
+      expect(restStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-panel').trim());
+      expect(restStyle.color).toBe(paperVars.getPropertyValue('--motion-strong').trim());
+      expect(restStyle.color).not.toBe('#ffffff');
       expect(restStyle.color).not.toBe('rgb(255, 255, 255)');
 
-      const pickedLabel = unselectedBtn.textContent!;
+      const pickedLabel = unselectedBtn.textContent;
       await act(async () => unselectedBtn.click());
-      // Picking a style closes the menu and names the pill after it; reopen it to inspect the pressed option.
-      expect(stylePill().textContent).toBe(pickedLabel);
-      expect(stylePill().hasAttribute('data-active')).toBe(true);
-      await act(async () => stylePill().click());
-      const pressedBtn = artOptions().find(btn => btn.textContent === pickedLabel)!;
+      // Picking a style closes the menu; reopen it to inspect the pressed pill.
+      await act(async () => styleChip.click());
+      const pressedBtn = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-option')].find(btn => btn.textContent === pickedLabel)!;
       expect(pressedBtn.getAttribute('aria-pressed')).toBe('true');
-      const pressedStyle = getComputedStyle(pressedBtn);
+      const pressedStyle = getComputedStyle(pressedBtn.querySelector<HTMLSpanElement>(':scope > span:last-child')!);
       expect(pressedStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-accent-soft').trim());
-      expect(pressedStyle.color).toBe(paperVars.getPropertyValue('--motion-accent').trim());
+      expect(pressedStyle.borderColor).toBe(paperVars.getPropertyValue('--motion-accent').trim());
     } finally {
-      document.documentElement.removeAttribute('data-motion-ui');
-      document.documentElement.removeAttribute('data-motion-studio');
-      document.documentElement.removeAttribute('data-theme');
       style.remove();
     }
   });
