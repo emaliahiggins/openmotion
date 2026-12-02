@@ -9,7 +9,6 @@ import { buildCloudIntegrationInfo } from '../../../../shared/integration';
 import { CLOUD_ALLOWED_STUDIO_EVENTS } from '../../../../shared/tracking-runtime-config';
 import { validProperties } from '../../../../tracking/core.ts';
 import { studioEvents } from '../../../../tracking/events.ts';
-import { gameStyles } from '../../../../shared/game-contract';
 import { I18nProvider } from '../../i18n/I18n';
 import { setCloudFeatureOverridesForTest } from '../../utils/cloudFeatures';
 import { setCachedCloudDisklessMode } from '../../utils/cloudRuntime';
@@ -741,11 +740,8 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
 
       const paperRoot = document.querySelector<HTMLElement>('[data-theme="paper"]')!;
       const paperVars = getComputedStyle(paperRoot);
-      // The landing's genre figures replace the composer genre picker, so check the same pills in the Style menu.
-      const styleChip = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-chip')].find(btn => btn.textContent === 'Style')!;
-      await act(async () => styleChip.click());
       const genreButtons = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-option')];
-      expect(genreButtons).toHaveLength(gameStyles.length);
+      expect(genreButtons).toHaveLength(6);
       const unselectedBtn = genreButtons.find(btn => btn.getAttribute('aria-pressed') === 'false')!;
       expect(unselectedBtn).toBeDefined();
       const labelSpan = unselectedBtn.querySelector<HTMLSpanElement>(':scope > span:last-child')!;
@@ -755,13 +751,9 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
       expect(restStyle.color).not.toBe('#ffffff');
       expect(restStyle.color).not.toBe('rgb(255, 255, 255)');
 
-      const pickedLabel = unselectedBtn.textContent;
       await act(async () => unselectedBtn.click());
-      // Picking a style closes the menu; reopen it to inspect the pressed pill.
-      await act(async () => styleChip.click());
-      const pressedBtn = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-option')].find(btn => btn.textContent === pickedLabel)!;
-      expect(pressedBtn.getAttribute('aria-pressed')).toBe('true');
-      const pressedStyle = getComputedStyle(pressedBtn.querySelector<HTMLSpanElement>(':scope > span:last-child')!);
+      expect(unselectedBtn.getAttribute('aria-pressed')).toBe('true');
+      const pressedStyle = getComputedStyle(labelSpan);
       expect(pressedStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-accent-soft').trim());
       expect(pressedStyle.borderColor).toBe(paperVars.getPropertyValue('--motion-accent').trim());
     } finally {

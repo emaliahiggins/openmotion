@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** A temporary, silent player layered over the retained gallery poster. */
-export function AssetHoverVideo({ src, className = 'om-asset-hover-video' }: { src: string; className?: string }) {
+export function AssetHoverVideo({ src }: { src: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false), [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -24,7 +24,7 @@ export function AssetHoverVideo({ src, className = 'om-asset-hover-video' }: { s
       element.load();
     };
   }, [src, failed]);
-  return <video ref={video} className={className} muted loop playsInline preload="none" aria-hidden="true"
+  return <video ref={video} className="om-asset-hover-video" muted loop playsInline preload="none" aria-hidden="true"
     style={{ visibility: playing && !failed ? 'visible' : 'hidden' }}
     onPlaying={() => setPlaying(true)} onError={() => setFailed(true)} />;
 }
