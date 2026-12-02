@@ -7,7 +7,7 @@
  * is published to the game market where anyone can play it and remix it.
  */
 
-export const gameGenres = ['shooter', 'platformer', 'story', 'casual', 'racing', 'horror'] as const;
+export const gameGenres = ['shooter', 'platformer', 'story', 'casual', 'racing', 'horror', 'strategy'] as const;
 export const gameStyles = ['pixel', 'minimal', 'ascii', 'voxel', 'anime', '3d'] as const;
 export const gameSettings = ['medieval', 'cyberpunk', 'retro', 'modern', 'space', 'fantasy'] as const;
 
