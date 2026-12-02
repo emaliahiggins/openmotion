@@ -89,11 +89,7 @@
 [data-motion-studio] .om-mcp-h1-logo .om-avatar { font-size: inherit; }
 [data-motion-studio] .om-mcp-h1-logo .om-avatar { background: transparent; border: 0; }
 [data-motion-studio] .om-mcp-h1-logo .om-mcp-generic-icon { color: var(--motion-mcp-hero-badge-ink); }
-.om-mcp-h1-od {
-  background: var(--motion-brand);
-  color: var(--motion-mcp-hero-badge-ink);
-  box-shadow: var(--motion-mcp-hero-od-shadow);
-}
+/* OpenDesign shares the client badge tile so both logos in the headline read as one family. */
 
 /* Dual equal-height 48px Hero CTAs */
 [data-motion-studio] .om-mcp-btn-primary {

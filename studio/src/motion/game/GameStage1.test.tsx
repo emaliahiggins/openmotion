@@ -543,9 +543,8 @@ describe('OpenGame Stage 1 — Game Studio 288+ Market, Guest Zero-Error & Indep
 });
 
 describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => {
-  it('renders static coming-soon card with Configure Cloud MCP and Go to Game Studio shortcuts', async () => {
+  it('renders a plain coming-soon card with Connect my AI tool and Game Studio shortcuts', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(cloudInfo)));
-    const onOpenMcpPage = vi.fn();
     const onOpenGameStudio = vi.fn();
     const onOpenAccountTokens = vi.fn();
     const sent: Array<{ name: string; properties?: Record<string, unknown> }> = [];
@@ -558,7 +557,6 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
         <I18nProvider initialLocale="en">
           <div data-motion-studio="">
             <SuperAgentPromptPage
-              onOpenMcpPage={onOpenMcpPage}
               onOpenGameStudio={onOpenGameStudio}
               onOpenAccountTokens={onOpenAccountTokens}
             />
@@ -569,6 +567,12 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
 
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).not.toContain('Stage 2');
+    // One plain sentence and two actions: no protocol jargon and a single template figure shared with the MCP page.
+    const pageText = document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent ?? '';
+    expect(pageText).toContain('Super Agent is coming soon');
+    expect(pageText).toContain('274+');
+    expect(pageText).not.toContain('MCP');
+    expect(document.querySelectorAll('.om-superagent-prompt-actions button')).toHaveLength(2);
     expect(document.title).toContain('Super Agent');
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-testid="superagent-configure-mcp-btn"]')!.click();

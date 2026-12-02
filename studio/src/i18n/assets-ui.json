@@ -225,7 +225,7 @@
     "Reset {name}": "重置{name}",
     "Creative preferences sent to Codex. The Agent chooses the final output settings.": "这些创作偏好会交给 Codex，最终输出规格由 Agent 决定。",
     "This model uses provider-specific parameters. Add them in Advanced parameters.": "此模型使用供应商专有参数，可在高级参数中填写。",
-    "Provider JSON. Quick controls override matching fields.": "填写供应商参数 JSON，上方控件优先于同名字段。",
+    "Optional, for developers: pass native model provider parameters as JSON. Most people can leave this empty. Settings above win when a field appears in both.": "选填，供开发者使用：以 JSON 格式传入模型供应商的原生参数，一般无需填写。与上方设置重复的字段以上方为准。",
     "Write the words you want spoken.": "输入希望朗读的文字…",
     "Speech text": "朗读文本",
     "Text to speech": "语音合成",
