@@ -261,8 +261,11 @@ export function isInsufficientBalanceError(error: string | null | undefined): bo
 
 let cachedAccountSummary: CloudAccountSummary | null = null;
 const accountSummaryListeners = new Set<(value: CloudAccountSummary | null) => void>();
+let accountRequestSequence = 0;
+let lastPublishedRequest = 0;
 
-function publishAccountSummary(value: CloudAccountSummary | null): void {
+function publishAccountSummary(value: CloudAccountSummary | null, request = ++accountRequestSequence): void {
+  lastPublishedRequest = request;
   cachedAccountSummary = value;
   for (const listener of accountSummaryListeners) {
     listener(value);
@@ -274,12 +277,41 @@ export function resetAccountSummaryCacheForTest(): void {
   publishAccountSummary(null);
 }
 
+export async function refreshAccountSummary(billing: boolean, options?: {
+  notifyAccountChanged?: boolean;
+  isCurrent?: () => boolean;
+}): Promise<CloudAccountSummary | undefined> {
+  const request = ++accountRequestSequence;
+  // Consumers share one account and private cache identity. Compare reads across all of them.
+  const obsolete = () => request < lastPublishedRequest || options?.isCurrent?.() === false;
+  let raw: CloudSummaryApiResponse;
+  try {
+    raw = await gatewayRequest<CloudSummaryApiResponse>('account/summary' + (billing ? '?refresh=true' : ''));
+  } catch (error) {
+    if (obsolete()) return;
+    if ((error as CloudApiError).status !== 401) throw error;
+    setPrivateSwrIdentity(null);
+    const signedOut = { state: 'signed-out', consoleUrl: resolveDefaultConsoleUrl(), authMode: 'oidc' } as const;
+    publishAccountSummary(signedOut, request);
+    return signedOut;
+  }
+  if (obsolete()) return;
+  const account = normalizeAccountSummary(raw);
+  if (account.state === 'signed-in') markAuthenticatedSession(true);
+  const scopeChanged = setPrivateSwrIdentity(account.state === 'signed-in' ? {
+    userId: account.userId ?? account.user?.email ?? 'signed-in',
+    workspaceId: account.activeWorkspace?.id ?? 'default',
+  } : null);
+  publishAccountSummary(account, request);
+  if (scopeChanged || options?.notifyAccountChanged) {
+    window.dispatchEvent(new CustomEvent('motion:account-changed', { detail: { accountSynced: true } }));
+  }
+  return account;
+}
+
 export function useAccountSummary(options?: { eager?: boolean }) {
   const eager = options?.eager ?? true;
   const [account, updateAccountState] = useState<CloudAccountSummary | null>(() => cachedAccountSummary);
-  const updateAccount = useCallback((value: CloudAccountSummary) => {
-    publishAccountSummary(value);
-  }, []);
   useEffect(() => {
     if (cachedAccountSummary !== null) {
       updateAccountState(cachedAccountSummary);
@@ -296,44 +328,18 @@ export function useAccountSummary(options?: { eager?: boolean }) {
   const request = useRef(0);
   const setAccount = useCallback((value: CloudAccountSummary) => {
     request.current++;
-    updateAccount(value);
+    publishAccountSummary(value);
     setError(false);
-  }, [updateAccount]);
+  }, []);
   const refresh = useCallback(async (billing = false, options?: { notifyAccountChanged?: boolean }): Promise<void> => {
     const current = ++request.current;
     try {
-      const raw = await gatewayRequest<CloudSummaryApiResponse>('account/summary' + (billing ? '?refresh=true' : ''));
-      if (current === request.current) {
-        const normalized = normalizeAccountSummary(raw);
-        if (normalized.state === 'signed-in') {
-          markAuthenticatedSession(true);
-        }
-        const scopeChanged = setPrivateSwrIdentity(
-          normalized.state === 'signed-in'
-            ? {
-                userId: normalized.userId ?? normalized.user?.email ?? 'signed-in',
-                workspaceId: normalized.activeWorkspace?.id ?? 'default',
-              }
-            : null,
-        );
-        updateAccount(normalized);
-        if (scopeChanged || options?.notifyAccountChanged) {
-          window.dispatchEvent(new CustomEvent('motion:account-changed', { detail: { accountSynced: true } }));
-        }
-        setError(false);
-      }
-    } catch (err) {
-      if (current !== request.current) return;
-      const apiErr = err as CloudApiError;
-      if (apiErr.status === 401) {
-        setPrivateSwrIdentity(null);
-        updateAccount({ state: 'signed-out', consoleUrl: resolveDefaultConsoleUrl(), authMode: 'oidc' });
-        setError(false);
-        return;
-      }
-      setError(true);
+      const result = await refreshAccountSummary(billing, { ...options, isCurrent: () => current === request.current });
+      if (result && current === request.current) setError(false);
+    } catch {
+      if (current === request.current) setError(true);
     }
-  }, [updateAccount]);
+  }, []);
   useEffect(() => {
     if (eager) void refresh();
     const update = (event: Event) => {

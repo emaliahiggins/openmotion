@@ -9,6 +9,7 @@ import { setCachedCloudDisklessMode } from '../utils/cloudRuntime';
 import { I18nProvider, translate } from '../i18n/I18n';
 import { trackMotion } from './tracking';
 import { subscribeEntitlementModal } from './entitlementModalBus';
+import { resetAccountSummaryCacheForTest } from './AccountSettings';
 import { preloadAllWorkspacePages } from '../router/lazyPages';
 
 vi.mock('./MotionProjectEditor', () => ({ preloadMotionProjectEditor: vi.fn() }));
@@ -81,6 +82,65 @@ it.each([
     expect(requests.some(request => request.includes('POST') && request.includes('/generate'))).toBe(false);
   } finally {
     act(() => root.unmount()); unsubscribe(); container.remove(); sessionStorage.clear(); history.replaceState(null, '', '/');
+  }
+});
+
+it.each([['plus', 'free'], ['free', 'plus']] as const)('uses the current %s plan for image generation when an older %s account summary arrives late', async (plan, stalePlan) => {
+  resetAccountSummaryCacheForTest();
+  setCachedCloudDisklessMode(true);
+  history.replaceState(null, '', '/create/text-to-image');
+  const summary = (plan: 'plus' | 'free') => Response.json({
+    authenticated: true, user: { id, planTier: plan }, activeWorkspace: { id },
+    billing: { plan, mediaEntitlement: plan === 'plus' ? 'included' : 'not-included', balanceUsd: 5 },
+  });
+  const old = Promise.withResolvers<Response>();
+  let reads = 0;
+  const submissions = vi.fn();
+  const image = { id: 'opendesign:seedream-5.5', provider: 'opendesign', modelId: 'seedream-5.5', label: 'Seedream 5.5', modality: 'image', mode: 'text-to-image', source: 'live' };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const { pathname } = new URL(url, location.origin);
+    if (pathname.endsWith('/account/summary')) return ++reads === 1 ? old.promise : summary(plan);
+    if (pathname.endsWith('/models/catalog')) return Response.json({ models: [image], mode: 'opendesign' });
+    if (pathname.endsWith('/models/status')) return Response.json({ providers: [{ id: 'opendesign', available: true, mediaEntitlement: plan === 'plus' ? 'included' : 'not-included', plan }], routes: { image: image.id } });
+    if (pathname.endsWith('/projects')) return Response.json({ projects: [], sessions: [] });
+    if (pathname.endsWith('/phase1/call')) {
+      const { arguments: args } = JSON.parse(String(init?.body));
+      if (args.action === 'generate') {
+        submissions(args);
+        return Response.json({ job: { ...args, id: 'image-job', state: 'queued', model: image, assets: [], createdAt: 1, updatedAt: 1 } });
+      }
+    }
+    return Response.json({ jobs: [], assets: [] });
+  }));
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  const modal = vi.fn();
+  const unsubscribe = subscribeEntitlementModal(modal);
+  try {
+    await act(async () => root.render(<I18nProvider initialLocale="en"><MotionApp /></I18nProvider>));
+    expect(reads).toBeGreaterThan(1);
+    const input = host.querySelector<HTMLTextAreaElement>('.om-asset-composer textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Sunrise');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const hasUpgradeGate = () => host.querySelector('.om-entitlement-gate') !== null;
+    expect(hasUpgradeGate()).toBe(plan === 'free');
+    await act(async () => old.resolve(summary(stalePlan)));
+    expect(hasUpgradeGate()).toBe(plan === 'free');
+    const generate = host.querySelector<HTMLButtonElement>('.om-creation-submit-button')!;
+    expect(generate.disabled).toBe(false);
+    await act(async () => generate.click());
+    if (plan === 'plus') {
+      expect(submissions).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ model: image.id, prompt: 'Sunrise' }));
+      expect(modal).not.toHaveBeenCalled();
+    } else {
+      expect(modal).toHaveBeenCalledExactlyOnceWith({ mode: 'upgrade', hookId: 'studio_free_gate' });
+      expect(submissions).not.toHaveBeenCalled();
+    }
+  } finally {
+    act(() => root.unmount()); host.remove(); unsubscribe(); resetAccountSummaryCacheForTest();
+    setCachedCloudDisklessMode(null); sessionStorage.clear(); history.replaceState(null, '', '/');
   }
 });
 

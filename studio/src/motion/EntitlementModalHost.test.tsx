@@ -6,6 +6,7 @@ import { validProperties } from '../../../tracking/core';
 import { omEvents } from '../../../tracking/events';
 import { EntitlementModalHost } from './EntitlementModalHost';
 import { markExternalCheckoutPending } from './entitlementModalBus';
+import { resetAccountSummaryCacheForTest, useAccountSummary } from './AccountSettings';
 
 const mocks = vi.hoisted(() => ({
   gatewayRequest: vi.fn(),
@@ -35,6 +36,27 @@ async function triggerWindowReturn() {
 }
 
 describe('EntitlementModalHost checkout-return telemetry', () => {
+  it('publishes the refreshed plan to account subscribers on checkout return', async () => {
+    const account = (plan: string) => ({ authenticated: true, user: { id: 'u1' }, billing: { plan } });
+    mocks.gatewayRequest.mockImplementation(async (path: string) => account(path.endsWith('?refresh=true') ? 'plus' : 'free'));
+    function CurrentPlan() {
+      const { account } = useAccountSummary();
+      return <output>{account?.plan}</output>;
+    }
+    const host = document.createElement('div');
+    root = createRoot(host);
+    try {
+      await act(async () => root!.render(<><EntitlementModalHost /><CurrentPlan /></>));
+      expect(host.textContent).toBe('free');
+      markExternalCheckoutPending('studio_free_gate', '11111111-1111-4111-8111-111111111111');
+      await triggerWindowReturn();
+      expect(host.textContent).toBe('plus');
+      expect(mocks.gatewayRequest.mock.calls).toEqual([['account/summary'], ['account/summary?refresh=true']]);
+    } finally {
+      act(() => resetAccountSummaryCacheForTest());
+    }
+  });
+
   it('emits valid entitlement_refresh_result on successful plan refresh and rejects private fields', async () => {
     const entryId = '11111111-1111-4111-8111-111111111111';
     mocks.gatewayRequest.mockResolvedValueOnce({ billing: { plan: 'Go Plus', unavailable: false } });

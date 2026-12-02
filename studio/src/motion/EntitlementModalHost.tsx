@@ -6,7 +6,7 @@ import {
   subscribeEntitlementModal,
   type EntitlementModalRequest,
 } from './entitlementModalBus';
-import { gatewayRequest } from './gatewayClient';
+import { refreshAccountSummary } from './AccountSettings';
 import { notifyProvidersChanged } from './useProviderDirectory';
 
 const LazyEntitlementPromoModal = lazy(() =>
@@ -45,20 +45,14 @@ export function EntitlementModalHost() {
           }));
         };
         try {
-          const summary = await gatewayRequest<{
-            plan?: string | null;
-            billingUnavailable?: boolean;
-            billing?: { plan?: string | null; unavailable?: boolean } | null;
-          }>('account/summary?refresh=true');
+          const summary = await refreshAccountSummary(true, { notifyAccountChanged: true });
           notifyProvidersChanged();
-          window.dispatchEvent(new Event('motion:account-changed'));
-          const unavailable = Boolean(summary?.billing?.unavailable || summary?.billingUnavailable);
-          const rawPlan = summary?.plan ?? summary?.billing?.plan;
+          const rawPlan = summary?.plan;
           const normalized = typeof rawPlan === 'string' && rawPlan.trim()
             ? rawPlan.trim().toLowerCase().replace(/\s+/g, '_')
             : undefined;
           const isPlaceholder = !normalized || normalized === 'cloud' || normalized === 'unknown';
-          if (unavailable || isPlaceholder) {
+          if (summary?.billingUnavailable || isPlaceholder) {
             reportRefresh('failure');
           } else {
             reportRefresh('success', normalized);
