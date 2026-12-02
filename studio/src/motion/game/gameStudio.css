@@ -184,9 +184,6 @@
 .om-game-genre-chip[data-featured] { color: var(--motion-warning); font-weight: var(--motion-weight-semibold); }
 .om-game-genre-chip[data-featured]:hover:not([aria-selected="true"]) { color: var(--motion-warning); background: var(--motion-hover); }
 .om-game-genre-chip[data-featured][aria-selected="true"] { background: linear-gradient(135deg, var(--motion-warning), var(--motion-danger)); color: var(--motion-bg); box-shadow: var(--motion-shadow-sm); }
-/* Leaderboards tab icon, as in OpenGame: three bars with a small sparkle in the top corner. */
-.om-game-tab-rank-icon { position: relative; display: inline-grid; width: 15px; height: 15px; }
-.om-game-tab-rank-icon > svg:last-child { position: absolute; top: -2px; left: -2px; }
 .om-game-trailer { display: grid; gap: var(--motion-space-8); padding: var(--motion-space-12) var(--motion-space-12) 0; }
 /* The one strong call to action after a game is done, like "Turn to video" on an image. */
 .om-game-trailer-cta { justify-content: center; width: 100%; height: 40px; background: var(--motion-accent) !important; color: var(--motion-bg) !important; font-weight: var(--motion-weight-semibold); }

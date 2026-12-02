@@ -44,7 +44,6 @@ async function resolvable(candidates: string[]): Promise<Set<string>> {
     "../motion/game/gameSearchRecovery.css",
     "../motion/game/publishTargets.css",
     "../motion/game/gameComposer.css",
-    "../motion/game/gameLeaderboards.css",
     "../motion/superAgentPromptPage.css",
   ];
   const css = compiled.build(candidates) + hostStyles.map(file => readFileSync(path.join(STYLES_DIR, file), "utf8")).join("\n");
