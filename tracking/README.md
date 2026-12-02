@@ -162,8 +162,10 @@ accepts; an unregistered source would drop the whole attribution), a fresh `od_e
 per click, and `utm_source=openmotion`, `utm_medium=banner|hero|model_hub|header`,
 `utm_campaign=black_friday_2026`. The Pricing page keeps an inbound `od_entry_id` / `od_entry_source` as the
 first touch through checkout. OpenMotion reports `surface_view` (`area=campaign_banner`, `element=banner`,
-`hook_id=bf_banner|bf_hero`) once per page load while each campaign banner or Explore hero is shown, and
-`ui_click` for `claim_offer` and `close_banner` (`area=campaign_banner`, `hook_id=bf_banner|bf_hero`),
+`hook_id=bf_banner|bf_hero`) once per page load while each campaign banner or Explore hero is shown, `surface_view`
+(`area=campaign_banner`, `element=modal`, `hook_id=bf_modal_image` for the flagship game-asset image Black Friday modal,
+with `bf_modal_discount` and `bf_banner` retained for QA preview overrides via `?bf_modal_variant=`), and
+`ui_click` for `claim_offer` and `close_banner` (`area=campaign_banner`, `hook_id=bf_banner|bf_modal_image|bf_modal_discount|bf_hero`),
 `claim_offer` on model hub promo pills (`page_name=model_hub`, `area=hub_hero`, `hook_id=bf_hub`), and
 `open_pricing` (`area=header`, `hook_id=header_pricing`), each with `campaign_id=black_friday_2026` during
 the campaign window. Pricing clicks also send `entry_id`, equal to that click's `od_entry_id`, and trigger

@@ -1,3 +1,4 @@
+import type { EntitlementHookId } from '../../../shared/entitlement-hooks';
 import type { Locale, Translate } from '../i18n/I18n';
 import {
   BLACK_FRIDAY_CAMPAIGN,
@@ -20,7 +21,7 @@ const CLOUD_QUERY_CONTROL_KEYS = new Set([
   'od_device_id', 'od_placement_id', 'od_campaign_id',
   'auth_token', 'token', 'access_token', 'id_token', 'code', 'state', 'od_auth', 'od_flow', 'od_flow_at',
   'redirect', 'return_to', 'email',
-  MAGI2_MODAL_SEEN_PARAM, 'bf_modal_preview',
+  MAGI2_MODAL_SEEN_PARAM, 'bf_modal_preview', 'bf_modal_variant',
 ]);
 
 export const MAGI2_MODAL_COUNTDOWN_CONTEXT = 'magi2 launch modal';
@@ -35,6 +36,86 @@ export const MAGI2_MODAL_COPY_MESSAGES = {
   countdownPrefix: 'Ends in',
   closeLabel: 'Close MAGI-2 launch popup',
 } as const;
+
+export const OPENGAME_IMAGE_MODAL_COPY_MESSAGES = {
+  dialogLabel: 'Black Friday: 7 days unlimited image generation for game assets',
+  eyebrow: '7 Days Unlimited!',
+  headline: 'Game Assets · 7 Days Unlimited Images',
+  description:
+    'Draw characters, scenes and props for your game: an annual **Go Pro or Go Max** plan unlocks **7×24h unlimited GPT Image 2.0, Nano Banana 2 and Seedream 5.5 / 5.0** from purchase, with annual plans **up to 50% OFF** in year one.',
+  cta: 'Start Unlimited',
+  countdownPrefix: 'Ends in',
+  closeLabel: 'Close Black Friday popup',
+} as const;
+
+export const OPENGAME_DISCOUNT_MODAL_COPY_MESSAGES = {
+  dialogLabel: 'Black Friday: up to 50% off plans for game creators',
+  eyebrow: 'Lowest Price of the Year',
+  headline: 'Keep Building Without Running Out of Quota',
+  description:
+    '**7 days unlimited DeepSeek V4.1 Flash**. Annual plans add **7 days unlimited GPT Image 2.0, Nano Banana 2 and Seedream 5.5 / 5.0**, **up to 50% OFF** in year one. Go Pro & Max only.',
+  cta: 'Claim 50% Off',
+  countdownPrefix: 'Ends in',
+  closeLabel: 'Close Black Friday popup',
+} as const;
+
+/**
+ * The 2026-12-01/02 OpenGame modal A/B test (`image_unlimited` vs `annual_discount`) concluded with
+ * `image_unlimited` claiming roughly twice as often, so Cloud defaults to `image_unlimited`
+ * (`hook_id: 'bf_modal_image'`) while keeping checkout on the AMR-registered `od_entry_source`
+ * and retaining `?bf_modal_variant=` for QA previews.
+ */
+export const OPENGAME_MODAL_VARIANTS = ['image_unlimited', 'annual_discount'] as const;
+export type OpenGameModalVariant = (typeof OPENGAME_MODAL_VARIANTS)[number];
+export type Magi2ModalArm = 'magi2' | OpenGameModalVariant;
+export const OPENGAME_MODAL_DEFAULT_VARIANT: OpenGameModalVariant = 'image_unlimited';
+export const OPENGAME_MODAL_VARIANT_PARAM = 'bf_modal_variant';
+
+const MODAL_ARM_HOOK_IDS: Record<Magi2ModalArm, EntitlementHookId> = {
+  magi2: 'bf_banner',
+  image_unlimited: 'bf_modal_image',
+  annual_discount: 'bf_modal_discount',
+};
+
+export function modalArmHookId(arm: Magi2ModalArm): EntitlementHookId {
+  return MODAL_ARM_HOOK_IDS[arm];
+}
+
+function parseOpenGameModalVariant(value: unknown): OpenGameModalVariant | undefined {
+  return (OPENGAME_MODAL_VARIANTS as readonly unknown[]).includes(value)
+    ? (value as OpenGameModalVariant)
+    : undefined;
+}
+
+/** Every visitor gets the winning image-unlimited arm; a preview URL may pin either variant for QA. */
+export function readOpenGameModalVariant(options?: { search?: string }): OpenGameModalVariant {
+  try {
+    const raw = options?.search ?? (typeof window !== 'undefined' ? window.location.search : '');
+    const forced = parseOpenGameModalVariant(new URLSearchParams(raw).get(OPENGAME_MODAL_VARIANT_PARAM));
+    if (forced) return forced;
+  } catch {
+    // Ignore malformed search strings.
+  }
+  return OPENGAME_MODAL_DEFAULT_VARIANT;
+}
+
+/**
+ * Resolve the active Black Friday modal arm for Cloud Studio.
+ * Defaults to the winning OpenGame flagship image offer (`image_unlimited`), with `?bf_modal_variant=`
+ * QA overrides for `image_unlimited`, `annual_discount`, and `magi2`.
+ */
+export function resolveMagi2ModalArm(search?: string): Magi2ModalArm {
+  try {
+    const raw = search ?? (typeof window !== 'undefined' ? window.location.search : '');
+    const param = new URLSearchParams(raw).get(OPENGAME_MODAL_VARIANT_PARAM);
+    if (param === 'magi2') return 'magi2';
+    const forced = parseOpenGameModalVariant(param);
+    if (forced) return forced;
+  } catch {
+    // Ignore malformed search strings.
+  }
+  return OPENGAME_MODAL_DEFAULT_VARIANT;
+}
 
 export type ModalScriptKind = 'zh' | 'cjk' | 'latin';
 
@@ -72,21 +153,30 @@ export function parseMagi2ModalDescription(text: string): Magi2ModalDescSegment[
   return segments;
 }
 
-export function resolveMagi2ModalCopy(locale: Locale, t: Translate): Magi2ModalCopy {
+export function resolveMagi2ModalCopy(
+  locale: Locale,
+  t: Translate,
+  arm: Magi2ModalArm = OPENGAME_MODAL_DEFAULT_VARIANT,
+): Magi2ModalCopy {
   const script: ModalScriptKind = locale.startsWith('zh')
     ? 'zh'
     : locale === 'ja' || locale === 'ko'
       ? 'cjk'
       : 'latin';
+  const messages = arm === 'image_unlimited'
+    ? OPENGAME_IMAGE_MODAL_COPY_MESSAGES
+    : arm === 'annual_discount'
+      ? OPENGAME_DISCOUNT_MODAL_COPY_MESSAGES
+      : MAGI2_MODAL_COPY_MESSAGES;
   return {
     script,
-    dialogLabel: t(MAGI2_MODAL_COPY_MESSAGES.dialogLabel),
-    eyebrow: t(MAGI2_MODAL_COPY_MESSAGES.eyebrow),
-    headline: t(MAGI2_MODAL_COPY_MESSAGES.headline),
-    description: parseMagi2ModalDescription(t(MAGI2_MODAL_COPY_MESSAGES.description)),
-    cta: t(MAGI2_MODAL_COPY_MESSAGES.cta),
-    countdownPrefix: t(MAGI2_MODAL_COPY_MESSAGES.countdownPrefix, undefined, MAGI2_MODAL_COUNTDOWN_CONTEXT),
-    closeLabel: t(MAGI2_MODAL_COPY_MESSAGES.closeLabel),
+    dialogLabel: t(messages.dialogLabel),
+    eyebrow: t(messages.eyebrow),
+    headline: t(messages.headline),
+    description: parseMagi2ModalDescription(t(messages.description)),
+    cta: t(messages.cta),
+    countdownPrefix: t(messages.countdownPrefix, undefined, MAGI2_MODAL_COUNTDOWN_CONTEXT),
+    closeLabel: t(messages.closeLabel),
   };
 }
 

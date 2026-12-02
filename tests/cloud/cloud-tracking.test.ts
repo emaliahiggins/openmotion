@@ -191,6 +191,8 @@ test('sanitizeHookId only accepts registered ENTITLEMENT_HOOK_IDS', () => {
   assert.equal(sanitizeHookId(' studio_res_gate '), 'studio_res_gate');
   assert.equal(sanitizeHookId('bf_hero'), 'bf_hero');
   assert.equal(sanitizeHookId('bf_hub'), 'bf_hub');
+  assert.equal(sanitizeHookId('bf_modal_image'), 'bf_modal_image');
+  assert.equal(sanitizeHookId('bf_modal_discount'), 'bf_modal_discount');
   assert.equal(sanitizeHookId('unregistered_custom_hook'), undefined);
   assert.equal(sanitizeHookId(''), undefined);
   assert.equal(sanitizeHookId(null), undefined);

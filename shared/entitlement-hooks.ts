@@ -9,6 +9,8 @@ export const ENTITLEMENT_HOOK_IDS = [
   'session_expired_401',
   'header_pricing',
   'bf_banner',
+  'bf_modal_image',
+  'bf_modal_discount',
   'bf_hero',
   'bf_hub',
   'settings_subscription',

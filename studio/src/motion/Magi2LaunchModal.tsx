@@ -16,7 +16,9 @@ import {
   isMagi2PreviewForced,
   isMagi2SuppressedByFatigue,
   markMagi2ModalSeen,
+  modalArmHookId,
   readMagi2CountdownParts,
+  resolveMagi2ModalArm,
   resolveMagi2ModalCopy,
   setMagi2ModalOpenSignal,
 } from './magi2LaunchModalConfig';
@@ -48,6 +50,8 @@ export function Magi2LaunchModal({
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [entryId, setEntryId] = useState(newCampaignEntryId);
+  const [arm] = useState(() => resolveMagi2ModalArm());
+  const hookId = modalArmHookId(arm);
 
   const externallySuppressed = suppressed || (!forcePreview && !blackFridayActive());
   const canOpen = !dismissed && !externallySuppressed;
@@ -90,7 +94,7 @@ export function Magi2LaunchModal({
           area: 'campaign_banner',
           element: 'close_banner',
           campaign_id: MAGI2_MODAL_CAMPAIGN_ID,
-          hook_id: 'bf_banner',
+          hook_id: hookId,
           interaction_method: method,
         });
       }
@@ -100,7 +104,7 @@ export function Magi2LaunchModal({
         setMounted(false);
       }, prefersReducedMotion() ? 0 : MAGI2_MODAL_EXIT_MS);
     },
-    [forcePreview, trackingPage],
+    [forcePreview, hookId, trackingPage],
   );
 
   const handleKeyboardClose = useCallback(() => {
@@ -147,9 +151,9 @@ export function Magi2LaunchModal({
       area: 'campaign_banner',
       element: 'modal',
       campaign_id: MAGI2_MODAL_CAMPAIGN_ID,
-      hook_id: 'bf_banner',
+      hook_id: hookId,
     });
-  }, [canOpen, forcePreview, trackingPage]);
+  }, [canOpen, forcePreview, hookId, trackingPage]);
 
   useEffect(() => {
     setMagi2ModalOpenSignal(mounted);
@@ -245,21 +249,21 @@ export function Magi2LaunchModal({
     return null;
   }
 
-  const copy = resolveMagi2ModalCopy(locale, t);
+  const copy = resolveMagi2ModalCopy(locale, t, arm);
   const ctaHref = buildMagi2ConsolePlanUrl(entryId, { consoleUrl: account?.consoleUrl });
   const [initH, initM, initS, initCs] = readMagi2CountdownParts(Date.now(), forcePreview);
 
   const handleCtaClick = (event: MouseEvent<HTMLAnchorElement>) => {
     const clickedEntryId = entryId;
     const method = event.detail === 0 ? ('keyboard' as const) : ('pointer' as const);
-    markExternalCheckoutPending('bf_banner', clickedEntryId);
+    markExternalCheckoutPending(hookId, clickedEntryId);
     void trackMotion('ui_click', {
       page_name: trackingPage,
       area: 'campaign_banner',
       element: 'claim_offer',
       campaign_id: MAGI2_MODAL_CAMPAIGN_ID,
       entry_id: clickedEntryId,
-      hook_id: 'bf_banner',
+      hook_id: hookId,
       interaction_method: method,
     });
     const targetUrl = buildMagi2ConsolePlanUrl(clickedEntryId, { consoleUrl: account?.consoleUrl });
@@ -292,6 +296,7 @@ export function Magi2LaunchModal({
         data-script={copy.script}
         data-playing={playing ? 'true' : 'false'}
         data-testid="magi2-launch-modal"
+        data-modal-arm={arm}
       >
         <div className={styles.mediaPane}>
           <div className={styles.videoStage}>
