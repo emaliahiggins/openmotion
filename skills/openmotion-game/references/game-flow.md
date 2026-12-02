@@ -20,7 +20,7 @@ Follow `SKILL.md` for mode detection, fast-to-first-play pacing, multimodal disc
 {"tool":"openmotion_game_create","arguments":{"prompt":"<brief summary>","genre":"shooter","style":"3d"}}
 ```
 
-- Supported `genre` values (`shared/game-contract.ts`): `shooter`, `platformer`, `story` (visual novel), `casual`, `racing`, `horror`, `strategy` (tower defense) (defaults to `casual`). Preserve the exact sub-genre/concept in `prompt`.
+- Supported `genre` values (`shared/game-contract.ts`): `shooter`, `platformer`, `story` (visual novel), `casual`, `racing`, `horror` (defaults to `casual`). Preserve the exact sub-genre/concept in `prompt`.
 - Leave `style` omitted or `null` unless the user requested one of `pixel`, `minimal`, `ascii`, `voxel`, `anime`, `3d`. **Always pass `style: "3d"` on 3D briefs** so vendored Three.js and `vendor/HumanoidRigController.js` are scaffolded.
 - Replace the neutral starter (`templates/game-kits/arcade-2d/`) palette, copy, and rules completely.
 

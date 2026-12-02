@@ -5,9 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../i18n/I18n';
 import { setCloudFeatureOverridesForTest } from '../../utils/cloudFeatures';
 import { setCachedCloudDisklessMode } from '../../utils/cloudRuntime';
-import { gameGenres } from '../../../../shared/game-contract';
 import { GameStudio } from './GameStudio';
-import { bundledGames } from './gameCatalog';
 
 let host: HTMLDivElement;
 let root: Root | undefined;
@@ -92,21 +90,6 @@ describe('Game Studio landing hero (ported from OpenGame)', () => {
     expect(pill('game-genre').textContent).toBe('Racing');
     expect(pill('game-genre').hasAttribute('data-active')).toBe(true);
     expect(heroComposer().querySelector('textarea')?.getAttribute('placeholder')).toBe('A night-time street race with drifting');
-  });
-
-  it('offers the strategy (tower defense) genre with its figure and tagged templates', async () => {
-    await mount('zh-CN');
-    const cards = [...landing().querySelectorAll<HTMLButtonElement>('.om-sa-game-genre-card')];
-    expect(cards.map(card => card.dataset.genre)).toEqual([...gameGenres]);
-    const strategy = cards.find(card => card.dataset.genre === 'strategy')!;
-    expect(strategy.textContent).toBe('策略塔防');
-    expect(strategy.querySelector('img')?.getAttribute('src')).toContain('genre-figure-strategy');
-    await act(async () => strategy.click());
-    expect(pill('game-genre').textContent).toBe('策略塔防');
-    expect(heroComposer().querySelector('textarea')?.getAttribute('placeholder')).toBe('一款布置炮塔阻挡敌人波次进攻的塔防游戏');
-    const towerDefense = bundledGames.filter(game => game.genre === 'strategy').map(game => game.id);
-    expect(towerDefense).toEqual(expect.arrayContaining(['plants-vs-zombies', 'merge-tower-defense', 'village-defense', 'zombie-siege-3d']));
-    expect(towerDefense).toHaveLength(20);
   });
 
   it('clears a picked art style from the popover, as in OpenGame', async () => {
