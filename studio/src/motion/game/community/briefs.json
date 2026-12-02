@@ -153,5 +153,25 @@
       "Live game opened 2026-11-20 in headless Chrome: title and chapter select screens observed; free-battle shortcut (?go=free&char=zhaoyun&map=changban) loaded a battle with hundreds of voxel soldiers; after 6 attack presses + 1 charge the HUD showed a 123-hit chain and 26 KOs, captain HP bars and minimap.",
       "Frame rate on real hardware: unverified."
     ]
+  },
+  "cinderwatch": {
+    "goal": "Make a tower defense game about guiding migrating moths around garden obstacles.",
+    "controls": "Tap or click build sites. Provide pause, speed and optional assistant controls with keyboard access.",
+    "rules": "Balance light and shade devices over three waves. A player can toggle a teaching assistant that explains its next placement before applying it.",
+    "art": "Use original garden tiles, paper lantern forms and readable silhouettes. Telegraph paths and device range.",
+    "assets": "Use original or appropriately licensed assets. Keep the first playable build self-contained.",
+    "acceptance": [
+      "A manual run and assistant-assisted run can each finish. Toggling assistance never duplicates purchases or interrupts a wave."
+    ]
+  },
+  "xiyou-x": {
+    "goal": "Build an original ink-wash folklore tower defense game featuring mythic guardian cards and winding mountain paths.",
+    "controls": "Click or tap tiles to deploy hero defenders, draw upgrade cards between waves and toggle 2x speed.",
+    "rules": "Defend a mountain shrine across three distinct stages with unique guardian abilities and wave compositions.",
+    "art": "Style the battlefield on aged parchment with bold black ink brushwork, misty peaks and crimson-gold accents.",
+    "assets": "Use original or appropriately licensed assets. Keep the first playable build self-contained.",
+    "acceptance": [
+      "Card draws, tower placement, wave clearing and level retry all function reliably."
+    ]
   }
 }
