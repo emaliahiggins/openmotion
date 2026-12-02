@@ -27,7 +27,7 @@ export function isTopEarningGame(game: Pick<GameCardWithMeta, 'tags' | 'topEarni
   return game.topEarning === true || isTopEarningGameTags(game.tags);
 }
 
-export const genreLabels: Record<GameGenre, string> = { shooter: 'Shooter', platformer: 'Platformer', story: 'Story', casual: 'Casual', racing: 'Racing', horror: 'Horror' };
+export const genreLabels: Record<GameGenre, string> = { shooter: 'Shooter', platformer: 'Platformer', story: 'Visual novel', casual: 'Casual', racing: 'Racing', horror: 'Horror' };
 export const styleLabels: Record<GameStyle, string> = { pixel: 'Pixel art', minimal: 'Minimalist', ascii: 'ASCII art', voxel: 'Voxel', anime: 'Anime', '3d': '3D' };
 export const settingLabels: Record<GameSetting, string> = { medieval: 'Medieval', cyberpunk: 'Cyberpunk', retro: 'Retro', modern: 'Modern', space: 'Outer space', fantasy: 'Fantasy' };
 /** Example briefs shown as the input placeholder for each genre. */

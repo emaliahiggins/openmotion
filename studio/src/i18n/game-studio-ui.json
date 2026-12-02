@@ -50,7 +50,7 @@
     "Retro": "复古",
     "Search": "搜索",
     "Search games": "搜索游戏",
-    "Setting": "设定",
+    "Setting": "题材",
     "Shooter": "射击",
     "Showing the built-in games. Your games appear once the local game service is running.": "当前显示内置游戏。本地游戏服务运行后，你做的游戏会显示在这里。",
     "Start building": "开始制作",
@@ -137,7 +137,7 @@
     "Agent instruction": "给 Agent 的指令",
     "Loading instruction…": "正在加载指令…",
     "Needs the Codex desktop app. Opens a new chat with the instruction filled in; press send yourself.": "需要 Codex 桌面版。会新开一个对话并填好指令，需要你自己点发送。",
-    "Playable ad": "广告游戏",
+    "Playable ad": "赚钱小游戏",
     "Game Studio is coming in Phase 2.": "游戏工作室将在第二阶段上线。",
     "Game Studio requires local game runtime tools and is scheduled for Phase 2 in OpenMotion Cloud.": "游戏工作室依赖本地游戏运行工具，计划在 OpenMotion Cloud 第二阶段提供。",
     "Build games. Turn play into pay.": "人人都能做赚钱小游戏",
@@ -158,7 +158,16 @@
     "Xiaohongshu Mini Tool": "小红书 · 小工具",
     "Douyin Interactive Space": "抖音 · 互动空间",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Telegram 小程序"
+    "Telegram Mini App": "Telegram 小程序",
+    "Art style": "画风",
+    "Screen layout": "画面方向",
+    "Any genre": "不限类型",
+    "Any style": "不限画风",
+    "Any setting": "不限题材",
+    "Desktop & widescreen browser play": "桌面端与宽屏网页游玩",
+    "Mobile & one-thumb vertical play": "手机端与单手竖屏游玩",
+    "Visual novel": "视觉小说",
+    "Game studio options": "游戏工作室选项"
   },
   "ja": {
     "3D": "3D",
@@ -319,7 +328,16 @@
     "Xiaohongshu Mini Tool": "Xiaohongshu ミニツール",
     "Douyin Interactive Space": "Douyin インタラクティブスペース",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Telegram ミニアプリ"
+    "Telegram Mini App": "Telegram ミニアプリ",
+    "Art style": "画風",
+    "Screen layout": "画面の向き",
+    "Any genre": "ジャンル指定なし",
+    "Any style": "スタイル指定なし",
+    "Any setting": "世界観指定なし",
+    "Desktop & widescreen browser play": "デスクトップ・ワイド画面向け",
+    "Mobile & one-thumb vertical play": "モバイル・片手縦持ち向け",
+    "Visual novel": "ビジュアルノベル",
+    "Game studio options": "ゲームスタジオ設定"
   },
   "ko": {
     "3D": "3D",
@@ -480,7 +498,16 @@
     "Xiaohongshu Mini Tool": "Xiaohongshu 미니 도구",
     "Douyin Interactive Space": "Douyin 인터랙티브 공간",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Telegram 미니 앱"
+    "Telegram Mini App": "Telegram 미니 앱",
+    "Art style": "화풍",
+    "Screen layout": "화면 방향",
+    "Any genre": "모든 장르",
+    "Any style": "모든 스타일",
+    "Any setting": "모든 배경",
+    "Desktop & widescreen browser play": "데스크톱 및 와이드 브라우저 플레이",
+    "Mobile & one-thumb vertical play": "모바일 및 한 손 세로 플레이",
+    "Visual novel": "비주얼 노벨",
+    "Game studio options": "게임 스튜디오 옵션"
   },
   "de": {
     "3D": "3D",
@@ -641,7 +668,16 @@
     "Xiaohongshu Mini Tool": "Xiaohongshu-Mini-Tool",
     "Douyin Interactive Space": "Douyin-Interaktionsbereich",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Telegram-Mini-App"
+    "Telegram Mini App": "Telegram-Mini-App",
+    "Art style": "Grafikstil",
+    "Screen layout": "Bildschirmausrichtung",
+    "Any genre": "Beliebiges Genre",
+    "Any style": "Beliebiger Stil",
+    "Any setting": "Beliebiges Setting",
+    "Desktop & widescreen browser play": "Desktop- & Breitbild-Browser",
+    "Mobile & one-thumb vertical play": "Mobil & Einhand-Hochformat",
+    "Visual novel": "Visual Novel",
+    "Game studio options": "Game-Studio-Optionen"
   },
   "fr": {
     "3D": "3D",
@@ -802,7 +838,16 @@
     "Xiaohongshu Mini Tool": "Mini-outil Xiaohongshu",
     "Douyin Interactive Space": "Espace interactif Douyin",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Mini-app Telegram"
+    "Telegram Mini App": "Mini-app Telegram",
+    "Art style": "Style visuel",
+    "Screen layout": "Orientation de l’écran",
+    "Any genre": "Tout genre",
+    "Any style": "Tout style",
+    "Any setting": "Tout univers",
+    "Desktop & widescreen browser play": "Jeu sur ordinateur et écran large",
+    "Mobile & one-thumb vertical play": "Jeu mobile vertical à une main",
+    "Visual novel": "Visual novel",
+    "Game studio options": "Options Game Studio"
   },
   "ru": {
     "3D": "3D",
@@ -963,7 +1008,16 @@
     "Xiaohongshu Mini Tool": "Мини-инструмент Xiaohongshu",
     "Douyin Interactive Space": "Интерактивное пространство Douyin",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Мини-приложение Telegram"
+    "Telegram Mini App": "Мини-приложение Telegram",
+    "Art style": "Стиль графики",
+    "Screen layout": "Ориентация экрана",
+    "Any genre": "Любой жанр",
+    "Any style": "Любой стиль",
+    "Any setting": "Любой сеттинг",
+    "Desktop & widescreen browser play": "Для ПК и широкоэкранного браузера",
+    "Mobile & one-thumb vertical play": "Для телефона и игры одной рукой",
+    "Visual novel": "Визуальная новелла",
+    "Game studio options": "Настройки Game Studio"
   },
   "es": {
     "3D": "3D",
@@ -1124,7 +1178,16 @@
     "Xiaohongshu Mini Tool": "Miniherramienta de Xiaohongshu",
     "Douyin Interactive Space": "Espacio interactivo de Douyin",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Miniapp de Telegram"
+    "Telegram Mini App": "Miniapp de Telegram",
+    "Art style": "Estilo visual",
+    "Screen layout": "Orientación de pantalla",
+    "Any genre": "Cualquier género",
+    "Any style": "Cualquier estilo",
+    "Any setting": "Cualquier ambientación",
+    "Desktop & widescreen browser play": "Juego en escritorio y pantalla ancha",
+    "Mobile & one-thumb vertical play": "Juego móvil vertical con una mano",
+    "Visual novel": "Novela visual",
+    "Game studio options": "Opciones de Game Studio"
   },
   "pt-BR": {
     "3D": "3D",
@@ -1285,7 +1348,16 @@
     "Xiaohongshu Mini Tool": "Miniferramenta do Xiaohongshu",
     "Douyin Interactive Space": "Espaço interativo do Douyin",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Miniapp do Telegram"
+    "Telegram Mini App": "Miniapp do Telegram",
+    "Art style": "Estilo visual",
+    "Screen layout": "Orientação da tela",
+    "Any genre": "Qualquer gênero",
+    "Any style": "Qualquer estilo",
+    "Any setting": "Qualquer cenário",
+    "Desktop & widescreen browser play": "Jogo em desktop e tela widescreen",
+    "Mobile & one-thumb vertical play": "Jogo vertical para celular com uma mão",
+    "Visual novel": "Romance visual",
+    "Game studio options": "Opções do Game Studio"
   },
   "it": {
     "3D": "3D",
@@ -1446,7 +1518,16 @@
     "Xiaohongshu Mini Tool": "Mini strumento Xiaohongshu",
     "Douyin Interactive Space": "Spazio interattivo Douyin",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Mini app Telegram"
+    "Telegram Mini App": "Mini app Telegram",
+    "Art style": "Stile grafico",
+    "Screen layout": "Orientamento schermo",
+    "Any genre": "Qualsiasi genere",
+    "Any style": "Qualsiasi stile",
+    "Any setting": "Qualsiasi ambientazione",
+    "Desktop & widescreen browser play": "Gioco su desktop e browser widescreen",
+    "Mobile & one-thumb vertical play": "Gioco mobile verticale con una mano",
+    "Visual novel": "Visual novel",
+    "Game studio options": "Opzioni Game Studio"
   },
   "tr": {
     "3D": "3D",
@@ -1607,6 +1688,15 @@
     "Xiaohongshu Mini Tool": "Xiaohongshu Mini Aracı",
     "Douyin Interactive Space": "Douyin Etkileşim Alanı",
     "itch.io": "itch.io",
-    "Telegram Mini App": "Telegram Mini Uygulaması"
+    "Telegram Mini App": "Telegram Mini Uygulaması",
+    "Art style": "Görsel stil",
+    "Screen layout": "Ekran yönü",
+    "Any genre": "Herhangi bir tür",
+    "Any style": "Herhangi bir stil",
+    "Any setting": "Herhangi bir ortam",
+    "Desktop & widescreen browser play": "Masaüstü ve geniş ekran tarayıcı oyunu",
+    "Mobile & one-thumb vertical play": "Mobil ve tek elle dikey oyun",
+    "Visual novel": "Görsel roman",
+    "Game studio options": "Oyun Stüdyosu seçenekleri"
   }
 }

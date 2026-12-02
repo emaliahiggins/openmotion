@@ -48,8 +48,13 @@ const landing = () => document.querySelector<HTMLElement>('.om-game-landing')!;
 const modeOption = (label: string) => [...landing().querySelectorAll<HTMLButtonElement>('.om-sa-game-mode-option')]
   .find(button => button.textContent === label)!;
 const heroComposer = () => document.querySelector<HTMLElement>('.om-game-hero .om-game-composer')!;
-const ratio = (label: string) => [...heroComposer().querySelectorAll<HTMLButtonElement>('.om-game-ratio-option')]
-  .find(button => button.textContent === label)!;
+const pill = (menu: string) => heroComposer().querySelector<HTMLButtonElement>(`.om-sa-composer-top-pill[data-menu="${menu}"]`)!;
+async function pickLayout(label: 'Landscape' | 'Portrait') {
+  await act(async () => pill('game-orientation').click());
+  const row = [...document.querySelectorAll<HTMLButtonElement>('.om-sa-game-choice-popover .om-sa-game-choice-row')]
+    .find(button => button.querySelector('strong')?.textContent === label)!;
+  await act(async () => row.click());
+}
 
 describe('Game Studio landing hero (ported from OpenGame)', () => {
   it('starts on money-making games and drives the brief format from the mode switch', async () => {
@@ -58,7 +63,7 @@ describe('Game Studio landing hero (ported from OpenGame)', () => {
     expect(landing().dataset.gameTheme).toBe('money');
     expect(landing().querySelector('h2')?.textContent).toBe('Build games. Turn play into pay.');
     expect(modeOption('Playable ad').getAttribute('aria-checked')).toBe('true');
-    expect(ratio('Portrait').getAttribute('aria-checked')).toBe('true');
+    expect(pill('game-orientation').textContent).toBe('Portrait');
     // The landing switch replaces the composer's own playable-ad switch while the hero is on screen.
     expect(heroComposer().textContent).not.toContain('Playable ad');
     // The genre figures replace the composer's genre picker on the landing.
@@ -68,12 +73,13 @@ describe('Game Studio landing hero (ported from OpenGame)', () => {
     expect(landing().dataset.gameTheme).toBe('epic');
     expect(landing().querySelector('h2')?.textContent).toBe('Make your next viral game.');
 
-    await act(async () => ratio('Landscape').click());
+    await pickLayout('Landscape');
+    expect(pill('game-orientation').textContent).toBe('Landscape');
     expect(landing().dataset.gameTheme).toBe('epic');
 
     await act(async () => modeOption('Playable ad').click());
     expect(landing().dataset.gameTheme).toBe('money');
-    expect(ratio('Portrait').getAttribute('aria-checked')).toBe('true');
+    expect(pill('game-orientation').textContent).toBe('Portrait');
   });
 
   it('sets the brief genre from the figure strip', async () => {
@@ -81,7 +87,23 @@ describe('Game Studio landing hero (ported from OpenGame)', () => {
     const racing = landing().querySelector<HTMLButtonElement>('.om-sa-game-genre-card[data-genre="racing"]')!;
     await act(async () => racing.click());
     expect(racing.getAttribute('aria-pressed')).toBe('true');
-    expect(heroComposer().querySelector('.om-game-chip[data-active="true"]')?.textContent).toContain('Racing');
+    expect(pill('game-genre').textContent).toBe('Racing');
+    expect(pill('game-genre').hasAttribute('data-active')).toBe(true);
+    expect(heroComposer().querySelector('textarea')?.getAttribute('placeholder')).toBe('A night-time street race with drifting');
+  });
+
+  it('clears a picked art style from the popover, as in OpenGame', async () => {
+    await mount('zh-CN');
+    await act(async () => pill('game-style').click());
+    const option = document.querySelector<HTMLButtonElement>('.om-sa-mode-popover .om-sa-game-art-option')!;
+    const picked = option.textContent;
+    await act(async () => option.click());
+    expect(pill('game-style').textContent).toBe(picked);
+    await act(async () => pill('game-style').click());
+    const clear = document.querySelector<HTMLButtonElement>('.om-sa-mode-popover .om-sa-popover-pill')!;
+    expect(clear.textContent).toBe('不限画风');
+    await act(async () => clear.click());
+    expect(pill('game-style').textContent).toBe('画风');
   });
 
   it('features the five main publish platforms in the targets tray', async () => {

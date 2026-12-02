@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { gameGenres, gameSettings, gameStyles, type GameCard, type GameCreated, type GameGenre, type GameSetting, type GameStyle } from '../../../../shared/game-contract';
 import { preservePresentation } from '../../../../shared/workspace-url';
 import { StudioToastViewport } from '../../components/StudioToastViewport';
+import { Popover } from '../../components/ui/Popover';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { useToast } from '../../hooks/useToast';
 import { useI18n, useRouteDocumentTitle } from '../../i18n/I18n';
@@ -28,6 +29,7 @@ import {
   gameApi,
   gameSource,
   genreCovers,
+  genreFigures,
   genreLabels,
   genrePlaceholders,
   getRuntimeGamePlayOrigin,
@@ -45,8 +47,10 @@ import {
 } from './gameCatalog';
 import { reportOpenGameMcpGuideClick } from './gameTracking';
 import './gameStudio.css';
+import './gameComposer.css';
 
-type Menu = 'genre' | 'style' | 'setting';
+/** Composer option pickers, as in OpenGame's game composer top bar. */
+type ComposerMenu = 'game-genre' | 'game-style' | 'game-setting' | 'game-orientation';
 type Sort = 'relevance' | 'plays' | 'newest';
 type MarketCategory = GameGenre | 'all' | 'top-earning' | 'portrait';
 
@@ -75,7 +79,8 @@ export function GameStudio({
   const { t, locale } = useI18n();
   const toast = useToast();
   const cloudHostedGames = useCloudFeatureEnabled('cloudHostedGames');
-  const [genre, setGenre] = useState<GameGenre | null>('shooter');
+  // New briefs start without a genre, as in OpenGame; the landing figures or the Genre picker set one.
+  const [genre, setGenre] = useState<GameGenre | null>(null);
   const [style, setStyle] = useState<GameStyle | null>(null);
   const [setting, setSetting] = useState<GameSetting | null>(null);
   const [multiplayer, setMultiplayer] = useState(false);
@@ -92,7 +97,8 @@ export function GameStudio({
     else setPlayableAd(false);
   };
   const [prompt, setPrompt] = useState('');
-  const [menu, setMenu] = useState<Menu>('genre');
+  // Keyed by composer (`hero` / `dock`) so only the picker that was clicked opens.
+  const [openMenu, setOpenMenu] = useState<`${'hero' | 'dock'}:${ComposerMenu}` | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [games, setGames] = useState<GameCardWithMeta[]>(bundledGames);
   const [playOrigin, setPlayOrigin] = useState<string | null>(() => getRuntimeGamePlayOrigin());
@@ -310,38 +316,147 @@ export function GameStudio({
     ] : [{ id: 'all', title: rowTitle, icon: category === 'top-earning' ? 'sparkling-fill' : 'gamepad-line', games: visible }]),
   ];
 
-  const options: { id: string; label: string; cover?: string | null; selected: boolean; pick: () => void }[] = menu === 'genre'
-    ? gameGenres.map(id => ({ id, label: t(genreLabels[id]), cover: genreCovers[id], selected: genre === id, pick: () => setGenre(genre === id ? null : id) }))
-    : menu === 'style' ? gameStyles.map(id => ({ id, label: t(styleLabels[id]), cover: styleCovers[id], selected: style === id, pick: () => { setStyle(style === id ? null : id); setMenu('genre'); } }))
-    : gameSettings.map(id => ({ id, label: t(settingLabels[id]), cover: settingCovers[id], selected: setting === id, pick: () => { setSetting(setting === id ? null : id); setMenu('genre'); } }));
+  const pickOrientation = (next: 'landscape' | 'portrait') => {
+    // As in OpenGame: Landscape turns the playable-ad build off; Portrait keeps the current choice.
+    if (next === 'landscape') setPlayableAd(false);
+    else setMultiplayer(false);
+    setOrientation(next);
+  };
+
+  const renderArtPicker = (mode: 'hero' | 'dock', {
+    menuKey, fallbackIcon, label, clearLabel, selectedId, items, labels, covers, onSelect,
+  }: {
+    menuKey: Exclude<ComposerMenu, 'game-orientation'>;
+    fallbackIcon: string;
+    label: string;
+    clearLabel: string;
+    selectedId: string | null;
+    items: readonly string[];
+    labels: Record<string, string>;
+    covers: Record<string, string | null>;
+    onSelect: (id: string | null) => void;
+  }) => {
+    const key = `${mode}:${menuKey}` as const;
+    const open = openMenu === key;
+    const selectedCover = selectedId ? covers[selectedId] : null;
+    const figure = menuKey === 'game-genre' || undefined;
+    return (
+      <Popover
+        open={open}
+        onOpenChange={next => setOpenMenu(next ? key : null)}
+        side="top"
+        align="start"
+        aria-label={t(label)}
+        className="om-sa-mode-popover"
+        trigger={
+          <Button variant="plain" type="button" className="om-sa-composer-top-pill" data-menu={menuKey}
+            data-active={Boolean(selectedId) || open || undefined} data-open={open || undefined}>
+            <span key={selectedId ?? 'any'} className="om-sa-pill-swap">
+              {selectedCover
+                ? <img className="om-sa-game-pill-thumb" data-genre-figure={figure} src={selectedCover} alt="" />
+                : <RemixIcon name={fallbackIcon} size={13} />}
+              <span className="om-sa-composer-top-pill-label">{selectedId ? t(labels[selectedId]) : t(label)}</span>
+            </span>
+            <RemixIcon name="arrow-down-s-line" size={14} className="om-sa-pill-chevron" />
+          </Button>
+        }
+      >
+        <div className="om-sa-mode-menu">
+          <div className="om-sa-mode-menu-head">
+            <span className="om-sa-popover-label">{t(label)}</span>
+            {selectedId && (
+              <Button variant="plain" type="button" className="om-sa-popover-pill" onClick={() => { onSelect(null); setOpenMenu(null); }}>
+                {t(clearLabel)}
+              </Button>
+            )}
+          </div>
+          <div className="om-sa-game-art-grid" role="group" aria-label={t(label)}>
+            {items.map(id => {
+              const active = selectedId === id;
+              const cover = covers[id];
+              return (
+                <Button key={id} variant="plain" type="button" className="om-sa-game-art-option" aria-pressed={active} data-active={active || undefined}
+                  onClick={() => { onSelect(active ? null : id); setOpenMenu(null); }}>
+                  {cover
+                    ? <img src={cover} data-genre-figure={figure} alt="" />
+                    : <span className="om-sa-game-art-fallback" aria-hidden="true"><RemixIcon name={fallbackIcon} size={18} /></span>}
+                  <span>{t(labels[id])}</span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      </Popover>
+    );
+  };
+
+  const renderOrientationPicker = (mode: 'hero' | 'dock') => {
+    const key = `${mode}:game-orientation` as const;
+    const open = openMenu === key;
+    return (
+      <Popover
+        open={open}
+        onOpenChange={next => setOpenMenu(next ? key : null)}
+        side="top"
+        align="start"
+        aria-label={t('Screen layout')}
+        className="om-sa-mode-popover om-sa-game-choice-popover"
+        trigger={
+          <Button variant="plain" type="button" className="om-sa-composer-top-pill" data-menu="game-orientation" data-active data-open={open || undefined}
+            aria-haspopup="listbox" aria-expanded={open}>
+            <span key={orientation} className="om-sa-pill-swap">
+              <RemixIcon name={orientation === 'portrait' ? 'smartphone-line' : 'computer-line'} size={13} />
+              <span className="om-sa-composer-top-pill-label">{t(orientation === 'portrait' ? 'Portrait' : 'Landscape')}</span>
+            </span>
+            <RemixIcon name="arrow-down-s-line" size={14} className="om-sa-pill-chevron" />
+          </Button>
+        }
+      >
+        <div className="om-sa-mode-menu">
+          <div className="om-sa-mode-menu-head">
+            <span className="om-sa-popover-label">{t('Screen layout')}</span>
+          </div>
+          <div className="om-sa-game-choice-list" role="listbox" aria-label={t('Screen layout')}>
+            {([
+              { id: 'landscape' as const, label: 'Landscape', ratio: '16:9', description: 'Desktop & widescreen browser play' },
+              { id: 'portrait' as const, label: 'Portrait', ratio: '9:16', description: 'Mobile & one-thumb vertical play' },
+            ]).map(item => {
+              const selected = orientation === item.id;
+              return (
+                <Button key={item.id} variant="plain" type="button" role="option" aria-selected={selected} data-active={selected || undefined}
+                  className="om-sa-game-choice-row" onClick={() => { pickOrientation(item.id); setOpenMenu(null); }}>
+                  <span className="om-sa-game-choice-visual" aria-hidden="true"><span className="om-sa-ratio-glyph" data-ratio={item.ratio} /></span>
+                  <span className="om-sa-game-choice-copy">
+                    <span className="om-sa-game-choice-title"><strong>{t(item.label)}</strong><small>{item.ratio}</small></span>
+                    <span>{t(item.description)}</span>
+                  </span>
+                  <span className="om-sa-game-choice-check" aria-hidden="true">{selected && <RemixIcon name="check-line" size={15} />}</span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      </Popover>
+    );
+  };
 
   const renderComposer = (mode: 'hero' | 'dock') =>
     <div className="om-game-composer" data-mode={mode} onFocus={() => mode === 'dock' && setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
       {mode === 'dock' && <IconButton variant="ghost" className="motion-icon-button om-game-dock-toggle" aria-expanded={expanded} aria-label={expanded ? t('Collapse') : t('Expand')}
-        onClick={() => { setToggled(!expanded); if (expanded) { setFocused(false); setMenu('genre'); input.current?.blur(); } }} icon={<RemixIcon name="arrow-down-s-line" className={expanded ? undefined : 'rotate-180'} size={18} />} />}
-      {/* On the landing the genre figures above the composer pick the genre, so only Style and Setting open here. */}
-      {!(mode === 'hero' && menu === 'genre') && <div className="om-game-options" role="group" aria-label={menu === 'genre' ? t('Genre') : menu === 'style' ? t('Style') : t('Setting')} data-menu={menu} data-collapsed={mode === 'dock' && !expanded}>
-        {options.map(option => <Button key={option.id} variant="plain" className="om-game-option" aria-pressed={option.selected} onClick={option.pick}>
-          {option.cover !== undefined && <span className="om-game-option-art">{option.cover && <img src={option.cover} alt="" />}</span>}
-          <span>{option.label}</span>
-        </Button>)}
-      </div>}
+        onClick={() => { setToggled(!expanded); if (expanded) { setFocused(false); setOpenMenu(null); input.current?.blur(); } }} icon={<RemixIcon name="arrow-down-s-line" className={expanded ? undefined : 'rotate-180'} size={18} />} />}
       <div className="om-game-input">
+        <div className="om-sa-composer-top-bar" role="group" aria-label={t('Game studio options')} data-collapsed={mode === 'dock' && !expanded}>
+          {renderArtPicker(mode, { menuKey: 'game-genre', fallbackIcon: 'gamepad-line', label: 'Genre', clearLabel: 'Any genre', selectedId: genre, items: gameGenres, labels: genreLabels, covers: genreFigures, onSelect: id => setGenre(id as GameGenre | null) })}
+          {renderArtPicker(mode, { menuKey: 'game-style', fallbackIcon: 'brush-line', label: 'Art style', clearLabel: 'Any style', selectedId: style, items: gameStyles, labels: styleLabels, covers: styleCovers, onSelect: id => setStyle(id as GameStyle | null) })}
+          {renderArtPicker(mode, { menuKey: 'game-setting', fallbackIcon: 'landscape-line', label: 'Setting', clearLabel: 'Any setting', selectedId: setting, items: gameSettings, labels: settingLabels, covers: settingCovers, onSelect: id => setSetting(id as GameSetting | null) })}
+          {renderOrientationPicker(mode)}
+          {/* The landing switch picks the money-making mode while the hero is on screen, as in OpenGame. */}
+          {mode === 'dock' && orientation === 'portrait' && <label className="om-sa-composer-top-pill om-game-switch" data-active={adBuild || undefined}><input type="checkbox" role="switch" checked={playableAd} onChange={event => { setPlayableAd(event.target.checked); if (event.target.checked) setMultiplayer(false); }} /><span aria-hidden="true" />{t('Playable ad', undefined, 'game mode')}</label>}
+          {cloudHostedGames && <label className="om-sa-composer-top-pill om-game-switch" data-active={(multiplayer && !adBuild) || undefined}><input type="checkbox" role="switch" checked={multiplayer && !adBuild} onChange={event => { setMultiplayer(event.target.checked); if (event.target.checked) setPlayableAd(false); }} /><span aria-hidden="true" />{t('Multiplayer')}</label>}
+        </div>
         <textarea ref={mode === 'hero' ? input : undefined} rows={3} maxLength={5000} value={prompt} placeholder={t(genrePlaceholders[genre ?? 'none'])} aria-label={t('Describe your game')}
           onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} />
         <div className="om-game-input-bar">
-          {genre && <span className="om-game-chip" data-active="true"><span className="om-game-chip-art">{genreCovers[genre] && <img src={genreCovers[genre]!} alt="" />}</span>{t(genreLabels[genre])}
-            <IconButton variant="plain" className="om-game-chip-clear" aria-label={t('Remove genre')} onClick={() => setGenre(null)} icon={<RemixIcon name="close-line" size={14} />} /></span>}
-          <Button variant="plain" className="om-game-chip" aria-expanded={menu === 'style'} data-active={Boolean(style)} onClick={() => { setToggled(null); setMenu(menu === 'style' ? 'genre' : 'style'); }}>
-            <RemixIcon name="brush-line" size={15} />{style ? t(styleLabels[style]) : t('Style')}</Button>
-          <Button variant="plain" className="om-game-chip" aria-expanded={menu === 'setting'} data-active={Boolean(setting)} onClick={() => { setToggled(null); setMenu(menu === 'setting' ? 'genre' : 'setting'); }}>
-            <RemixIcon name="landscape-line" size={15} />{setting ? t(settingLabels[setting]) : t('Setting')}</Button>
-          <span className="om-game-ratio" role="radiogroup" aria-label={t('Aspect ratio')}>
-            {(['landscape', 'portrait'] as const).map(id => <Button key={id} variant="plain" role="radio" className="om-game-ratio-option" aria-checked={orientation === id} onClick={() => { if (id === 'portrait' && orientation !== 'portrait') { setPlayableAd(true); setMultiplayer(false); } setOrientation(id); }}>
-              <RemixIcon name={id === 'portrait' ? 'smartphone-line' : 'computer-line'} size={15} />{t(id === 'portrait' ? 'Portrait' : 'Landscape')}</Button>)}
-          </span>
-          {mode === 'dock' && orientation === 'portrait' && <label className="om-game-switch"><input type="checkbox" role="switch" checked={playableAd} onChange={event => { setPlayableAd(event.target.checked); if (event.target.checked) setMultiplayer(false); }} /><span aria-hidden="true" />{t('Playable ad', undefined, 'game mode')}</label>}
-          {cloudHostedGames && <label className="om-game-switch"><input type="checkbox" role="switch" checked={multiplayer && !adBuild} onChange={event => { setMultiplayer(event.target.checked); if (event.target.checked) setPlayableAd(false); }} /><span aria-hidden="true" />{t('Multiplayer')}</label>}
           <IconButton variant="ghost" className="om-game-send" aria-label={t('Start building')} disabled={!brief || submitting} onClick={() => void submit()}
             icon={<RemixIcon name={submitting ? 'loader-4-line' : 'arrow-up-line'} size={18} />} />
         </div>
