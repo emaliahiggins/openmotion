@@ -136,22 +136,24 @@ export function createModelRoutes(deps: ModelRoutesDeps): Hono<AuthEnv> {
       assertScope(auth, 'assets:read');
       const refresh = c.req.query('refresh') === 'true';
       const ctx = gatewayCallContextFromAuth(auth, { signal: c.req.raw.signal });
-      const [liveModels, defaults] = await Promise.all([
+      const [liveModels, defaults, billing] = await Promise.all([
         deps.gateway.listMediaModels(ctx, { refresh }),
         loadWorkspaceDefaults(auth.workspaceId),
+        deps.gateway.mode === 'opendesign' && deps.gateway.getBillingSummary
+          ? deps.gateway.getBillingSummary(ctx, { refresh }).catch(() => null)
+          : Promise.resolve(null),
       ]);
       let models = liveModels;
-      if (
-        liveModels.length === 0 &&
-        deps.gateway.mode === 'opendesign' &&
-        deps.gateway.getBillingSummary
-      ) {
-        const billing = await deps.gateway.getBillingSummary(ctx, { refresh }).catch(() => null);
-        const plan = billing?.plan?.trim().toLowerCase();
+      if (billing) {
+        const plan = billing.plan?.trim().toLowerCase();
         const isNonEntitled =
-          billing?.mediaEntitlement === 'not-included' || plan === 'free' || plan === 'go';
+          billing.mediaEntitlement === 'not-included' || plan === 'free' || plan === 'go';
         if (isNonEntitled) {
-          models = buildOpenDesignPreviewModels();
+          const liveIds = new Set(liveModels.map((m) => m.id));
+          models = [
+            ...liveModels,
+            ...buildOpenDesignPreviewModels().filter((m) => !liveIds.has(m.id)),
+          ];
         }
       }
       return c.json({

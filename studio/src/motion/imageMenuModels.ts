@@ -1,5 +1,5 @@
 import { generationOptions } from '../../../shared/generation-options';
-import type { Model, ProviderState } from '../../../shared/gateway';
+import { isOpenDesignProvider, type Model, type ProviderState } from '../../../shared/gateway';
 import { providerRegistry, registeredProvider } from '../../../shared/provider-registry';
 import { openDesignImageReferenceCap, openDesignModelLabel, openDesignModels } from '../../../shared/opendesign-models';
 import { videoModelBadge, videoModelLabel } from '../../../shared/video-features';
@@ -44,9 +44,7 @@ export function imageModelBadge(model: Model) {
   if (model.modality === 'video') return videoModelBadge(model);
   return ['New', 'New', 'Popular', 'Popular', 'Popular'][familyIndex(model)];
 }
-export function isOpenDesignProvider(providerId: string) {
-  return providerId === 'account' || providerId === 'opendesign';
-}
+export { isOpenDesignProvider };
 export function providerDisplayName(providerId: string, providers: ProviderState[] = []) {
   return providers.find(provider => provider.id === providerId)?.label ?? registeredProvider(providerId)?.label ?? providerId;
 }
@@ -63,6 +61,19 @@ export function providerRank(providerId: string) {
   return openDesignOrder.length + (index < 0 ? providerRegistry.length : index);
 }
 export const providerReady = (providers: ProviderState[], providerId: string) => providers.some(provider => provider.id === providerId && provider.available);
+
+export function generationAccountPrompt(providers: readonly ProviderState[]): 'sign-in' | 'upgrade' | undefined {
+  const account = providers.find(provider => provider.id === 'account');
+  if (account) {
+    if (account.available) return account.mediaEntitlement === 'not-included' ? 'upgrade' : undefined;
+    const cloud = providers.find(provider => provider.id === 'opendesign');
+    if (cloud && !cloud.configured && !cloud.available) return 'sign-in';
+    return undefined;
+  }
+  const cloud = providers.find(provider => provider.id === 'opendesign');
+  if (cloud?.mediaEntitlement === 'not-included') return 'upgrade';
+  return undefined;
+}
 
 /** The same model served by several providers is one choice; providers are picked after the model. */
 export type ModelFamily = { key: string; label: string; variants: Model[]; representative: Model; ready: boolean };

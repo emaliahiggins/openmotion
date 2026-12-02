@@ -27,7 +27,7 @@ export function isTopEarningGame(game: Pick<GameCardWithMeta, 'tags' | 'topEarni
   return game.topEarning === true || isTopEarningGameTags(game.tags);
 }
 
-export const genreLabels: Record<GameGenre, string> = { shooter: 'Shooter', platformer: 'Platformer', story: 'Story', casual: 'Casual', racing: 'Racing', horror: 'Horror' };
+export const genreLabels: Record<GameGenre, string> = { shooter: 'Shooter', platformer: 'Platformer', story: 'Visual novel', casual: 'Casual', racing: 'Racing', horror: 'Horror', strategy: 'Strategy' };
 export const styleLabels: Record<GameStyle, string> = { pixel: 'Pixel art', minimal: 'Minimalist', ascii: 'ASCII art', voxel: 'Voxel', anime: 'Anime', '3d': '3D' };
 export const settingLabels: Record<GameSetting, string> = { medieval: 'Medieval', cyberpunk: 'Cyberpunk', retro: 'Retro', modern: 'Modern', space: 'Outer space', fantasy: 'Fantasy' };
 /** Example briefs shown as the input placeholder for each genre. */
@@ -39,6 +39,7 @@ export const genrePlaceholders: Record<GameGenre | 'none', string> = {
   casual: 'A one-tap game you can play with one thumb',
   racing: 'A night-time street race with drifting',
   horror: 'A dark maze where something follows your torch',
+  strategy: 'A tower defense game where you place turrets to stop enemy waves',
 };
 
 /** The brief sent to the Agent: chosen options first, then the user's words. */
@@ -92,6 +93,10 @@ for (const item of (Object.values(moreGameFiles)[0] ?? []).filter(item => item.u
   moreViews.set(game.id, item.views?.value ?? 0);
 }
 communityGames.sort((a, b) => (moreViews.get(b.id) ?? 0) - (moreViews.get(a.id) ?? 0));
+/** Views on each social-media game's original X post (2026-11-20), read by the leaderboards. */
+export const communityPostViews: ReadonlyMap<string, number> = moreViews;
+/** A game listed in the market (and on the leaderboards): published and not the player's own. */
+export const isMarketGame = (game: Pick<GameCard, 'source' | 'status'>) => game.source !== 'mine' && game.status === 'published';
 for (let index = communityGames.length - 1; index >= 0; index--) if (!communityGames[index].external?.embeddable) communityGames.splice(index, 1);
 
 import communityBriefs from './community/briefs.json';
@@ -99,6 +104,14 @@ import communityBriefs from './community/briefs.json';
 /** Look up the optional structured inspiration brief for a community game (never copies source code). */
 export function communityBriefFor(game: Pick<GameCard, 'id'>): unknown {
   return (communityBriefs as Record<string, unknown>)[game.id.replace(/^community-/, '')];
+}
+
+export function localizedGameTitle(game: Pick<GameCard, 'title' | 'i18n'>, locale: string): string {
+  return game.i18n?.[locale]?.title || game.title;
+}
+
+export function localizedGameDescription(game: Pick<GameCard, 'description' | 'i18n'>, locale: string): string {
+  return game.i18n?.[locale]?.description || game.description;
 }
 
 /** 做同款 for a community game: an original game built from a detailed brief (goal, controls, rules, art, assets, acceptance), never a copy. */
@@ -157,6 +170,8 @@ export function isCrossOriginPlayableUrl(url: string | null | undefined): boolea
 const optionArt = import.meta.glob('./art/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const art = (name: string) => optionArt[`./art/${name}.webp`] ?? null;
 export const genreCovers = Object.fromEntries(gameGenres.map(genre => [genre, art('genre-' + genre)])) as Record<GameGenre, string | null>;
+/** Transparent character figures for the Game Studio landing's genre strip (see art/SOURCES.md). */
+export const genreFigures = Object.fromEntries(gameGenres.map(genre => [genre, art('genre-figure-' + genre)])) as Record<GameGenre, string | null>;
 export const styleCovers = Object.fromEntries(gameStyles.map(style => [style, art('style-' + style)])) as Record<GameStyle, string | null>;
 export const settingCovers = Object.fromEntries(gameSettings.map(setting => [setting, art('setting-' + setting)])) as Record<GameSetting, string | null>;
 

@@ -5,17 +5,23 @@ import { createPortal } from 'react-dom';
 import { gameGenres, gameSettings, gameStyles, type GameCard, type GameCreated, type GameGenre, type GameSetting, type GameStyle } from '../../../../shared/game-contract';
 import { preservePresentation } from '../../../../shared/workspace-url';
 import { StudioToastViewport } from '../../components/StudioToastViewport';
+import { Popover } from '../../components/ui/Popover';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { useToast } from '../../hooks/useToast';
 import { useI18n, useRouteDocumentTitle } from '../../i18n/I18n';
 import { RemixIcon } from '../../icons/RemixIcons';
 import { useCloudFeatureEnabled } from '../../utils/cloudFeatures';
 import { copyTextToClipboard } from '../../utils/clipboard';
-import { WorkspaceBack } from '../WorkspaceBack';
 import { MotionIcon } from '../icons';
 import { isDeferredP2Error } from '../p2Deferred';
 import { projectHref } from '../workspaceRouting';
 import { GameAgentLaunchModal, type GameAgentLaunchTarget } from './GameAgentLaunchModal';
+import { GameLandingHero, type GameHeroTheme } from './GameLandingHero';
+import { GameLeaderboards, type OpportunitySelection } from './GameLeaderboards';
+import { GameMarketBar, type MarketCategory, type MarketSort } from './GameMarketBar';
+import { GameSearchRecovery } from './GameSearchRecovery';
+import { buildGameSearchCreatePrompt, popularGameSearchTopics, searchGamesWithFallback } from './gameSearch';
+import { GameTilePreview } from './GameTilePreview';
 import {
   bundledGames,
   communityBriefFor,
@@ -27,6 +33,7 @@ import {
   gameApi,
   gameSource,
   genreCovers,
+  genreFigures,
   genreLabels,
   genrePlaceholders,
   getRuntimeGamePlayOrigin,
@@ -44,17 +51,23 @@ import {
 } from './gameCatalog';
 import {
   reportGameActionResult,
+  reportGameCollectionBannerClick,
+  reportGameCollectionBannerView,
   reportGameDetailRemixClick,
   reportGameDetailView,
   reportGameMarketCardClick,
   reportGameSearchResult,
   reportOpenGameMcpGuideClick,
 } from './gameTracking';
+import { FableCollectionSpotlight } from '../FableShowcasePrimitives';
+import { FABLE_5_2_HUB_ID } from '../model-hubs/fableCollection';
 import './gameStudio.css';
+import './gameComposer.css';
 
-type Menu = 'genre' | 'style' | 'setting';
-type Sort = 'relevance' | 'plays' | 'newest';
-type MarketCategory = GameGenre | 'all' | 'top-earning' | 'portrait';
+const reportGameFableBannerView = () => reportGameCollectionBannerView(FABLE_5_2_HUB_ID);
+
+/** Composer option pickers, as in OpenGame's game composer top bar. */
+type ComposerMenu = 'game-genre' | 'game-style' | 'game-setting' | 'game-orientation';
 
 const pending = (game: GameCard) => game.source === 'mine' && (game.status === 'draft' || game.status === 'building');
 
@@ -68,29 +81,44 @@ const pending = (game: GameCard) => game.source === 'mine' && (game.status === '
  *   and cloud/local draft creation behind a single feature flag.
  */
 export function GameStudio({
-  onExplore,
+  requestedGameId,
+  onConsumeRequestedGame,
   onOpenMcp,
   onOpenAccountTokens,
   onOpenSuperAgent,
+  onOpenModelHub,
 }: {
-  onExplore: () => void;
+  requestedGameId?: string | null;
+  onConsumeRequestedGame?: () => void;
+  onExplore?: () => void;
   onOpenMcp: () => void;
   onOpenAccountTokens?: () => void;
   onOpenSuperAgent?: () => void;
+  onOpenModelHub?: (id: string) => void;
 }) {
   const { t, locale } = useI18n();
   const toast = useToast();
   const cloudHostedGames = useCloudFeatureEnabled('cloudHostedGames');
-  const [genre, setGenre] = useState<GameGenre | null>('shooter');
+  // New briefs start without a genre, as in OpenGame; the landing figures or the Genre picker set one.
+  const [genre, setGenre] = useState<GameGenre | null>(null);
   const [style, setStyle] = useState<GameStyle | null>(null);
   const [setting, setSetting] = useState<GameSetting | null>(null);
   const [multiplayer, setMultiplayer] = useState(false);
-  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('landscape');
+  // New briefs start on the landing's money-making mode: a portrait playable ad, as in OpenGame.
+  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('portrait');
   // Portrait games default to a playable ad; it is single-player, so it and Multiplayer switch each other off.
   const [playableAd, setPlayableAd] = useState(true);
   const adBuild = orientation === 'portrait' && playableAd;
+  // The landing's "Money games | Viral game" switch follows (and sets) the playable-ad build.
+  const heroTheme: GameHeroTheme = adBuild ? 'money' : 'epic';
+  const switchHeroTheme = (next: GameHeroTheme) => {
+    if (next === heroTheme) return;
+    if (next === 'money') { setOrientation('portrait'); setPlayableAd(true); setMultiplayer(false); }
+    else setPlayableAd(false);
+  };
   const [prompt, setPrompt] = useState('');
-  const [menu, setMenu] = useState<Menu>('genre');
+  // Keyed by composer (`hero` / `dock`) so only the picker that was clicked opens.
+  const [openMenu, setOpenMenu] = useState<`${'hero' | 'dock'}:${ComposerMenu}` | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [games, setGames] = useState<GameCardWithMeta[]>(bundledGames);
   const [playOrigin, setPlayOrigin] = useState<string | null>(() => getRuntimeGamePlayOrigin());
@@ -99,17 +127,24 @@ export function GameStudio({
   const deferredRef = useRef(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<MarketCategory>('all');
-  const [sort, setSort] = useState<Sort>('relevance');
+  const [sort, setSort] = useState<MarketSort>('relevance');
   const [launchModal, setLaunchModal] = useState<GameAgentLaunchTarget | null>(null);
 
-  // ?game=<id> opens that game's detail page directly.
-  const [openId, setOpenIdState] = useState<string | null>(() => new URLSearchParams(location.search).get('game'));
+  // ?game=<id> or a requested game from Fable Hub opens that game's detail page directly.
+  const [openId, setOpenIdState] = useState<string | null>(() => requestedGameId ?? new URLSearchParams(location.search).get('game'));
+  const consumeRequestedGameRef = useRef(onConsumeRequestedGame);
+  consumeRequestedGameRef.current = onConsumeRequestedGame;
   const setOpenId = (id: string | null) => {
     setOpenIdState(id);
     const url = new URL(location.href);
     if (id) url.searchParams.set('game', id); else url.searchParams.delete('game');
     history.replaceState(history.state, '', url);
   };
+  useEffect(() => {
+    if (!requestedGameId) return;
+    setOpenId(requestedGameId);
+    consumeRequestedGameRef.current?.();
+  }, [requestedGameId]);
 
   const [scrolledUp, setScrolledUp] = useState(false);
   const [heroVisible, setHeroVisible] = useState(true);
@@ -277,27 +312,28 @@ export function GameStudio({
   const opened = openId ? all.find(game => game.id === openId) ?? null : null;
   const openedTitle = opened ? (opened.i18n?.[locale]?.title ?? opened.title) : null;
   useRouteDocumentTitle(openedTitle ? `${openedTitle} · ${t('Game Studio')} — OpenDesign` : `${t('Game Studio')} — OpenDesign`);
-  const fanned = all.filter(game => game.source !== 'mine' && game.status === 'published' && coverUrl(game)).slice(0, 5);
-  const topEarningCount = useMemo(
-    () => all.filter(game => game.source !== 'mine' && game.status === 'published' && isTopEarningGame(game)).length,
-    [all],
-  );
-
-  const visible = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    const list = all.filter(game => game.source !== 'mine' && game.status === 'published'
-      && (category === 'all'
-        || (category === 'top-earning' ? isTopEarningGame(game)
-          : category === 'portrait' ? game.orientation === 'portrait'
-            : game.genre === category))
-      && (!needle || [game.title, game.description, game.id, game.i18n?.[locale]?.title, game.i18n?.[locale]?.description, t(genreLabels[game.genre] ?? game.genre)].some(text => text?.toLocaleLowerCase().includes(needle))));
-    return sort === 'plays' ? [...list].sort((a, b) => b.plays - a.plays) : sort === 'newest' ? [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : interleavePortrait(list);
-  }, [all, category, query, sort, t, locale]);
+  const published = useMemo(() => all.filter(game => game.source !== 'mine' && game.status === 'published'), [all]);
+  const mine = useMemo(() => games.filter(game => game.source === 'mine').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [games]);
+  const marketCategory = category === 'mine' && !cloudHostedGames ? 'all' : category;
+  const searchOutcome = useMemo(() => {
+    const scoped = marketCategory === 'mine' ? mine
+      : marketCategory === 'all' ? published
+        : published.filter(game => marketCategory === 'top-earning' ? isTopEarningGame(game)
+          : marketCategory === 'portrait' ? game.orientation === 'portrait' : game.genre === marketCategory);
+    const result = searchGamesWithFallback(scoped, published, query, {
+      locale, t, isFilteredCategory: marketCategory !== 'all' && marketCategory !== 'mine',
+    });
+    const matches = marketCategory === 'mine' ? result.matches
+      : sort === 'plays' ? [...result.matches].sort((a, b) => b.plays - a.plays)
+        : sort === 'newest' ? [...result.matches].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          : query.trim() ? result.matches : interleavePortrait(result.matches);
+    return { ...result, matches };
+  }, [published, mine, marketCategory, query, sort, t, locale]);
 
   // Report settled search queries (debounced 400ms, never per keystroke) for #supply zero-result analytics.
   const lastReportedSearch = useRef<string>('');
-  const visibleCountRef = useRef<number>(visible.length);
-  visibleCountRef.current = visible.length;
+  const visibleCountRef = useRef<number>(searchOutcome.matches.length);
+  visibleCountRef.current = searchOutcome.matches.length;
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
@@ -311,54 +347,178 @@ export function GameStudio({
     }, 400);
     return () => clearTimeout(timer);
   }, [query]);
+  const createFromSearch = () => {
+    const draft = buildGameSearchCreatePrompt(query, t);
+    if (!draft) return;
+    if (!cloudHostedGames) {
+      setLaunchModal({ kind: 'new-game', brief: draft, genre: null, style: null, setting: null, orientation, playableAd: adBuild });
+      return;
+    }
+    setPrompt(draft);
+    hero.current?.scrollIntoView({ block: 'center' });
+    input.current?.focus({ preventScroll: true });
+  };
+  // Leaderboards (OpenGame's 排行榜 tab): a ranked game opens its detail page like a tile, Remix takes the same path as
+  // the detail page's Remix, and a blue-ocean opportunity starts a new game from its brief like the composer does.
+  const gameTitle = useGameTitle();
+  const createFromTrend = (opportunity: OpportunitySelection) => {
+    if (!cloudHostedGames) {
+      setLaunchModal({
+        kind: 'new-game', brief: opportunity.prompt, genre: opportunity.gameGenre, style: null, setting: null,
+        orientation: opportunity.orientation, playableAd: opportunity.orientation === 'portrait' && playableAd,
+      });
+      return;
+    }
+    setPrompt(opportunity.prompt);
+    setGenre(opportunity.gameGenre);
+    pickOrientation(opportunity.orientation);
+    hero.current?.scrollIntoView({ block: 'center' });
+    input.current?.focus({ preventScroll: true });
+  };
+  const renderMarketTile = (game: GameCardWithMeta) => <GameTile key={game.id} game={game} locale={locale}
+    previewsEnabled={!opened && !launchModal} onOpen={() => open(game)} />;
 
-  const mine = useMemo(() => games.filter(game => game.source === 'mine').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [games]);
-  const browsing = category === 'all' && !query.trim();
-  const rowTitle = category === 'all'
-    ? t('All games')
-    : category === 'top-earning'
-      ? t('Top Earning')
-      : category === 'portrait'
-        ? t('Portrait games')
-        : t('{genre} games', { genre: t(genreLabels[category]) });
+  const pickOrientation = (next: 'landscape' | 'portrait') => {
+    // As in OpenGame: Landscape turns the playable-ad build off; Portrait keeps the current choice.
+    if (next === 'landscape') setPlayableAd(false);
+    else setMultiplayer(false);
+    setOrientation(next);
+  };
 
-  const rows = [
-    ...(browsing ? [
-      { id: 'featured', title: t('Templates'), icon: 'gamepad-line', games: visible },
-    ] : [{ id: 'all', title: rowTitle, icon: category === 'top-earning' ? 'sparkling-fill' : 'gamepad-line', games: visible }]),
-  ];
+  const renderArtPicker = (mode: 'hero' | 'dock', {
+    menuKey, fallbackIcon, label, clearLabel, selectedId, items, labels, covers, onSelect,
+  }: {
+    menuKey: Exclude<ComposerMenu, 'game-orientation'>;
+    fallbackIcon: string;
+    label: string;
+    clearLabel: string;
+    selectedId: string | null;
+    items: readonly string[];
+    labels: Record<string, string>;
+    covers: Record<string, string | null>;
+    onSelect: (id: string | null) => void;
+  }) => {
+    const key = `${mode}:${menuKey}` as const;
+    const open = openMenu === key;
+    const selectedCover = selectedId ? covers[selectedId] : null;
+    const figure = menuKey === 'game-genre' || undefined;
+    return (
+      <Popover
+        open={open}
+        onOpenChange={next => setOpenMenu(next ? key : null)}
+        side="top"
+        align="start"
+        aria-label={t(label)}
+        className="om-sa-mode-popover"
+        trigger={
+          <Button variant="plain" type="button" className="om-sa-composer-top-pill" data-menu={menuKey}
+            data-active={Boolean(selectedId) || open || undefined} data-open={open || undefined}>
+            <span key={selectedId ?? 'any'} className="om-sa-pill-swap">
+              {selectedCover
+                ? <img className="om-sa-game-pill-thumb" data-genre-figure={figure} src={selectedCover} alt="" />
+                : <RemixIcon name={fallbackIcon} size={13} />}
+              <span className="om-sa-composer-top-pill-label">{selectedId ? t(labels[selectedId]) : t(label)}</span>
+            </span>
+            <RemixIcon name="arrow-down-s-line" size={14} className="om-sa-pill-chevron" />
+          </Button>
+        }
+      >
+        <div className="om-sa-mode-menu">
+          <div className="om-sa-mode-menu-head">
+            <span className="om-sa-popover-label">{t(label)}</span>
+            {selectedId && (
+              <Button variant="plain" type="button" className="om-sa-popover-pill" onClick={() => { onSelect(null); setOpenMenu(null); }}>
+                {t(clearLabel)}
+              </Button>
+            )}
+          </div>
+          <div className="om-sa-game-art-grid" role="group" aria-label={t(label)}>
+            {items.map(id => {
+              const active = selectedId === id;
+              const cover = covers[id];
+              return (
+                <Button key={id} variant="plain" type="button" className="om-sa-game-art-option" aria-pressed={active} data-active={active || undefined}
+                  onClick={() => { onSelect(active ? null : id); setOpenMenu(null); }}>
+                  {cover
+                    ? <img src={cover} data-genre-figure={figure} alt="" />
+                    : <span className="om-sa-game-art-fallback" aria-hidden="true"><RemixIcon name={fallbackIcon} size={18} /></span>}
+                  <span>{t(labels[id])}</span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      </Popover>
+    );
+  };
 
-  const options: { id: string; label: string; cover?: string | null; selected: boolean; pick: () => void }[] = menu === 'genre'
-    ? gameGenres.map(id => ({ id, label: t(genreLabels[id]), cover: genreCovers[id], selected: genre === id, pick: () => setGenre(genre === id ? null : id) }))
-    : menu === 'style' ? gameStyles.map(id => ({ id, label: t(styleLabels[id]), cover: styleCovers[id], selected: style === id, pick: () => { setStyle(style === id ? null : id); setMenu('genre'); } }))
-    : gameSettings.map(id => ({ id, label: t(settingLabels[id]), cover: settingCovers[id], selected: setting === id, pick: () => { setSetting(setting === id ? null : id); setMenu('genre'); } }));
+  const renderOrientationPicker = (mode: 'hero' | 'dock') => {
+    const key = `${mode}:game-orientation` as const;
+    const open = openMenu === key;
+    return (
+      <Popover
+        open={open}
+        onOpenChange={next => setOpenMenu(next ? key : null)}
+        side="top"
+        align="start"
+        aria-label={t('Screen layout')}
+        className="om-sa-mode-popover om-sa-game-choice-popover"
+        trigger={
+          <Button variant="plain" type="button" className="om-sa-composer-top-pill" data-menu="game-orientation" data-active data-open={open || undefined}
+            aria-haspopup="listbox" aria-expanded={open}>
+            <span key={orientation} className="om-sa-pill-swap">
+              <RemixIcon name={orientation === 'portrait' ? 'smartphone-line' : 'computer-line'} size={13} />
+              <span className="om-sa-composer-top-pill-label">{t(orientation === 'portrait' ? 'Portrait' : 'Landscape')}</span>
+            </span>
+            <RemixIcon name="arrow-down-s-line" size={14} className="om-sa-pill-chevron" />
+          </Button>
+        }
+      >
+        <div className="om-sa-mode-menu">
+          <div className="om-sa-mode-menu-head">
+            <span className="om-sa-popover-label">{t('Screen layout')}</span>
+          </div>
+          <div className="om-sa-game-choice-list" role="listbox" aria-label={t('Screen layout')}>
+            {([
+              { id: 'landscape' as const, label: 'Landscape', ratio: '16:9', description: 'Desktop & widescreen browser play' },
+              { id: 'portrait' as const, label: 'Portrait', ratio: '9:16', description: 'Mobile & one-thumb vertical play' },
+            ]).map(item => {
+              const selected = orientation === item.id;
+              return (
+                <Button key={item.id} variant="plain" type="button" role="option" aria-selected={selected} data-active={selected || undefined}
+                  className="om-sa-game-choice-row" onClick={() => { pickOrientation(item.id); setOpenMenu(null); }}>
+                  <span className="om-sa-game-choice-visual" aria-hidden="true"><span className="om-sa-ratio-glyph" data-ratio={item.ratio} /></span>
+                  <span className="om-sa-game-choice-copy">
+                    <span className="om-sa-game-choice-title"><strong>{t(item.label)}</strong><small>{item.ratio}</small></span>
+                    <span>{t(item.description)}</span>
+                  </span>
+                  <span className="om-sa-game-choice-check" aria-hidden="true">{selected && <RemixIcon name="check-line" size={15} />}</span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      </Popover>
+    );
+  };
 
   const renderComposer = (mode: 'hero' | 'dock') =>
     <div className="om-game-composer" data-mode={mode} onFocus={() => mode === 'dock' && setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
       {mode === 'dock' && <IconButton variant="ghost" className="motion-icon-button om-game-dock-toggle" aria-expanded={expanded} aria-label={expanded ? t('Collapse') : t('Expand')}
-        onClick={() => { setToggled(!expanded); if (expanded) { setFocused(false); setMenu('genre'); input.current?.blur(); } }} icon={<RemixIcon name="arrow-down-s-line" className={expanded ? undefined : 'rotate-180'} size={18} />} />}
-      <div className="om-game-options" role="group" aria-label={menu === 'genre' ? t('Genre') : menu === 'style' ? t('Style') : t('Setting')} data-menu={menu} data-collapsed={mode === 'dock' && !expanded}>
-        {options.map(option => <Button key={option.id} variant="plain" className="om-game-option" aria-pressed={option.selected} onClick={option.pick}>
-          {option.cover !== undefined && <span className="om-game-option-art">{option.cover && <img src={option.cover} alt="" />}</span>}
-          <span>{option.label}</span>
-        </Button>)}
-      </div>
+        onClick={() => { setToggled(!expanded); if (expanded) { setFocused(false); setOpenMenu(null); input.current?.blur(); } }} icon={<RemixIcon name="arrow-down-s-line" className={expanded ? undefined : 'rotate-180'} size={18} />} />}
       <div className="om-game-input">
+        <div className="om-sa-composer-top-bar" role="group" aria-label={t('Game studio options')} data-collapsed={mode === 'dock' && !expanded}>
+          {renderArtPicker(mode, { menuKey: 'game-genre', fallbackIcon: 'gamepad-line', label: 'Genre', clearLabel: 'Any genre', selectedId: genre, items: gameGenres, labels: genreLabels, covers: genreFigures, onSelect: id => setGenre(id as GameGenre | null) })}
+          {renderArtPicker(mode, { menuKey: 'game-style', fallbackIcon: 'brush-line', label: 'Art style', clearLabel: 'Any style', selectedId: style, items: gameStyles, labels: styleLabels, covers: styleCovers, onSelect: id => setStyle(id as GameStyle | null) })}
+          {renderArtPicker(mode, { menuKey: 'game-setting', fallbackIcon: 'landscape-line', label: 'Setting', clearLabel: 'Any setting', selectedId: setting, items: gameSettings, labels: settingLabels, covers: settingCovers, onSelect: id => setSetting(id as GameSetting | null) })}
+          {renderOrientationPicker(mode)}
+          {/* The landing switch picks the money-making mode while the hero is on screen, as in OpenGame. */}
+          {mode === 'dock' && orientation === 'portrait' && <label className="om-sa-composer-top-pill om-game-switch" data-active={adBuild || undefined}><input type="checkbox" role="switch" checked={playableAd} onChange={event => { setPlayableAd(event.target.checked); if (event.target.checked) setMultiplayer(false); }} /><span aria-hidden="true" />{t('Playable ad', undefined, 'game mode')}</label>}
+          {cloudHostedGames && <label className="om-sa-composer-top-pill om-game-switch" data-active={(multiplayer && !adBuild) || undefined}><input type="checkbox" role="switch" checked={multiplayer && !adBuild} onChange={event => { setMultiplayer(event.target.checked); if (event.target.checked) setPlayableAd(false); }} /><span aria-hidden="true" />{t('Multiplayer')}</label>}
+        </div>
         <textarea ref={mode === 'hero' ? input : undefined} rows={3} maxLength={5000} value={prompt} placeholder={t(genrePlaceholders[genre ?? 'none'])} aria-label={t('Describe your game')}
           onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} />
         <div className="om-game-input-bar">
-          {genre && <span className="om-game-chip" data-active="true"><span className="om-game-chip-art">{genreCovers[genre] && <img src={genreCovers[genre]!} alt="" />}</span>{t(genreLabels[genre])}
-            <IconButton variant="plain" className="om-game-chip-clear" aria-label={t('Remove genre')} onClick={() => setGenre(null)} icon={<RemixIcon name="close-line" size={14} />} /></span>}
-          <Button variant="plain" className="om-game-chip" aria-expanded={menu === 'style'} data-active={Boolean(style)} onClick={() => { setToggled(null); setMenu(menu === 'style' ? 'genre' : 'style'); }}>
-            <RemixIcon name="brush-line" size={15} />{style ? t(styleLabels[style]) : t('Style')}</Button>
-          <Button variant="plain" className="om-game-chip" aria-expanded={menu === 'setting'} data-active={Boolean(setting)} onClick={() => { setToggled(null); setMenu(menu === 'setting' ? 'genre' : 'setting'); }}>
-            <RemixIcon name="landscape-line" size={15} />{setting ? t(settingLabels[setting]) : t('Setting')}</Button>
-          <span className="om-game-ratio" role="radiogroup" aria-label={t('Aspect ratio')}>
-            {(['landscape', 'portrait'] as const).map(id => <Button key={id} variant="plain" role="radio" className="om-game-ratio-option" aria-checked={orientation === id} onClick={() => { if (id === 'portrait' && orientation !== 'portrait') { setPlayableAd(true); setMultiplayer(false); } setOrientation(id); }}>
-              <RemixIcon name={id === 'portrait' ? 'smartphone-line' : 'computer-line'} size={15} />{t(id === 'portrait' ? 'Portrait' : 'Landscape')}</Button>)}
-          </span>
-          {orientation === 'portrait' && <label className="om-game-switch"><input type="checkbox" role="switch" checked={playableAd} onChange={event => { setPlayableAd(event.target.checked); if (event.target.checked) setMultiplayer(false); }} /><span aria-hidden="true" />{t('Playable ad')}</label>}
-          {cloudHostedGames && <label className="om-game-switch"><input type="checkbox" role="switch" checked={multiplayer && !adBuild} onChange={event => { setMultiplayer(event.target.checked); if (event.target.checked) setPlayableAd(false); }} /><span aria-hidden="true" />{t('Multiplayer')}</label>}
           <IconButton variant="ghost" className="om-game-send" aria-label={t('Start building')} disabled={!brief || submitting} onClick={() => void submit()}
             icon={<RemixIcon name={submitting ? 'loader-4-line' : 'arrow-up-line'} size={18} />} />
         </div>
@@ -371,7 +531,6 @@ export function GameStudio({
     <div ref={root} className="om-game-scroll">
     <div className="om-game-page">
       <div className="om-game-studio-topbar">
-        <WorkspaceBack fallback={onExplore} />
         <div className="om-game-studio-topbar-actions">
           {onOpenSuperAgent && (
             <Button
@@ -398,12 +557,7 @@ export function GameStudio({
         </div>
       </div>
 
-      <section className="om-game-showcase" aria-label={t('Game Studio')}>
-        <div className="om-game-fan">{fanned.map((game, index) => <Button key={game.id} variant="plain" className="om-game-fan-card" data-slot={index} aria-label={t('Play {title}', { title: game.title })} onClick={() => open(game)}>
-          {coverUrl(game) && <img src={coverUrl(game)!} alt="" />}<span className="om-game-fan-label">{t(genreLabels[game.genre] ?? game.genre)}</span>
-        </Button>)}</div>
-        <h1 className="om-game-headline">{t('Create your own game in minutes')}</h1>
-      </section>
+      <GameLandingHero theme={heroTheme} onThemeChange={switchHeroTheme} genre={genre} onGenreChange={setGenre} />
 
       <section ref={hero} className="om-game-hero" aria-label={t('Describe your game')}>
         {cloudHostedGames && deferred ? (
@@ -416,44 +570,61 @@ export function GameStudio({
 
       <section className="om-game-market" aria-label={t('Game market')}>
         <h2 className="om-title om-game-explore-title">{t('Explore templates')}</h2>
-        <div className="om-game-filters">
-          <div className="om-game-genres" role="tablist" aria-label={t('Category')}>
-            <Button variant="plain" role="tab" className="om-game-genre-chip" aria-selected={category === 'all'} onClick={() => setCategory('all')}>
-              <RemixIcon name="layout-grid-line" size={15} />{t('All')}
-            </Button>
-            <Button variant="plain" role="tab" className="om-game-genre-chip" data-testid="game-filter-top-earning" aria-selected={category === 'top-earning'} onClick={() => setCategory('top-earning')}>
-              <RemixIcon name="sparkling-fill" size={15} />{t('Top Earning')}{topEarningCount > 0 ? ` (${topEarningCount})` : ''}
-            </Button>
-            {gameGenres.map(id => <Button key={id} variant="plain" role="tab" className="om-game-genre-chip" aria-selected={category === id} onClick={() => setCategory(id)}>
-              {genreCovers[id] && <img src={genreCovers[id]!} alt="" />}{t(genreLabels[id])}</Button>)}
-            <Button variant="plain" role="tab" className="om-game-genre-chip" aria-selected={category === 'portrait'} onClick={() => setCategory('portrait')}><RemixIcon name="smartphone-line" size={15} />{t('Portrait')}</Button>
-          </div>
-          <span className="om-game-selects">
-            <span className="om-field om-game-search"><RemixIcon name="search-line" size={15} /><input value={query} placeholder={t('Search')} aria-label={t('Search games')} onChange={event => setQuery(event.target.value)} /></span>
-            <label className="om-field om-game-sort"><RemixIcon name="sort-desc" size={15} /><select value={sort} aria-label={t('Sort')} onChange={event => setSort(event.target.value as Sort)}>
-              <option value="relevance">{t('Relevance')}</option><option value="plays">{t('Most played')}</option><option value="newest">{t('Newest')}</option></select></label>
-          </span>
-        </div>
+        <GameMarketBar
+          published={published}
+          mine={cloudHostedGames ? mine : undefined}
+          category={marketCategory}
+          onCategoryChange={setCategory}
+          query={query}
+          onQueryChange={setQuery}
+          sort={sort}
+          onSortChange={setSort}
+          onRandom={() => {
+            const game = published[Math.floor(Math.random() * published.length)];
+            if (game) open(game);
+          }}
+          scrollRoot={root}
+        />
         {cloudHostedGames && offline && <p className="om-muted om-game-note">{t('Showing the built-in games. Your games appear once the local game service is running.')}</p>}
-        {rows.filter(row => row.games.length || row.id === 'all').map(row => <section key={row.id} className="om-game-row" aria-label={row.title}>
-          {row.id !== 'featured' && <header><h2 className="om-subtitle"><RemixIcon name={row.icon} size={16} />{row.title}</h2></header>}
-          {row.games.length ? <GameMasonry games={row.games} render={game => <GameTile key={game.id} game={game} locale={locale} onOpen={() => open(game)} />} />
-            : <div className="om-discovery-empty om-game-empty-state">
-                <RemixIcon name="search-line" size={24} aria-hidden="true" />
-                <span>{t('No games match these filters.')}</span>
-                {(query.trim() || category !== 'all') && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="om-button h-auto"
-                    data-testid="game-reset-filters-btn"
-                    onClick={() => { setQuery(''); setCategory('all'); }}
-                  >
-                    {t('Reset filters')}
-                  </Button>
-                )}
-              </div>}
-        </section>)}
+        {onOpenModelHub && marketCategory === 'all' && !query.trim() && (
+          <FableCollectionSpotlight
+            variant="banner"
+            onImpression={reportGameFableBannerView}
+            onOpen={() => {
+              reportGameCollectionBannerClick(FABLE_5_2_HUB_ID);
+              onOpenModelHub(FABLE_5_2_HUB_ID);
+            }}
+          />
+        )}
+        {marketCategory === 'leaderboard' ? (
+          <GameLeaderboards
+            games={published}
+            getTitle={game => gameTitle(game as GameCardWithMeta)}
+            onOpen={game => open(game as GameCardWithMeta)}
+            onRemix={game => void remix(game as GameCardWithMeta)}
+            onCreateFromTrend={createFromTrend}
+          />
+        ) : searchOutcome.matches.length > 0 ? (
+          <GameMasonry games={searchOutcome.matches} render={renderMarketTile} />
+        ) : query.trim() ? (
+          <div className="om-game-search-recovery" data-fallback-kind={searchOutcome.fallbackKind}>
+            <GameSearchRecovery
+              fallbackKind={searchOutcome.fallbackKind}
+              query={query}
+              topics={popularGameSearchTopics(t)}
+              showAllCategories={marketCategory !== 'all'}
+              onCreateWithAi={createFromSearch}
+              onShowAllCategories={() => setCategory('all')}
+              onClear={() => setQuery('')}
+              onPickTopic={topic => { setCategory('all'); setQuery(topic); }}
+            />
+            {searchOutcome.fallbackGames.length > 0 && <GameMasonry games={searchOutcome.fallbackGames} render={renderMarketTile} />}
+          </div>
+        ) : (
+          <div className="om-discovery-empty om-game-empty-state">
+            <p className="om-muted">{t('No matching games')}</p>
+          </div>
+        )}
       </section>
     </div>
 
@@ -520,25 +691,31 @@ const trailerSteps: Record<'recording' | 'composing' | 'rendering' | 'ready' | '
 
 const statusLabels: Partial<Record<GameCard['status'], string>> = { draft: 'Waiting for your Agent', building: 'Agent is running', ready: 'Ready to publish', failed: 'Not finished' };
 
-function GameTile({ game, locale, onOpen }: { game: GameCardWithMeta; locale: string; onOpen: () => void }) {
+function GameTile({ game, locale, onOpen, previewsEnabled }: { game: GameCardWithMeta; locale: string; onOpen: () => void; previewsEnabled: boolean }) {
   const { t } = useI18n();
   const title = useGameTitle()(game);
   const cover = coverUrl(game) ?? (game.source === 'mine' ? genreCovers[game.genre] : null);
   const status = game.source === 'mine' ? statusLabels[game.status] : undefined;
   const topEarning = isTopEarningGame(game);
   const label = pending(game) || game.status === 'failed' ? t('Show the Agent instruction for {title}', { title }) : t('Play {title}', { title });
-  return <article className="om-game-tile" data-status={game.status} data-orientation={game.orientation === 'portrait' ? 'portrait' : undefined}>
-    <Button variant="plain" className="om-game-tile-cover" onClick={onOpen} aria-label={label}>
-      {cover && game.orientation === 'portrait' && <img className="om-game-tile-backdrop" src={cover} alt="" loading="lazy" decoding="async" />}
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const coverButton = useRef<HTMLButtonElement>(null);
+  return <article className="om-game-tile" data-game-id={game.id} data-status={game.status} data-orientation={game.orientation ?? 'landscape'}>
+    <Button ref={coverButton} variant="plain" type="button" className="om-game-tile-cover" aria-label={label}
+      onPointerEnter={event => { if (event.pointerType !== 'touch') setHovered(true); }}
+      onPointerLeave={() => setHovered(false)} onPointerCancel={() => setHovered(false)}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      onClick={() => { setHovered(false); setFocused(false); onOpen(); }}>
       {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="om-game-tile-placeholder">{title}</span>}
-      {topEarning && !status && !(game.external && !game.external.embeddable) && <span className="om-game-tag-featured"><RemixIcon name="sparkling-fill" size={12} />{t('Top Earning')}</span>}
-      {game.orientation === 'portrait' && !game.multiplayer && <span className="om-game-badge"><RemixIcon name="smartphone-line" size={13} />{t('Portrait')}</span>}
+      {previewsEnabled && game.source !== 'mine' && (hovered || focused) && <GameTilePreview gameId={game.id} anchor={coverButton} />}
+      {topEarning && !status && !game.multiplayer && !(game.external && !game.external.embeddable) && <span className="om-game-tag-featured"><RemixIcon name="sparkling-fill" size={12} />{t('Top Earning')}</span>}
       {status && <span className="om-game-status" data-tone={game.status}>{game.status === 'building' && <RemixIcon name="loader-4-line" size={13} />}{t(status)}</span>}
       {game.external && !game.external.embeddable && <span className="om-game-status"><RemixIcon name="external-link-line" size={13} />{t('External link')}</span>}
       {game.multiplayer && <span className="om-game-badge"><RemixIcon name="group-line" size={13} />{t('{count} players', { count: game.maxPlayers })}</span>}
     </Button>
     <div className="om-game-tile-meta">
-      <span className="om-game-tile-icon">{cover && <img src={cover} alt="" />}</span>
+      {cover && <span className="om-game-tile-icon"><img src={cover} alt="" loading="lazy" decoding="async" /></span>}
       <strong>{title}</strong>
       {game.external ? <a className="om-muted" href={game.external.postUrl} target="_blank" rel="noopener noreferrer">{game.external.author}</a>
         : game.plays > 0 && <span className="om-muted"><RemixIcon name="play-circle-line" size={14} />{formatPlays(game.plays, locale)}</span>}
@@ -890,7 +1067,7 @@ function interleavePortrait(list: GameCardWithMeta[]) {
   return [...mixed, ...portrait];
 }
 
-const masonryGap = 12, masonryMinColumn = 280, tileMetaHeight = 0;
+const masonryGap = 12, masonryMinColumn = 248;
 
 function GameMasonry({ games, render }: { games: GameCardWithMeta[]; render: (game: GameCardWithMeta) => React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -907,7 +1084,7 @@ function GameMasonry({ games, render }: { games: GameCardWithMeta[]; render: (ga
     for (const game of games) {
       const shortest = heights.indexOf(Math.min(...heights));
       lists[shortest].push(game);
-      heights[shortest] += column * 9 / 16 + tileMetaHeight + masonryGap;
+      heights[shortest] += column / (game.orientation === 'portrait' ? 3 / 4 : 16 / 9) + masonryGap;
     }
     return lists;
   }, [games, count, width]);

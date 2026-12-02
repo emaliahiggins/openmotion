@@ -169,10 +169,11 @@
   color: var(--motion-text);
   border-radius: var(--motion-radius-lg);
 }
+[data-motion-studio] .om-account-offer-callout[data-size="compact"] { border-radius: var(--motion-radius-full); }
 [data-motion-studio] .om-account-offer-callout::before { background: inherit; }
 [data-motion-studio] .om-account-offer :is(svg, strong) { color: var(--motion-warning); }
 @media (prefers-reduced-motion: no-preference) {
-  [data-motion-studio] .om-account-offer-callout {
+  [data-motion-studio] .om-account-offer-callout:not([data-size="compact"]) {
     animation: om-account-offer-wiggle var(--motion-duration-slow) var(--motion-ease-out) var(--motion-duration-fast);
   }
 }

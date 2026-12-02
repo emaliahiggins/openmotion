@@ -89,12 +89,17 @@ export function AssetComposer({ active, studio, draft, setDraft, promptAppliedTo
   const resolvedModels = creationModels(
     gateway, draft.modality, modelId, scene, featureMode, draft.references.length, draft.preferredModel,
   );
-  const { available, selected, choices, compatible, preferred } = resolvedModels;
+  const { available, selected, choices, compatible, preferred, accountPrompt } = resolvedModels;
   const preferredProvider = preferred && gateway?.status.providers.find(provider => provider.id === preferred.provider);
   const unconfiguredPreferred = Boolean(studio && gateway && preferred && !selected && preferredProvider && !preferredProvider.available);
   const providerLabel = preferredProvider?.label ?? (preferred && registeredProvider(preferred.provider)?.label) ?? preferred?.provider ?? '';
-  const accountNotIncluded = (selected?.provider === 'account' || selected?.provider === 'opendesign') && preferredProvider?.mediaEntitlement === 'not-included';
-  const accountBalanceLow = !accountNotIncluded && (selected?.provider === 'account' || selected?.provider === 'opendesign') && preferredProvider?.hasBalance === false;
+  const accountNotIncluded = Boolean(
+    selected
+    && isOpenDesignProvider(selected.provider)
+    && preferredProvider?.mediaEntitlement === 'not-included'
+    && !preferredProvider.entitledModelIds?.includes(selected.id),
+  );
+  const accountBalanceLow = !accountNotIncluded && Boolean(selected && isOpenDesignProvider(selected.provider)) && preferredProvider?.hasBalance === false;
   const maximumReferences = selected ? Math.min(modelReferenceLimit(selected), featureRule?.maxReferences ?? Infinity) : 0;
   const attachableReferences = scene ? attachableReferenceLimit(resolvedModels, scene) : maximumReferences;
   const showReferenceSection = Boolean(scene && (needsImage(scene) || ((scene.modality === 'image' || Boolean(videoFeature)) && maximumReferences > 0)));
@@ -355,10 +360,18 @@ export function AssetComposer({ active, studio, draft, setDraft, promptAppliedTo
       </Button>
     </div>
   );
-  const isHostedSelected = Boolean(selected && (cloudWeb || isOpenDesignProvider(selected.provider) || selected.provider === 'account'));
-  const hostedPlanUpgrade = (cloudWeb || isHostedSelected) ? upgradePlan(account) : undefined;
+  const selectedServerEntitled = Boolean(
+    selected
+    && isOpenDesignProvider(selected.provider)
+    && preferredProvider?.mediaEntitlement === 'not-included'
+    && preferredProvider.entitledModelIds?.includes(selected.id),
+  );
+  const isHostedSelected = Boolean(selected && (cloudWeb || isOpenDesignProvider(selected.provider)));
+  const hostedPlanUpgrade = !selectedServerEntitled && (cloudWeb || isHostedSelected) ? upgradePlan(account) : undefined;
+  const pickerAccountPrompt = accountPrompt ?? (cloudGuestSubmit ? 'sign-in' : hostedPlanUpgrade ? 'upgrade' : undefined);
   const modelPicker = studio?.guestPreview ? <GenerationModelPickers models={compatible} preferred={preferred} modelHeading={studioModelHeading} disabled={!compatible.length} onChoose={chooseModel} /> : gateway && !failed && (studio ? compatible.length > 0 : choices.length > 0) ? (studio
     ? <CreationModelPicker models={compatible} providers={gateway.status.providers} selected={preferred} appearance={imageWorkspace ? 'boxed' : 'standard'}
+      accountPrompt={pickerAccountPrompt}
       providerHeading={providerHeading} modelHeading={studioModelHeading} disabled={busy} onChoose={chooseModel} popupClassName={imagePopupClass} onManageProviders={openModelSettings} onConfigureProvider={configureProvider} />
     : <GenerationModelPickers models={choices} preferred={preferred} modelHeading={modelHeading} disabled={busy} onChoose={chooseModel} />) : <>
     {!(cloudEmptyCatalog && hostedPlanUpgrade) && modelHeading}

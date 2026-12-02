@@ -1,9 +1,9 @@
-import { modelReferenceLimit, type Modality, type Model, type ProviderState } from '../../../shared/gateway';
+import { isModelRunnableOnProvider, isOpenDesignProvider, modelReferenceLimit, type Modality, type Model, type ProviderState } from '../../../shared/gateway';
 import { imageFeatures } from '../../../shared/image-features';
 import { videoFeatures } from '../../../shared/video-features';
 import { isFeatureScene, sceneFeature, sceneVideoFeature, supportsScene, type StudioScene } from './creativeStudios';
 import type { loadGateway } from './gatewayClient';
-import { isOpenDesignProvider, modelFamilyLabel, providerRank, providerReady, studioModelRank } from './imageMenuModels';
+import { generationAccountPrompt, modelFamilyLabel, providerRank, providerReady, studioModelRank } from './imageMenuModels';
 import { hubIdForModelSpec, isModelHubId, matchesModelHubText, prefersModelHubText, type ModelHubId } from './modelHubMeta';
 
 /**
@@ -18,11 +18,6 @@ export function selectModelForHub(
   providers: readonly ProviderState[] = [],
 ): Model | undefined {
   if (!isModelHubId(hubId) || !models.length) return undefined;
-  const availableProviders = new Set(
-    providers
-      .filter(item => item.available && item.mediaEntitlement !== 'not-included')
-      .map(item => item.id),
-  );
   const matches = models.filter(model =>
     (!scene || supportsScene(model, scene))
     && matchesModelHubText(hubId, [model.id, model.modelId, model.label]),
@@ -30,7 +25,7 @@ export function selectModelForHub(
   if (!matches.length) return undefined;
   return [...matches].sort((a, b) =>
     Number(prefersModelHubText(hubId, [b.id, b.modelId, b.label])) - Number(prefersModelHubText(hubId, [a.id, a.modelId, a.label]))
-    || Number(availableProviders.has(b.provider)) - Number(availableProviders.has(a.provider))
+    || Number(isModelRunnableOnProvider(b, providers)) - Number(isModelRunnableOnProvider(a, providers))
     || Number(isOpenDesignProvider(b.provider)) - Number(isOpenDesignProvider(a.provider))
     || providerRank(a.provider) - providerRank(b.provider)
     || studioModelRank(a) - studioModelRank(b)
@@ -74,6 +69,7 @@ export function creationModels(
   const providers = gateway?.status.providers ?? [];
   const featureScene = isFeatureScene(scene);
   const restrictToOpenDesign = openDesignOnly || featureScene;
+  const accountPrompt = scene ? generationAccountPrompt(providers) : undefined;
   // Single source of truth: follow the live gateway catalog for every Studio scene, using flagship rank only for display order.
   // Never synthesize placeholder models when the live catalog is empty so creation pickers stay truthful to the gateway.
   const listed = (gateway ? gateway.models.filter(model => model.modality === modality
@@ -85,7 +81,10 @@ export function creationModels(
   // When nothing takes every reference, keep the list so the page can explain the limit instead of offering setup.
   const fitting = referenceCount >= 2 && modality === 'image' ? listed.filter(model => modelReferenceLimit(model) >= referenceCount) : listed;
   const compatible = fitting.length ? fitting : listed;
-  const available = compatible.filter(model => providerReady(providers, model.provider));
+  const available = compatible.filter(model =>
+    providerReady(providers, model.provider)
+    && !(accountPrompt && isOpenDesignProvider(model.provider) && !isModelRunnableOnProvider(model, providers)),
+  );
   const pinned = modelId ? compatible.find(model => model.id === modelId) : undefined;
   const feature = scene && sceneFeature(scene);
   const videoFeature = scene && sceneVideoFeature(scene);
@@ -97,7 +96,7 @@ export function creationModels(
       ?? (scene ? findPreferredTemplateModel(compatible, templateModelId, scene, providers) ?? recommended(compatible) ?? compatible[0] : undefined));
   const selected = available.find(model => model.id === preferred?.id);
   const choices = scene ? compatible : available;
-  return { available, selected, choices, compatible, preferred };
+  return { available, selected, choices, compatible, preferred, accountPrompt };
 }
 
 /**

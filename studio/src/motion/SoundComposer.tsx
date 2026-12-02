@@ -1,7 +1,7 @@
 import { Button } from 'open-design-ui/button';
 import { IconButton } from 'open-design-ui/icon-button';
 import { useEffect, useId, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import type { GenerationJob, Model } from '../../../shared/gateway';
+import { isModelRunnableOnProvider, isOpenDesignProvider, type GenerationJob, type Model } from '../../../shared/gateway';
 import { resolveSpeechVoice, sanitizeSpeechVoiceParameters } from '../../../shared/generation-options';
 import { Skeleton } from '../components/ui/Skeleton';
 import { Tooltip } from '../components/ui/Tooltip';
@@ -17,7 +17,7 @@ import { CloudEmptyModelsNotice, isCloudEmptyCatalog, isUnifiedCloudGateway } fr
 import { upgradePlan, useAccountSummary } from './AccountSettings';
 import { hasEntitlementModalListeners, openEntitlementModal, useCloudWebMode } from './entitlementModalBus';
 import { FreePlanGenerationGate } from './EntitlementTouchpointCards';
-import { isOpenDesignProvider } from './imageMenuModels';
+import { generationAccountPrompt } from './imageMenuModels';
 import * as tracking from './pageTracking';
 import { SoundAdvancedParameters, SoundParameters } from './SoundParameters';
 import {
@@ -35,6 +35,7 @@ import { useCloudFeatureEnabled } from '../utils/cloudFeatures';
 
 export function resolveSoundModels(studio: StudioCreation, tabId: SoundLiveTabId) {
   const gateway = studio.catalog.catalog;
+  const providers = gateway?.status.providers ?? [];
   const scene = studio.destination.scene;
   const modelId = studio.destination.model;
   const allForScene = gateway?.models.filter(model => model.modality === 'audio' && supportsScene(model, scene)) ?? [];
@@ -46,16 +47,15 @@ export function resolveSoundModels(studio: StudioCreation, tabId: SoundLiveTabId
       ? allForScene.filter(model => !isSfxModel(model) || model.id === modelId)
       : allForScene;
 
-  const available = compatible.filter(model =>
-    gateway?.status.providers.some(provider => provider.id === model.provider && provider.available),
-  );
+  const accountPrompt = generationAccountPrompt(providers);
+  const available = compatible.filter(model => isModelRunnableOnProvider(model, providers));
   const preferred = modelId
     ? compatible.find(model => model.id === modelId)
     : available.find(model => model.id === gateway?.status.routes.audio) ?? available[0] ?? compatible[0];
   const selected = available.find(model => model.id === preferred?.id);
-  const selectedProvider = selected ? gateway?.status.providers.find(provider => provider.id === selected.provider) : undefined;
-  const preferredProvider = preferred ? gateway?.status.providers.find(provider => provider.id === preferred.provider) : undefined;
-  return { gateway, compatible, available, preferred, selected, selectedProvider, preferredProvider };
+  const selectedProvider = selected ? providers.find(provider => provider.id === selected.provider) : undefined;
+  const preferredProvider = preferred ? providers.find(provider => provider.id === preferred.provider) : undefined;
+  return { gateway, compatible, available, preferred, selected, selectedProvider, preferredProvider, accountPrompt };
 }
 
 const INPUT_LABEL: Record<SoundLiveTabId, string> = {
@@ -107,7 +107,7 @@ export function SoundComposer({
   const modelId = studio.destination.model;
   const promptId = useId();
   const { failed, retry } = studio.catalog;
-  const { gateway, compatible, available, preferred, selected, selectedProvider, preferredProvider } = resolveSoundModels(studio, tabId);
+  const { gateway, compatible, available, preferred, selected, selectedProvider, preferredProvider, accountPrompt } = resolveSoundModels(studio, tabId);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -118,9 +118,16 @@ export function SoundComposer({
   const cloudWeb = useCloudWebMode();
   const { account } = useAccountSummary({ eager: cloudWeb });
   const cloudGuestSubmit = cloudWeb && account?.state === 'signed-out';
-  const isHostedSelected = Boolean(selected && (cloudWeb || isOpenDesignProvider(selected.provider) || selected.provider === 'account'));
-  const hostedPlanUpgrade = (cloudWeb || isHostedSelected) ? upgradePlan(account) : undefined;
+  const selectedServerEntitled = Boolean(
+    selected
+    && isOpenDesignProvider(selected.provider)
+    && selectedProvider?.mediaEntitlement === 'not-included'
+    && selectedProvider.entitledModelIds?.includes(selected.id),
+  );
+  const isHostedSelected = Boolean(selected && (cloudWeb || isOpenDesignProvider(selected.provider)));
+  const hostedPlanUpgrade = !selectedServerEntitled && (cloudWeb || isHostedSelected) ? upgradePlan(account) : undefined;
   const cloudFreeUpgradeSubmit = Boolean(hostedPlanUpgrade && cloudWeb && hasEntitlementModalListeners());
+  const pickerAccountPrompt = accountPrompt ?? (cloudGuestSubmit ? 'sign-in' : hostedPlanUpgrade ? 'upgrade' : undefined);
   const entitlementGate = hostedPlanUpgrade
     ? (
       <FreePlanGenerationGate
@@ -140,8 +147,13 @@ export function SoundComposer({
   const unifiedCloudOnly = isUnifiedCloudGateway(gateway?.status.providers);
   const openSubscription = () => (openSubscriptionSettings ?? openAccountSettings ?? openModelSettings)();
   const unconfiguredPreferred = Boolean(gateway && preferred && !selected && preferredProvider && !preferredProvider.available);
-  const accountNotIncluded = (selected?.provider === 'account' || selected?.provider === 'opendesign') && selectedProvider?.mediaEntitlement === 'not-included';
-  const accountBalanceLow = !accountNotIncluded && (selected?.provider === 'account' || selected?.provider === 'opendesign') && selectedProvider?.hasBalance === false;
+  const accountNotIncluded = Boolean(
+    selected
+    && isOpenDesignProvider(selected.provider)
+    && selectedProvider?.mediaEntitlement === 'not-included'
+    && !selectedProvider.entitledModelIds?.includes(selected.id),
+  );
+  const accountBalanceLow = !accountNotIncluded && Boolean(selected && isOpenDesignProvider(selected.provider)) && selectedProvider?.hasBalance === false;
   const previewModel = selected ?? preferred;
   const parameters = previewModel ? parameterDrafts[previewModel.id] ?? emptyParameters : emptyParameters;
   const currentSpeed = typeof parameters.values.speed === 'number'
@@ -369,6 +381,7 @@ export function SoundComposer({
                 models={compatible}
                 providers={gateway.status.providers}
                 selected={preferred}
+                accountPrompt={pickerAccountPrompt}
                 providerHeading={providerHeading}
                 modelHeading={<span className="om-eyebrow">{t('Model')}</span>}
                 disabled={busy}

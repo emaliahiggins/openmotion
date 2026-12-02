@@ -192,6 +192,8 @@ test('sanitizeHookId only accepts registered ENTITLEMENT_HOOK_IDS', () => {
   assert.equal(sanitizeHookId(' studio_res_gate '), 'studio_res_gate');
   assert.equal(sanitizeHookId('bf_hero'), 'bf_hero');
   assert.equal(sanitizeHookId('bf_hub'), 'bf_hub');
+  assert.equal(sanitizeHookId('bf_modal_image'), 'bf_modal_image');
+  assert.equal(sanitizeHookId('bf_modal_discount'), 'bf_modal_discount');
   assert.equal(sanitizeHookId('unregistered_custom_hook'), undefined);
   assert.equal(sanitizeHookId(''), undefined);
   assert.equal(sanitizeHookId(null), undefined);
@@ -1111,8 +1113,10 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
       ],
     });
     assert.equal(accepted, 3);
-    // Budget raised from 46 to 48 for OpenGame #supply alignment events (game_search_result, game_action_result).
-    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 48);
+    // Budget raised from 45 for the three OpenGame Stage 1 action events (PRD S10),
+    // to 48 for the two OpenGame Leaderboards events, and to 50 for the two #supply alignment events
+    // (game_search_result, game_action_result).
+    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 50);
     assert.equal(CLOUD_BLOCKED_SURFACE_AREAS.has('template_card'), true);
   });
 

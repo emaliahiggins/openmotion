@@ -9,6 +9,7 @@ import { buildCloudIntegrationInfo } from '../../../../shared/integration';
 import { CLOUD_ALLOWED_STUDIO_EVENTS } from '../../../../shared/tracking-runtime-config';
 import { validProperties } from '../../../../tracking/core.ts';
 import { studioEvents } from '../../../../tracking/events.ts';
+import { gameStyles } from '../../../../shared/game-contract';
 import { I18nProvider } from '../../i18n/I18n';
 import { setCloudFeatureOverridesForTest } from '../../utils/cloudFeatures';
 import { setCachedCloudDisklessMode } from '../../utils/cloudRuntime';
@@ -37,6 +38,7 @@ import {
   TOP_EARNING_TAG,
   type GameCardWithMeta,
 } from './gameCatalog';
+import { GameLeaderboards } from './GameLeaderboards';
 import { GameStudio } from './GameStudio';
 import {
   reportGameActionResult,
@@ -569,11 +571,10 @@ describe('OpenGame Stage 1 — Game Studio 288+ Market, Guest Zero-Error & Indep
   });
 });
 
-describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => {
-  it('renders static coming-soon card with Configure Cloud MCP and Go to Game Studio shortcuts', async () => {
+describe('OpenGame Stage 1 — Visual SuperAgent Cloud Preview & Local MCP Prompt Page', () => {
+  it('renders single-screen coming-soon showcase with Configure Cloud MCP, local Agent shortcuts, and featured Papertrails Remix (without Go to Game Studio)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(cloudInfo)));
     const onOpenMcpPage = vi.fn();
-    const onOpenGameStudio = vi.fn();
     const onOpenAccountTokens = vi.fn();
     const sent: Array<{ name: string; properties?: Record<string, unknown> }> = [];
     vi.spyOn(reporting, 'send').mockImplementation((event, properties) => {
@@ -586,7 +587,6 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
           <div data-motion-studio="">
             <SuperAgentPromptPage
               onOpenMcpPage={onOpenMcpPage}
-              onOpenGameStudio={onOpenGameStudio}
               onOpenAccountTokens={onOpenAccountTokens}
             />
           </div>
@@ -596,6 +596,7 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
 
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).not.toContain('Stage 2');
+    expect(document.querySelector('[data-testid="superagent-go-studio-btn"]')).toBeNull();
     expect(document.title).toContain('Super Agent');
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-testid="superagent-configure-mcp-btn"]')!.click();
@@ -610,17 +611,71 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
     expect(sent.some(item => item.name === 'opengame_mcp_guide_click' && item.properties?.entry_source === 'super_agent_prompt')).toBe(true);
 
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-testid="superagent-go-studio-btn"]')!.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="superagent-open-guide-btn"]')!.click();
     });
-    expect(onOpenGameStudio).toHaveBeenCalledOnce();
+    expect(onOpenMcpPage).toHaveBeenCalledOnce();
+
+    // Close modal, then click a specific local Agent chip to open pre-selected on that client.
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-agent-launch-modal"] [aria-label="Close"]')?.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="superagent-client-chip-cursor"]')!.click();
+    });
+    expect(document.querySelector('[data-testid="game-agent-launch-modal"] [role="tab"][aria-selected="true"]')?.textContent).toContain('Cursor');
+
+    // Close modal, then click the featured template Remix CTA to launch community-remix for Papertrails.
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-agent-launch-modal"] [aria-label="Close"]')?.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="superagent-featured-remix-btn"]')!.click();
+    });
+    expect(document.querySelector('[data-testid="game-agent-launch-modal"]')?.textContent).toContain('Papertrails');
   });
 });
 
 describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
-  it('allows all 3 Wednesday OpenGame events in Cloud runtime and validates closed schemas with zero PII', () => {
+  it('allows all 3 Wednesday OpenGame events and the 2 Leaderboards events in Cloud runtime and validates closed schemas with zero PII', () => {
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_mcp_guide_click')).toBe(true);
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_mcp_connect_copy')).toBe(true);
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_remix_prompt_copy')).toBe(true);
+    expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_leaderboard_view')).toBe(true);
+    expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_leaderboard_click')).toBe(true);
+
+    expect(validProperties(studioEvents, 'opengame_leaderboard_view', {
+      product_surface: 'opengame',
+      studio_id: 'game',
+      element: 'leaderboard',
+      leaderboard_id: 'market_trends',
+      leaderboard_data: 'live',
+    })).toBe(true);
+    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
+      product_surface: 'opengame',
+      studio_id: 'game',
+      element: 'open_game',
+      leaderboard_id: 'social',
+      leaderboard_data: 'live',
+      position: 2,
+      game_id: 'community-saltline',
+      game_source: 'community',
+      game_genre: 'shooter',
+      game_orientation: 'landscape',
+    })).toBe(true);
+    // Leaderboard clicks never carry titles or prompts.
+    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
+      product_surface: 'opengame',
+      studio_id: 'game',
+      element: 'try_prompt',
+      filter_value: 'stone-gacha',
+      prompt: 'MUST BE REJECTED',
+    })).toBe(false);
+    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
+      product_surface: 'opengame',
+      studio_id: 'game',
+      element: 'open_game',
+      game_id: 'Saltline: a shooter',
+    })).toBe(false);
 
     expect(validProperties(studioEvents, 'opengame_mcp_guide_click', {
       product_surface: 'opengame',
@@ -732,6 +787,7 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
     style.textContent = [
       readFileSync(resolve(repoRoot, 'packages/design-system/tokens.css'), 'utf8'),
       readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameStudio.css'), 'utf8'),
+      readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameComposer.css'), 'utf8'),
     ].join('\n');
     document.head.append(style);
     try {
@@ -768,25 +824,140 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
 
       const paperRoot = document.querySelector<HTMLElement>('[data-theme="paper"]')!;
       const paperVars = getComputedStyle(paperRoot);
-      const genreButtons = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-option')];
-      expect(genreButtons).toHaveLength(6);
-      const unselectedBtn = genreButtons.find(btn => btn.getAttribute('aria-pressed') === 'false')!;
+      // The composer pickers are OpenGame's popover art grids; check the Art style grid on the paper theme.
+      const stylePill = () => document.querySelector<HTMLButtonElement>('.om-game-hero .om-sa-composer-top-pill[data-menu="game-style"]')!;
+      const artOptions = () => [...document.querySelectorAll<HTMLButtonElement>('.om-sa-mode-popover button.om-sa-game-art-option')];
+      expect(stylePill().textContent).toBe('Art style');
+      // The popover portals out of the studio subtree, as in the app where the theme sits on <html>.
+      document.documentElement.setAttribute('data-motion-ui', '');
+      document.documentElement.setAttribute('data-motion-studio', '');
+      document.documentElement.setAttribute('data-theme', 'paper');
+      await act(async () => stylePill().click());
+      expect(artOptions()).toHaveLength(gameStyles.length);
+      const unselectedBtn = artOptions().find(btn => btn.getAttribute('aria-pressed') === 'false')!;
       expect(unselectedBtn).toBeDefined();
-      const labelSpan = unselectedBtn.querySelector<HTMLSpanElement>(':scope > span:last-child')!;
-      const restStyle = getComputedStyle(labelSpan);
-      expect(restStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-panel').trim());
-      expect(restStyle.color).toBe(paperVars.getPropertyValue('--motion-strong').trim());
-      expect(restStyle.color).not.toBe('#ffffff');
+      const restStyle = getComputedStyle(unselectedBtn);
+      expect(restStyle.color).toBe(paperVars.getPropertyValue('--motion-muted').trim());
       expect(restStyle.color).not.toBe('rgb(255, 255, 255)');
 
+      const pickedLabel = unselectedBtn.textContent!;
       await act(async () => unselectedBtn.click());
-      expect(unselectedBtn.getAttribute('aria-pressed')).toBe('true');
-      const pressedStyle = getComputedStyle(labelSpan);
+      // Picking a style closes the menu and names the pill after it; reopen it to inspect the pressed option.
+      expect(stylePill().textContent).toBe(pickedLabel);
+      expect(stylePill().hasAttribute('data-active')).toBe(true);
+      await act(async () => stylePill().click());
+      const pressedBtn = artOptions().find(btn => btn.textContent === pickedLabel)!;
+      expect(pressedBtn.getAttribute('aria-pressed')).toBe('true');
+      const pressedStyle = getComputedStyle(pressedBtn);
       expect(pressedStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-accent-soft').trim());
-      expect(pressedStyle.borderColor).toBe(paperVars.getPropertyValue('--motion-accent').trim());
+      expect(pressedStyle.color).toBe(paperVars.getPropertyValue('--motion-accent').trim());
     } finally {
+      document.documentElement.removeAttribute('data-motion-ui');
+      document.documentElement.removeAttribute('data-motion-studio');
+      document.documentElement.removeAttribute('data-theme');
       style.remove();
     }
+  });
+
+  it('consumes requestedGameId on mount so subsequent navigation and ?game URLs are not overwritten', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      if (input.includes('/motion-api/games')) return Response.json({ items: [sampleOfficialTemplate, sampleCommunityGame] });
+      return Response.json(cloudInfo);
+    }));
+    history.replaceState(null, '', '/studios/game');
+    const onConsume = vi.fn();
+
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio
+            requestedGameId="community-omw-castle-valley"
+            onConsumeRequestedGame={onConsume}
+            onExplore={vi.fn()}
+            onOpenMcp={vi.fn()}
+            onOpenAccountTokens={vi.fn()}
+            onOpenSuperAgent={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    expect(onConsume).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(location.search).get('game')).toBe('community-omw-castle-valley');
+
+    // Simulate leaving Game Studio after requestedGameId was cleared by RouteViewport,
+    // then returning via a URL targeting a different game.
+    await act(async () => {
+      root!.render(<div />);
+    });
+    history.replaceState(null, '', '/studios/game?game=community-lanternfall');
+
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio
+            requestedGameId={null}
+            onConsumeRequestedGame={onConsume}
+            onExplore={vi.fn()}
+            onOpenMcp={vi.fn()}
+            onOpenAccountTokens={vi.fn()}
+            onOpenSuperAgent={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    expect(onConsume).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(location.search).get('game')).toBe('community-lanternfall');
+
+    // Leaving and returning to bare /studios/game stays on the market without reopening the old game.
+    await act(async () => {
+      root!.render(<div />);
+    });
+    history.replaceState(null, '', '/studios/game');
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio
+            requestedGameId={null}
+            onConsumeRequestedGame={onConsume}
+            onExplore={vi.fn()}
+            onOpenMcp={vi.fn()}
+            onOpenAccountTokens={vi.fn()}
+            onOpenSuperAgent={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    expect(new URLSearchParams(location.search).get('game')).toBeNull();
+  });
+
+  it('shows Official template instead of fabricated sample creator handles on monetize and new leaderboards while keeping real community authors', async () => {
+    const games: GameCardWithMeta[] = [
+      sampleOfficialTemplate,
+      sampleCommunityGame,
+    ];
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameLeaderboards
+            games={games}
+            getTitle={game => game.title}
+            onOpen={vi.fn()}
+            onRemix={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const monetizeAuthors = [...host.querySelectorAll('section[data-board="monetize"] .om-game-board-author')]
+      .map(el => el.textContent?.trim());
+    expect(monetizeAuthors.length).toBeGreaterThan(0);
+    expect(monetizeAuthors.every(label => label === 'Official template')).toBe(true);
+
+    const newRows = [...host.querySelectorAll('section[data-board="new"] .om-game-board-row')];
+    const officialRow = newRows.find(row => row.textContent?.includes('Stack Tower'));
+    const communityRow = newRows.find(row => row.textContent?.includes('Neon Drift Runner'));
+    expect(officialRow?.querySelector('.om-game-board-author')?.textContent?.trim()).toBe('Official template');
+    expect(communityRow?.querySelector('.om-game-board-author')?.textContent?.trim()).toBe('IndieCreator');
   });
 
   it('emits valid #supply funnel and search/action events allowed in cloud tracking', () => {

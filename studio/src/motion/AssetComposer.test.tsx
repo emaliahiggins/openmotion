@@ -2133,3 +2133,144 @@ it('strips legacy custom voice IDs when editing a speech asset from /assets in C
     parameters: { voice: 'custom_speaker_42', speed: 1.1 },
   }));
 });
+
+it('shows Plus upgrade badge in Image and Video pickers on Cloud not-included plans while unlocking server-entitled live models', async () => {
+  const { mediaEditorDestination } = await import('./creativeStudios');
+  const existing = featureModels();
+  const magi2: Model = {
+    id: 'opendesign:magi-2',
+    provider: 'opendesign',
+    modelId: 'magi-2',
+    label: 'Magi-2',
+    modality: 'video',
+    mode: 'text-to-video',
+    source: 'live',
+    maxInputImages: 1,
+  };
+  const seedance: Model = {
+    id: 'opendesign:seedance-2.5',
+    provider: 'opendesign',
+    modelId: 'seedance-2.5',
+    label: 'Seedance 2.5',
+    modality: 'video',
+    mode: 'text-to-video',
+    source: 'builtin',
+    maxInputImages: 1,
+  };
+  const previewImage: Model = { ...existing.sunburst, source: 'builtin' };
+
+  const goCatalog = {
+    models: [magi2, seedance, previewImage],
+    status: {
+      consoleUrl: 'https://console.example.test',
+      providers: [
+        {
+          id: 'opendesign',
+          label: 'OpenDesign',
+          enabled: true,
+          configured: true,
+          available: true,
+          credentialSource: 'environment' as const,
+          verification: 'verified' as const,
+          reason: 'Unified OpenDesign platform gateway',
+          mediaEntitlement: 'not-included' as const,
+          plan: 'go',
+          hasBalance: true,
+          entitledModelIds: ['opendesign:magi-2'],
+        },
+      ],
+      agents: [],
+      routes: { video: 'opendesign:magi-2' },
+      capabilities: [],
+    },
+    mode: 'opendesign' as const,
+  };
+
+  setCachedCloudDisklessMode(true);
+  gatewayRequest.mockImplementation(async (path: string) => {
+    if (path.startsWith('account/summary')) {
+      return {
+        state: 'signed-in',
+        plan: 'go',
+        billingUnavailable: false,
+        email: 'go@example.com',
+        name: 'Go User',
+      };
+    }
+    return {};
+  });
+
+  try {
+    // 1. Image Studio: non-entitled preview image model is marked "Requires upgrade to Plus" in trigger & dropdown.
+    await act(async () => root.render(
+      <AssetComposer
+        {...props}
+        draft={{ modality: 'image', prompt: 'Sunrise over hills', references: [] }}
+        studio={{
+          catalog: { catalog: goCatalog, failed: false, retry: vi.fn() },
+          chooseModel: vi.fn(),
+          remember: vi.fn(),
+          destination: mediaEditorDestination('text-to-image'),
+        }}
+      />,
+    ));
+    await act(async () => { await Promise.resolve(); });
+
+    const imageTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="Generation model"]')!;
+    expect(imageTrigger.querySelector('.om-account-offer')?.textContent).toBe('Requires upgrade to Plus');
+    await act(async () => imageTrigger.click());
+    const imageOption = [...document.querySelectorAll<HTMLButtonElement>('[role="listbox"][aria-label="Generation model"] [role="option"]')][0];
+    expect(imageOption.querySelector('.om-account-offer')?.textContent).toBe('Requires upgrade to Plus');
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+
+    // 2. Video Studio: Go-entitled live Magi-2 is unlocked and runnable, while non-entitled Seedance 2.5 shows "Requires upgrade to Plus".
+    await act(async () => root.render(
+      <AssetComposer
+        {...props}
+        draft={{ modality: 'video', prompt: 'Orbiting a lantern', references: [] }}
+        studio={{
+          catalog: { catalog: goCatalog, failed: false, retry: vi.fn() },
+          chooseModel: vi.fn(),
+          remember: vi.fn(),
+          destination: mediaEditorDestination('text-to-video'),
+        }}
+      />,
+    ));
+    await act(async () => { await Promise.resolve(); });
+
+    const videoTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="Generation model"]')!;
+    expect(videoTrigger.textContent).toContain('Magi-2');
+    expect(videoTrigger.querySelector('.om-account-offer')).toBeNull();
+    expect(container.querySelector('.om-entitlement-gate')).toBeNull();
+
+    await act(async () => videoTrigger.click());
+    const videoOptions = [...document.querySelectorAll<HTMLButtonElement>('[role="listbox"][aria-label="Generation model"] [role="option"]')];
+    const magiOption = videoOptions.find(option => option.textContent?.includes('Magi-2'))!;
+    const seedanceOption = videoOptions.find(option => option.textContent?.includes('Seedance 2.5'))!;
+    expect(magiOption.querySelector('.om-account-offer')).toBeNull();
+    expect(seedanceOption.querySelector('.om-account-offer')?.textContent).toBe('Requires upgrade to Plus');
+
+    // Selecting the non-entitled video model shows the lock badge on the trigger and gates generation.
+    await act(async () => root.render(
+      <AssetComposer
+        {...props}
+        draft={{ modality: 'video', prompt: 'Orbiting a lantern', references: [] }}
+        studio={{
+          catalog: { catalog: goCatalog, failed: false, retry: vi.fn() },
+          chooseModel: vi.fn(),
+          remember: vi.fn(),
+          destination: mediaEditorDestination('text-to-video', seedance.id),
+        }}
+      />,
+    ));
+    await act(async () => { await Promise.resolve(); });
+    const lockedVideoTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="Generation model"]')!;
+    expect(lockedVideoTrigger.textContent).toContain('Seedance 2.5');
+    expect(lockedVideoTrigger.querySelector('.om-account-offer')?.textContent).toBe('Requires upgrade to Plus');
+    expect(container.querySelector('.om-entitlement-gate')).not.toBeNull();
+  } finally {
+    setCachedCloudDisklessMode(false);
+  }
+});

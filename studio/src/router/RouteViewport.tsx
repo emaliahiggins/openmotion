@@ -1,5 +1,6 @@
 import type { ExploreCampaign } from '../motion/campaignAttribution';
-import { Suspense, type ReactNode, type RefObject } from 'react';
+import { Suspense, useCallback, useState, type ReactNode, type RefObject } from 'react';
+import type { GameCard } from '../../../shared/game-contract';
 import { findTechniqueStudio, type CreativeStudio, type TechniqueStudio } from '../../../shared/studio-catalog';
 import { findScenario, type ScenarioId } from '../../../shared/scenarios';
 import { Skeleton } from '../components/ui/Skeleton';
@@ -17,7 +18,7 @@ import { reportBlackFridayEntry } from '../motion/templateLibraryTracking';
 import { WorkspaceBreadcrumb } from '../motion/WorkspaceBreadcrumb';
 import type { WorkspaceChrome } from '../motion/WorkspaceChromeContext';
 import type { ExploreFilters, SettingsSection, WorkspacePage } from '../motion/workspacePageRouting';
-import type { WorkspaceSource } from '../utils/workspaceHistory';
+import { restoreWorkspaceSource, type WorkspaceSource } from '../utils/workspaceHistory';
 import {
   LazyAssetsPage,
   LazyBrandKitPage,
@@ -150,6 +151,27 @@ export function RouteViewport({
   selectAssetRoute,
 }: RouteViewportProps) {
   const { t } = useI18n();
+  const [requestedGameId, setRequestedGameId] = useState<string | null>(null);
+  const consumeRequestedGame = useCallback(() => setRequestedGameId(null), []);
+  const openGameStudioDetail = (game: GameCard) => {
+    const gameStudio = findTechniqueStudio('game');
+    if (gameStudio) {
+      setRequestedGameId(game.id);
+      navigatePage({ specialty: gameStudio, skill: null, templates: false, ...lastExplore }, false, 'from-page');
+    }
+  };
+  const fromGameStudio = Boolean(source && (() => {
+    try {
+      const path = new URL(source.href).pathname;
+      return path === '/studios/game' || path === '/game';
+    } catch {
+      return false;
+    }
+  })());
+  const returnFromModelHub = () => {
+    if (fromGameStudio && source && restoreWorkspaceSource(source)) return;
+    returnToExplore();
+  };
   const gameStudioEnabled = useCloudFeatureEnabled('gameStudio');
   const workflowsEnabled = useCloudFeatureEnabled('workflows');
   const designStudioEnabled = useCloudFeatureEnabled('designStudio');
@@ -347,13 +369,16 @@ export function RouteViewport({
             <LazyModelHub
               id={page.modelHub}
               hasProject={Boolean(projectId)}
-              onExplore={returnToExplore}
+              backLabel={fromGameStudio ? t('Back to {studio}', { studio: t('Game Studio') }) : undefined}
+              onExplore={fromGameStudio ? returnFromModelHub : returnToExplore}
               onModel={openModelFromPage}
               onSettings={openSettings}
               onProvider={provider => navigatePage({ settings: 'providers', provider, templates: false })}
               onOpenMcp={() => openMcp(undefined, undefined, true)}
               onScene={openStudioFromPage}
               onUse={() => chooseStudio(motionStudio)}
+              onPlayGame={openGameStudioDetail}
+              onOpenAccountTokens={() => openSettings('account')}
               onStartScenario={
                 workflowsEnabled && page.modelHub === 'gemini-4' ? () => openScenario('gemini-4-neon', undefined, true) : undefined
               }
@@ -494,10 +519,6 @@ export function RouteViewport({
           <RouteSurface>
             <LazySuperAgentPromptPage
               onOpenMcpPage={() => openMcp(undefined, undefined, true)}
-              onOpenGameStudio={() => {
-                const gameStudio = findTechniqueStudio('game');
-                if (gameStudio) navigatePage({ specialty: gameStudio, skill: null, templates: false });
-              }}
               onOpenAccountTokens={() => openSettings('account')}
             />
           </RouteSurface>
@@ -508,10 +529,13 @@ export function RouteViewport({
         <div className="om-skills-host">
           <RouteSurface>
             <LazyGameStudio
+              requestedGameId={requestedGameId}
+              onConsumeRequestedGame={consumeRequestedGame}
               onExplore={returnToExplore}
               onOpenMcp={() => openMcp(undefined, undefined, true)}
               onOpenAccountTokens={() => openSettings('account')}
               onOpenSuperAgent={() => navigatePage({ superAgent: true, templates: false })}
+              onOpenModelHub={openModelHub}
             />
           </RouteSurface>
         </div>

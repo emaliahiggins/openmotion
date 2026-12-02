@@ -39,18 +39,21 @@ import { ExploreShelf } from './ExploreShelf';
 import { TemplateGalleryCard, TemplatePoster, TopBrandsLabel } from './TemplateGalleryCard';
 import { MediaModelChoices } from './MediaModelChoices';
 import { useMediaCatalog } from './useMediaCatalog';
-import { destinationTarget, reportCreativeClick, type CreativeTarget } from './exploreTracking';
+import { destinationTarget, reportCreativeClick, reportExploreCollectionBannerView, type CreativeTarget } from './exploreTracking';
 import { skillCategoryId } from './pageTracking';
 import { optionId, send, slugField } from './reporting';
 import { ExploreDesignSection } from '../design/scenes/ExploreDesignSection';
 import type { DesignTabId } from '../design/scenes/DesignSceneTabs';
 import { scenarioDefinitions, type ScenarioId } from '../../../shared/scenarios';
+import { FableCollectionSpotlight } from './FableShowcasePrimitives';
+import { FABLE_5_2_HUB_ID } from './model-hubs/fableCollection';
 import { ScenarioHighlights } from './ScenarioHighlights';
 import { useCloudFeatureEnabled } from '../utils/cloudFeatures';
 import './sceneDiscovery.css';
 
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (area: ExploreArea, element: Parameters<typeof reportCreativeClick>[2], target: CreativeTarget = {}) => reportCreativeClick('explore', area, element, target);
+const reportExploreFableBannerView = () => reportExploreCollectionBannerView(FABLE_5_2_HUB_ID);
 /** Feed cards in the main feed report as explore_feed; cards inside a Studio section report that section as the collection. */
 const cardArea = (section: string): { area: ExploreArea; collection?: string } => section === 'feed' ? { area: 'explore_feed' } : { area: 'explore_collection', collection: section };
 
@@ -64,7 +67,7 @@ function templateShelfTarget(value: ExploreTemplateFilter | null) {
 }
 
 const templateVideoDestination = mediaEditorDestination('text-to-video');
-const discoveryStudios = [motionStudio, ...creativeStudios.filter(studio => studio.surface !== 'editor')];
+const discoveryStudios = [motionStudio, ...creativeStudios.filter(studio => studio.surface !== 'editor' && studio.id !== 'game')];
 const mediaCollections = {
   image: { title: 'Image creation', description: 'Create an image from a description or edit a reference image.' },
   video: { title: 'Cinematic shots', description: 'Create a video shot from text or bring a still frame to life.' },
@@ -402,7 +405,6 @@ function CapabilityIndex({ active, onModel, onNavigate, onChooseStudio, onBrandK
 
 function ExploreCollection({ community, root, firstPages, blackFridayHero, ...props }: ExploreProps & { firstPages: Map<string, TemplatePage>; community?: ExploreCommunity; root: RefObject<HTMLElement | null>; blackFridayHero: boolean }) {
   const { t, locale } = useI18n();
-  const gameStudioEnabled = useCloudFeatureEnabled('gameStudio');
   const { active, onNavigate, onChooseStudio, onSkill, filters } = props;
   const { openLibrary, openSkills } = useWorkspaceChrome();
   const [priority, setPriority] = useState<string | null>(null);
@@ -484,6 +486,15 @@ function ExploreCollection({ community, root, firstPages, blackFridayHero, ...pr
       {props.onStartScenario && props.onOpenScenarioHub && (
         <ScenarioHighlights onStartScenario={props.onStartScenario} onOpenHub={props.onOpenScenarioHub} />
       )}
+      <FableCollectionSpotlight
+        variant="explore"
+        active={active}
+        onImpression={reportExploreFableBannerView}
+        onOpen={() => {
+          reportCreativeClick('explore', 'explore_collection', 'open_collection', { collection: FABLE_5_2_HUB_ID });
+          props.onModelHub(FABLE_5_2_HUB_ID);
+        }}
+      />
       <ExploreHighlights onChooseStudio={onChooseStudio} onOpenBlackFriday={props.onOpenBlackFriday} />
       <ClaudeStories onClaude={example => props.onMcp('claude', example)} />
     </>}
@@ -564,7 +575,7 @@ function ExploreCollection({ community, root, firstPages, blackFridayHero, ...pr
           onSkill={onSkill} playing={playing} onPriority={setPriority} />)}</div>
       </ExploreShelf>
     </>}
-    {!community && discoveryStudios.filter(studio => (!home || studio.id !== 'design') && (gameStudioEnabled || studio.id !== 'game')).map(studioSection)}
+    {!community && discoveryStudios.filter(studio => !home || studio.id !== 'design').map(studioSection)}
   </>;
 }
 

@@ -13,12 +13,17 @@ import {
   MAGI2_MODAL_DISMISSED_STORAGE_NAME,
   MAGI2_MODAL_SEEN_COOKIE,
   MAGI2_MODAL_VIDEO_URL,
+  OPENGAME_DISCOUNT_MODAL_COPY_MESSAGES,
+  OPENGAME_IMAGE_MODAL_COPY_MESSAGES,
   buildMagi2ConsolePlanUrl,
   isMagi2ModalOpen,
+  modalArmHookId,
   readMagi2CountdownParts,
+  resolveMagi2ModalArm,
   resolveMagi2ModalCopy,
   shouldSkipExploreHeroIntro,
 } from './magi2LaunchModalConfig';
+import { REGISTERED_ENTRY_SOURCE } from './campaignAttribution';
 
 const mockAccountState = vi.hoisted(() => ({
   account: null as {
@@ -45,6 +50,8 @@ vi.mock('./entitlementModalBus', () => ({ markExternalCheckoutPending: vi.fn() }
 
 import { ExploreBlackFridayHero, resetBlackFridayHeroImpression } from './ExploreBlackFridayHero';
 import { MAGI2_MODAL_EXIT_MS, Magi2LaunchModal } from './Magi2LaunchModal';
+import { markExternalCheckoutPending } from './entitlementModalBus';
+import { trackMotion } from './tracking';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -99,41 +106,69 @@ afterEach(() => {
 });
 
 describe('Magi2LaunchModal logic & assets', () => {
-  it('provides complete localized copy across all 11 supported locales via lazy campaign-ui i18n resources', () => {
+  it('provides complete localized copy across all 11 supported locales for default image_unlimited, annual_discount, and magi2 arms', () => {
     expect(languages).toHaveLength(11);
-    const en = resolveMagi2ModalCopy('en', (msg, vals, ctx) => translate('en', msg, vals, ctx));
-    expect(en.eyebrow).toBe('7 Days Unlimited!');
-    expect(en.headline).toBe('First Launch · MAGI-2');
-    expect(en.cta).toBe('Start Unlimited');
-    expect(en.countdownPrefix).toBe('Ends in');
-    expect(en.description.some(s => s.strong && s.text === 'any annual plan')).toBe(true);
+    const enDefault = resolveMagi2ModalCopy('en', (msg, vals, ctx) => translate('en', msg, vals, ctx));
+    expect(enDefault.eyebrow).toBe('7 Days Unlimited!');
+    expect(enDefault.headline).toBe('Game Assets · 7 Days Unlimited Images');
+    expect(enDefault.cta).toBe('Start Unlimited');
+    expect(enDefault.countdownPrefix).toBe('Ends in');
+    expect(enDefault.description.some(s => s.strong && s.text === 'Go Pro or Go Max')).toBe(true);
+
+    const enMagi2 = resolveMagi2ModalCopy('en', (msg, vals, ctx) => translate('en', msg, vals, ctx), 'magi2');
+    expect(enMagi2.headline).toBe('First Launch · MAGI-2');
+    expect(enMagi2.description.some(s => s.strong && s.text === 'any annual plan')).toBe(true);
+
+    const enDiscount = resolveMagi2ModalCopy('en', (msg, vals, ctx) => translate('en', msg, vals, ctx), 'annual_discount');
+    expect(enDiscount.eyebrow).toBe('Lowest Price of the Year');
+    expect(enDiscount.headline).toBe('Keep Building Without Running Out of Quota');
+    expect(enDiscount.cta).toBe('Claim 50% Off');
 
     // Ensure the modal countdown context does not clobber BlackFridayTopBanner's "Ends in".
     expect(translate('zh-CN', 'Ends in')).toBe('距结束');
     expect(translate('zh-CN', 'Ends in', undefined, MAGI2_MODAL_COUNTDOWN_CONTEXT)).toBe('黑五限时');
 
-    for (const { locale } of languages) {
-      const copy = resolveMagi2ModalCopy(locale, (msg, vals, ctx) => translate(locale, msg, vals, ctx));
-      expect(copy.eyebrow.trim().length, locale).toBeGreaterThan(0);
-      expect(copy.headline, locale).toContain('MAGI-2');
-      expect(copy.description.some(s => s.strong), locale).toBe(true);
-      expect(copy.cta.trim().length, locale).toBeGreaterThan(0);
-      expect(copy.countdownPrefix.trim().length, locale).toBeGreaterThan(0);
-      expect(copy.closeLabel.trim().length, locale).toBeGreaterThan(0);
-      if (locale !== 'en') {
-        const dict = campaignUi[locale];
-        expect(dict[MAGI2_MODAL_COPY_MESSAGES.dialogLabel], locale).toBeTruthy();
-        expect(dict[MAGI2_MODAL_COPY_MESSAGES.eyebrow], locale).toBeTruthy();
-        expect(dict[MAGI2_MODAL_COPY_MESSAGES.headline], locale).toBeTruthy();
-        expect(dict[MAGI2_MODAL_COPY_MESSAGES.description], locale).toBeTruthy();
-        expect(dict[MAGI2_MODAL_COPY_MESSAGES.cta], locale).toBeTruthy();
-        expect(dict[`${MAGI2_MODAL_COPY_MESSAGES.countdownPrefix} (${MAGI2_MODAL_COUNTDOWN_CONTEXT})`], locale).toBeTruthy();
-        expect(dict[MAGI2_MODAL_COPY_MESSAGES.closeLabel], locale).toBeTruthy();
-        expect(copy.eyebrow, locale).not.toBe(en.eyebrow);
-        expect(copy.headline, locale).not.toBe(en.headline);
-        expect(copy.cta, locale).not.toBe(en.cta);
+    const armSpecs = [
+      { arm: 'image_unlimited' as const, messages: OPENGAME_IMAGE_MODAL_COPY_MESSAGES, en: enDefault },
+      { arm: 'annual_discount' as const, messages: OPENGAME_DISCOUNT_MODAL_COPY_MESSAGES, en: enDiscount },
+      { arm: 'magi2' as const, messages: MAGI2_MODAL_COPY_MESSAGES, en: enMagi2 },
+    ];
+
+    for (const { arm, messages, en } of armSpecs) {
+      for (const { locale } of languages) {
+        const copy = resolveMagi2ModalCopy(locale, (msg, vals, ctx) => translate(locale, msg, vals, ctx), arm);
+        expect(copy.eyebrow.trim().length, `${arm}:${locale}`).toBeGreaterThan(0);
+        expect(copy.headline.trim().length, `${arm}:${locale}`).toBeGreaterThan(0);
+        expect(copy.description.some(s => s.strong), `${arm}:${locale}`).toBe(true);
+        expect(copy.cta.trim().length, `${arm}:${locale}`).toBeGreaterThan(0);
+        expect(copy.countdownPrefix.trim().length, `${arm}:${locale}`).toBeGreaterThan(0);
+        expect(copy.closeLabel.trim().length, `${arm}:${locale}`).toBeGreaterThan(0);
+        if (locale !== 'en') {
+          const dict = campaignUi[locale];
+          expect(dict[messages.dialogLabel], `${arm}:${locale}`).toBeTruthy();
+          expect(dict[messages.eyebrow], `${arm}:${locale}`).toBeTruthy();
+          expect(dict[messages.headline], `${arm}:${locale}`).toBeTruthy();
+          expect(dict[messages.description], `${arm}:${locale}`).toBeTruthy();
+          expect(dict[messages.cta], `${arm}:${locale}`).toBeTruthy();
+          expect(dict[`${messages.countdownPrefix} (${MAGI2_MODAL_COUNTDOWN_CONTEXT})`], `${arm}:${locale}`).toBeTruthy();
+          expect(dict[messages.closeLabel], `${arm}:${locale}`).toBeTruthy();
+          expect(copy.eyebrow, `${arm}:${locale}`).not.toBe(en.eyebrow);
+          expect(copy.headline, `${arm}:${locale}`).not.toBe(en.headline);
+          expect(copy.cta, `${arm}:${locale}`).not.toBe(en.cta);
+        }
       }
     }
+  });
+
+  it('defaults to image_unlimited (bf_modal_image) and honors ?bf_modal_variant= QA overrides', () => {
+    expect(resolveMagi2ModalArm('')).toBe('image_unlimited');
+    expect(resolveMagi2ModalArm('?bf_modal_variant=unknown')).toBe('image_unlimited');
+    expect(resolveMagi2ModalArm('?bf_modal_variant=image_unlimited')).toBe('image_unlimited');
+    expect(resolveMagi2ModalArm('?bf_modal_variant=annual_discount')).toBe('annual_discount');
+    expect(resolveMagi2ModalArm('?bf_modal_variant=magi2')).toBe('magi2');
+    expect(modalArmHookId('image_unlimited')).toBe('bf_modal_image');
+    expect(modalArmHookId('annual_discount')).toBe('bf_modal_discount');
+    expect(modalArmHookId('magi2')).toBe('bf_banner');
   });
 
   it('computes 12-hour rolling countdown with centiseconds', () => {
@@ -144,7 +179,7 @@ describe('Magi2LaunchModal logic & assets', () => {
   it('routes CTA directly to Cloud Console /cloud/dashboard?billing=plan while preserving UTMs and stripping control keys', () => {
     const url = new URL(
       buildMagi2ConsolePlanUrl('11111111-2222-3333-4444-555555555555', {
-        locationHref: 'https://app.open-design.ai/explore?utm_campaign=custom&gclid=abc&token=secret&redirect=https://evil.test&billing=hijack&partner=p1',
+        locationHref: 'https://app.open-design.ai/explore?utm_campaign=custom&gclid=abc&token=secret&redirect=https://evil.test&billing=hijack&bf_modal_variant=annual_discount&partner=p1',
         at: new Date('2026-11-27T04:00:00.000Z'),
       }),
     );
@@ -152,12 +187,14 @@ describe('Magi2LaunchModal logic & assets', () => {
     expect(url.pathname).toBe('/cloud/dashboard');
     expect(url.searchParams.get('billing')).toBe('plan');
     expect(url.searchParams.get('od_origin')).toBe('openmotion');
+    expect(url.searchParams.get('od_entry_source')).toBe(REGISTERED_ENTRY_SOURCE);
     expect(url.searchParams.get('od_entry_id')).toBe('11111111-2222-3333-4444-555555555555');
     expect(url.searchParams.get('gclid')).toBe('abc');
     expect(url.searchParams.get('partner')).toBe('p1');
     expect(url.searchParams.get('od_bf_placement')).toBe('black_friday_modal');
     expect(url.searchParams.has('token')).toBe(false);
     expect(url.searchParams.has('redirect')).toBe(false);
+    expect(url.searchParams.has('bf_modal_variant')).toBe(false);
   });
 
   it('loads the launch video remotely over HTTPS and keeps only the lightweight WebP poster locally', () => {
@@ -170,19 +207,63 @@ describe('Magi2LaunchModal logic & assets', () => {
 });
 
 describe('Magi2LaunchModal runtime behavior', () => {
-  it('opens for guests, writes shared od_bf_magi2_modal_seen cookie, uses remote video URL, and renders console plan CTA', () => {
+  it('opens for guests with image_unlimited offer, writes shared cookie, tracks bf_modal_image, and renders console plan CTA', () => {
+    vi.mocked(trackMotion).mockClear();
+    vi.mocked(markExternalCheckoutPending).mockClear();
     mockAccountState.account = { state: 'signed-out' };
     renderWithI18n(<Magi2LaunchModal trackingPage="explore" />);
     const modal = document.querySelector('[data-testid="magi2-launch-modal"]');
     expect(modal).toBeTruthy();
-    expect(document.querySelector('[data-testid="magi2-launch-modal-headline"]')?.textContent).toBe('全网首发 MAGI-2');
+    expect(modal?.getAttribute('data-modal-arm')).toBe('image_unlimited');
+    expect(document.querySelector('[data-testid="magi2-launch-modal-headline"]')?.textContent).toBe('做游戏素材，7 天无限生图');
     const video = document.querySelector<HTMLVideoElement>('[data-testid="magi2-launch-modal-video"]');
     expect(video?.getAttribute('src')).toBe(MAGI2_MODAL_VIDEO_URL);
-    const cta = document.querySelector<HTMLAnchorElement>('[data-testid="magi2-launch-modal-cta"]');
-    expect(cta?.href).toContain('https://open-design.ai/cloud/dashboard?billing=plan');
-    expect(cta?.textContent).toContain('立即无限使用');
+    const cta = document.querySelector<HTMLAnchorElement>('[data-testid="magi2-launch-modal-cta"]')!;
+    expect(cta.href).toContain('https://open-design.ai/cloud/dashboard?billing=plan');
+    expect(cta.href).toContain(`od_entry_source=${REGISTERED_ENTRY_SOURCE}`);
+    expect(cta.textContent).toContain('立即无限使用');
     expect(document.cookie).toContain(`${MAGI2_MODAL_SEEN_COOKIE}=1`);
     expect(window.sessionStorage.getItem(MAGI2_MODAL_DISMISSED_STORAGE_NAME)).toBe('1');
+    expect(trackMotion).toHaveBeenCalledWith(
+      'surface_view',
+      expect.objectContaining({ area: 'campaign_banner', element: 'modal', hook_id: 'bf_modal_image' }),
+    );
+
+    act(() => {
+      cta.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    expect(trackMotion).toHaveBeenCalledWith(
+      'ui_click',
+      expect.objectContaining({ area: 'campaign_banner', element: 'claim_offer', hook_id: 'bf_modal_image' }),
+    );
+    expect(markExternalCheckoutPending).toHaveBeenCalledWith('bf_modal_image', expect.any(String));
+  });
+
+  it('supports ?bf_modal_variant=annual_discount and ?bf_modal_variant=magi2 QA overrides', () => {
+    vi.mocked(trackMotion).mockClear();
+    window.history.replaceState({}, '', '/?bf_modal_variant=annual_discount');
+    mockAccountState.account = { state: 'signed-out' };
+    renderWithI18n(<Magi2LaunchModal trackingPage="explore" />);
+    expect(document.querySelector('[data-testid="magi2-launch-modal"]')?.getAttribute('data-modal-arm')).toBe('annual_discount');
+    expect(document.querySelector('[data-testid="magi2-launch-modal-headline"]')?.textContent).toBe('做游戏不再被额度卡住');
+    expect(trackMotion).toHaveBeenCalledWith(
+      'surface_view',
+      expect.objectContaining({ area: 'campaign_banner', element: 'modal', hook_id: 'bf_modal_discount' }),
+    );
+
+    clearCookies();
+    window.sessionStorage.clear();
+    vi.mocked(trackMotion).mockClear();
+    act(() => root.unmount());
+    root = createRoot(host);
+    window.history.replaceState({}, '', '/?bf_modal_variant=magi2');
+    renderWithI18n(<Magi2LaunchModal trackingPage="explore" />);
+    expect(document.querySelector('[data-testid="magi2-launch-modal"]')?.getAttribute('data-modal-arm')).toBe('magi2');
+    expect(document.querySelector('[data-testid="magi2-launch-modal-headline"]')?.textContent).toBe('全网首发 MAGI-2');
+    expect(trackMotion).toHaveBeenCalledWith(
+      'surface_view',
+      expect.objectContaining({ area: 'campaign_banner', element: 'modal', hook_id: 'bf_banner' }),
+    );
   });
 
   it('opens for ALL user plans, entitlements, unavailable billing, and loading/unknown accounts without gating', () => {

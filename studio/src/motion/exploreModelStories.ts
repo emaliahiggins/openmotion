@@ -1,4 +1,4 @@
-import type { Model } from '../../../shared/gateway';
+import { isModelRunnableOnProvider, type Model } from '../../../shared/gateway';
 import { mediaEditorDestination, type StudioDestination } from './creativeStudios';
 import { isOpenDesignProvider, providerRank, studioModelRank } from './imageMenuModels';
 import { MODEL_HUB_MATCHERS, prefersModelHubText, type ModelHubId } from './modelHubMeta';
@@ -63,11 +63,10 @@ const storyHubIds: Record<string, ModelHubId> = {
 export function storyModels(story: ModelStory, catalog: Awaited<ReturnType<typeof loadGateway>> | undefined) {
   if (!catalog) return [];
   const hubId = storyHubIds[story.id];
-  const available = new Set(catalog.status.providers.filter(p => p.available && p.mediaEntitlement !== 'not-included').map(p => p.id));
   return catalog.models.filter(model => matchesStory(story, model))
     .sort((a, b) =>
       (hubId ? Number(prefersModelHubText(hubId, [b.id, b.modelId, b.label])) - Number(prefersModelHubText(hubId, [a.id, a.modelId, a.label])) : 0)
-      || Number(available.has(b.provider)) - Number(available.has(a.provider))
+      || Number(isModelRunnableOnProvider(b, catalog.status.providers)) - Number(isModelRunnableOnProvider(a, catalog.status.providers))
       || Number(isOpenDesignProvider(b.provider)) - Number(isOpenDesignProvider(a.provider))
       || providerRank(a.provider) - providerRank(b.provider)
       || studioModelRank(a) - studioModelRank(b),
