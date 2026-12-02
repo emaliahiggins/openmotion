@@ -288,9 +288,9 @@ describe('platformHost universal bridge', () => {
     });
     window.__OPENMOTION_HOST__ = mock.bridge;
 
-    await expect(openExternalUrl('https://open-design.ai/docs')).resolves.toBe(false);
+    await openExternalUrl('https://open-design.ai/docs');
     expect(mock.invokeMock).not.toHaveBeenCalled();
-    expect(openSpy).toHaveBeenCalledWith('https://open-design.ai/docs', '_blank');
+    expect(openSpy).toHaveBeenCalledWith('https://open-design.ai/docs', '_blank', 'noopener,noreferrer');
 
     const diag = await exportDesktopDiagnosticBundle();
     expect(diag.ok).toBe(false);

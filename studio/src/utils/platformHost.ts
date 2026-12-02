@@ -772,26 +772,19 @@ export function useDesktopUpdateState() {
   };
 }
 
-/** Resolves `false` when neither the desktop host nor the browser could open the address (e.g. a popup was blocked). */
-export async function openExternalUrl(url: string): Promise<boolean> {
+export async function openExternalUrl(url: string): Promise<void> {
   const bridge = getDesktopHostBridge();
   if (bridge && (await hasHostCapability(HOST_CAPABILITIES.WINDOW, '1.0.0', bridge))) {
     try {
       const result = await bridge.invoke(HOST_CAPABILITIES.WINDOW, 'openExternal', { url });
-      if (result.ok) return true;
+      if (result.ok) return;
     } catch {
       // Fall through to standard browser open behavior.
     }
   }
   if (typeof window !== 'undefined' && typeof window.open === 'function') {
-    // No window features: `noopener`/`noreferrer` make window.open return null even on success, so the result could not
-    // tell a blocked popup apart. The opener is cut right after; the default referrer policy sends only the origin.
-    const page = window.open(url, '_blank');
-    if (!page) return false;
-    try { page.opener = null; } catch { /* Cross-origin page: already detached. */ }
-    return true;
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
-  return false;
 }
 
 export async function exportDesktopDiagnosticBundle(): Promise<DesktopDiagnosticExportResult> {
@@ -920,10 +913,10 @@ export async function openBillingAndRefreshOnFocus(
     dispatchAccountChanged?: boolean;
   },
 ): Promise<BillingReturnHandle> {
-  const opened = await openExternalUrl(url);
+  await openExternalUrl(url);
 
-  if (typeof window === 'undefined' || !opened) {
-    return { opened, cancel: () => {} };
+  if (typeof window === 'undefined') {
+    return { opened: true, cancel: () => {} };
   }
 
   let finished = false;
