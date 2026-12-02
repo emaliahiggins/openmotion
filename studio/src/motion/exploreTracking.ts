@@ -8,6 +8,8 @@ type Click = Fields<'ui_click'>;
 export type CreativePage = NonNullable<Click['page_name']>;
 type CreativeArea = Extract<Click['area'], 'creative_nav' | 'explore_tabs' | 'explore_spotlight' | 'explore_featured' | 'explore_feed' | 'explore_collection' | 'capability_index' | 'studio_bar' | 'model_overview'>;
 type Medium = NonNullable<Click['medium']>;
+/** The primary navigation this build renders. Sent with navigation clicks and creative page views so the top bar and the sidebar can be compared. */
+export const NAV_LAYOUT: NonNullable<Click['nav_layout']> = 'top';
 
 /** What a click or view is about, as catalogue ids. Values that are not bounded slugs are left out. */
 export type CreativeTarget = {
@@ -31,7 +33,7 @@ function targetFields(target: CreativeTarget) {
 }
 
 export function reportCreativeClick(page: CreativePage, area: CreativeArea, element: Click['element'], target: CreativeTarget = {}) {
-  send('ui_click', { page_name: page, area, element, ...targetFields(target) });
+  send('ui_click', { page_name: page, area, element, ...(area === 'creative_nav' ? { nav_layout: NAV_LAYOUT } : {}), ...targetFields(target) });
 }
 
 type ViewPage = Extract<CreativePage, 'explore' | 'creative_studio' | 'model_overview'>;
@@ -40,7 +42,7 @@ export function reportCreativePageView(page: ViewPage, hasProject: boolean, targ
   send('page_view', { page_name: page, view_id: newTrackingId(), embedded: embeddedView(), has_project: hasProject,
     ...(studio === 'game' ? { product_surface: 'opengame' as const } : {}),
     ...slugField('studio_id', studio), ...slugField('scene_id', scene), ...modelFields(model),
-    ...slugField('explore_community', community ?? undefined), ...(medium ? { medium } : {}), ...(landing === undefined ? {} : { landing }) });
+    ...slugField('explore_community', community ?? undefined), ...(medium ? { medium } : {}), ...(landing === undefined ? {} : { landing }), nav_layout: NAV_LAYOUT });
 }
 
 
