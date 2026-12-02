@@ -130,7 +130,6 @@ export function ExploreDesignSection({
                     <ScaledPreviewThumb
                       key={tpl.previewUrl}
                       brandedFallback
-                      playOnHover={false}
                       src={tpl.previewUrl}
                       title={tpl.title}
                       badge={scen ? t(scen.label) : tpl.scenario}

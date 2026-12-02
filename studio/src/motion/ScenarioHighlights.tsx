@@ -1,7 +1,9 @@
+import { Button } from 'open-design-ui/button';
 import { scenarioDefinitions, type ScenarioId } from '../../../shared/scenarios';
 import { useI18n } from '../i18n/I18n';
+import { RemixIcon } from '../icons/RemixIcons';
 import { ScenarioCard } from '../scenario/ScenarioCard';
-import { ExploreGridPreview } from './ExploreGridPreview';
+import { HorizontalRail } from './HorizontalRail';
 import { reportCreativeClick } from './exploreTracking';
 import './scenarioNavigation.css';
 
@@ -14,7 +16,7 @@ export function ScenarioHighlights({
 }) {
   const { t } = useI18n();
   return (
-    <section aria-labelledby="explore-workflows">
+    <section className="om-scenario-highlights" aria-labelledby="explore-workflows">
       <header className="om-discovery-heading">
         <div>
           <h2 id="explore-workflows">{t('Workflows')}</h2>
@@ -22,11 +24,25 @@ export function ScenarioHighlights({
             {t('Pick a goal and go from idea to finished visuals, pages, videos, and posts.')}
           </p>
         </div>
+        <Button
+          type="button"
+          variant="ghost"
+          className="om-button h-auto"
+          onClick={() => {
+            reportCreativeClick('explore', 'explore_featured', 'open_studio', { navTarget: 'workflows' });
+            onOpenHub();
+          }}
+        >
+          {t('All workflows')}
+          <RemixIcon name="arrow-right-line" size={16} />
+        </Button>
       </header>
-      <ExploreGridPreview sectionLabel="Workflows" className="om-explore-workflow-preview" onViewAll={() => {
-        reportCreativeClick('explore', 'explore_featured', 'open_studio', { navTarget: 'workflows' });
-        onOpenHub();
-      }} cards={scenarioDefinitions.map(scenario => (
+      <HorizontalRail
+        label="Workflows"
+        className="om-scenario-highlights-rail"
+        viewportClassName="om-scenario-highlights-viewport"
+      >
+        {scenarioDefinitions.map(scenario => (
           <ScenarioCard
             key={scenario.id}
             scenario={scenario}
@@ -39,7 +55,8 @@ export function ScenarioHighlights({
               onStartScenario(scenario.id);
             }}
           />
-        ))} />
+        ))}
+      </HorizontalRail>
     </section>
   );
 }

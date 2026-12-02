@@ -5,12 +5,14 @@ import { motionStudio, type StudioDestination } from './creativeStudios';
 import { gemini4Spotlight as geminiHub } from './gemini4Spotlight';
 import { motionStudioCover } from './skillCatalog';
 import { destinationTarget, reportCreativeClick } from './exploreTracking';
-import { gptImageSpotlight as gptImageHub, seedanceSpotlight as seedanceHub } from './mediaModelSpotlights';
+import seedanceHeroPoster from './model-hubs/seedance-2-5/hero.webp?no-inline';
+import gptImageHeroPoster from './model-hubs/gpt-image-2-6/hero.webp?no-inline';
 import blackFridayHeroPoster from './scene-art/black-friday-spotlight.webp?no-inline';
 
 const track = (element: Parameters<typeof reportCreativeClick>[2], target: Parameters<typeof reportCreativeClick>[3]) => reportCreativeClick('explore', 'explore_spotlight', element, target);
 
 const motionPoster = motionStudioCover?.poster ?? '';
+const motionClip = motionStudioCover?.video;
 
 interface FeaturedSlide {
   id: string;
@@ -23,35 +25,38 @@ interface FeaturedSlide {
 
   icon: string;
   poster: string;
+  clip?: string;
   credit?: string;
   scene?: { target: StudioDestination; prompt: string };
   /** Opens a model hub page instead of a studio. */
   hub?: string;
 }
 
+const SEEDANCE_HUB_ID = 'seedance-2-5';
+const GPT_IMAGE_HUB_ID = 'gpt-image-2-6';
 
 const slides: FeaturedSlide[] = [{
-  id: gptImageHub.id,
-  title: gptImageHub.latestModel,
+  id: GPT_IMAGE_HUB_ID,
+  title: 'GPT Image 2.0',
   badge: '7 Days Unlimited',
 
   badgeTone: 'promo',
   tagline: 'Annual Pro & Max · Includes Seedream 5.5 / 5.0 & Nano Banana 2',
 
   icon: 'image-line',
-  poster: gptImageHub.poster,
-  hub: gptImageHub.id,
+  poster: gptImageHeroPoster,
+  hub: GPT_IMAGE_HUB_ID,
 }, {
-  id: seedanceHub.id,
-  title: seedanceHub.latestModel,
+  id: SEEDANCE_HUB_ID,
+  title: 'Seedance 2.5',
   badge: '50% Off Annual',
 
   badgeTone: 'top',
   tagline: 'Cinema multi-shot video with Plus+ · 70 1-click templates',
 
   icon: 'film-line',
-  poster: seedanceHub.poster,
-  hub: seedanceHub.id,
+  poster: seedanceHeroPoster,
+  hub: SEEDANCE_HUB_ID,
 }, {
   id: 'black-friday',
   title: 'Black Friday collection',
@@ -74,7 +79,48 @@ const slides: FeaturedSlide[] = [{
 
   icon: motionStudio.icon,
   poster: motionPoster,
+  clip: motionClip,
 }];
+
+function FeaturedClip({ src, poster, playing }: { src: string; poster: string; playing: boolean }) {
+  const player = useRef<HTMLVideoElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const video = player.current;
+    return () => {
+      if (video?.hasAttribute('src')) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
+    };
+  }, [src]);
+  useEffect(() => {
+    const video = player.current;
+    if (!video || failed) return;
+    if (playing) {
+      if (!video.hasAttribute('src') || video.error) video.src = src;
+      void video.play().catch(() => { /* The poster remains available if autoplay is blocked. */ });
+    } else {
+      video.pause();
+    }
+  }, [playing, src, failed]);
+  return !failed ? (
+    <video
+      ref={player}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      preload="none"
+      aria-hidden="true"
+      style={{ opacity: ready ? 1 : 0 }}
+      onPlaying={() => setReady(true)}
+      onError={() => { setReady(false); setFailed(true); }}
+    />
+  ) : null;
+}
 
 const smoothstep = (e0: number, e1: number, x: number) => {
   const u = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
@@ -96,6 +142,7 @@ export function ExploreBlackFridaySpotlight({ active, onNavigate, onOpenMotionEd
   const trackRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [visible, setVisible] = useState(false);
+  const [hoveredSlide, setHoveredSlide] = useState<string | null>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const dragState = useRef({ active: false, moved: false, startX: 0, startOffset: 0, lastX: 0, lastTime: 0, releaseVel: 0 });
   const panRef = useRef({
@@ -397,6 +444,7 @@ export function ExploreBlackFridaySpotlight({ active, onNavigate, onOpenMotionEd
         {slides.map((slide, i) => {
           const scene = slide.scene;
           const blackFriday = slide.id === 'black-friday';
+          const clipPlaying = active && visible && hoveredSlide === slide.id && !paused;
           const title = t(slide.title);
           const badge = slide.badge ? t(slide.badge) : null;
           const tagline = t(slide.tagline);
@@ -427,11 +475,14 @@ export function ExploreBlackFridaySpotlight({ active, onNavigate, onOpenMotionEd
               disabled={Boolean(motionEditorDisabled && !slide.hub && !scene && !blackFriday)}
               data-scene={slide.id}
               data-clickable="true"
+              onMouseEnter={() => setHoveredSlide(slide.id)}
+              onMouseLeave={() => setHoveredSlide(prev => (prev === slide.id ? null : prev))}
               onFocus={event => revealCardInView(event.currentTarget)}
               onClick={event => openSlide(event.currentTarget)}
             >
               <div className="om-feature-art" aria-hidden="true"><div className="om-feature-camera">
                 <img src={slide.poster} alt="" draggable={false} loading={i < 3 ? 'eager' : 'lazy'} decoding="async" />
+                {active && visible && slide.clip && hoveredSlide === slide.id && <FeaturedClip src={slide.clip} poster={slide.poster} playing={clipPlaying} />}
               </div></div>
               <div className="om-spotlight-overlay">
                 {badge && (

@@ -118,7 +118,6 @@ beforeEach(() => {
 
   fetcher = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, location.origin);
-    if (url.pathname === '/motion-api/games') return Response.json({ games: [] });
     if (url.pathname.endsWith('/projects') && !init?.method) return Response.json(catalog);
     if (url.pathname.includes('/sessions/')) return Response.json(catalog.sessions[0]);
     if (url.pathname.endsWith('/open')) return Response.json({ projectId, revision: 'r1' });
@@ -151,15 +150,6 @@ async function mountApp(path: string, key = 0) {
 }
 
 const calledUrls = () => fetcher.mock.calls.map(([input]) => new URL(String(input), location.origin).pathname);
-
-function expectOnlyPublicGameCatalogReads() {
-  const requests = fetcher.mock.calls.map(([input, init]) => ({
-    path: new URL(String(input), location.origin).pathname,
-    method: (init as RequestInit | undefined)?.method ?? 'GET',
-  })).filter(request => request.path.includes('/games'));
-  expect(requests.length).toBeGreaterThan(0);
-  for (const request of requests) expect(request).toEqual({ path: '/motion-api/games', method: 'GET' });
-}
 
 describe('Cloud Phase 1 feature gates', () => {
   it('hides deferred P2 surfaces on Explore while keeping Image creation and core navigation intact', async () => {
@@ -199,7 +189,7 @@ describe('Cloud Phase 1 feature gates', () => {
     const urls = calledUrls();
     expect(urls.some(u => u.includes('/design/'))).toBe(false);
     expect(urls.some(u => u.includes('/scenarios'))).toBe(false);
-    expectOnlyPublicGameCatalogReads();
+    expect(urls.some(u => u.includes('/games'))).toBe(false);
     expect(urls.some(u => u.includes('/brand-kits'))).toBe(false);
 
     // Search omits disabled studios while keeping Game Studio open in Stage 1
@@ -305,7 +295,7 @@ describe('Cloud Phase 1 feature gates', () => {
     const urls = calledUrls();
     expect(urls.some(u => u.includes('/design/'))).toBe(false);
     expect(urls.some(u => u.includes('/scenarios'))).toBe(false);
-    expectOnlyPublicGameCatalogReads();
+    expect(urls.some(u => u.includes('/games'))).toBe(false);
     expect(urls.some(u => u.includes('/brand-kits'))).toBe(false);
   });
 

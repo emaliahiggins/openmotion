@@ -17,6 +17,17 @@ vi.mock('./ExploreTemplates', () => ({
   useExploreTemplates: () => ({ pages: [], loading: false, error: null, retry: () => {} }),
   useExploreTemplateShelf: () => ({ items: [], categories: [], industries: [], collection: null, loading: false, error: null, retry: () => {} }),
 }));
+vi.mock('./useTemplatePlayback', () => ({
+  EXPLORE_TEMPLATE_PLAYERS: 4,
+  useTemplatePlayback: () => new Set<string>(),
+  useTemplatePlaybackActive: () => false,
+  useTemplatePlaybackStore: () => ({
+    subscribe: () => () => {},
+    isPlaying: () => false,
+    getSnapshot: () => new Set<string>(),
+    setPriority: () => {},
+  }),
+}));
 vi.mock('../design/scenes/ExploreDesignSection', () => ({ ExploreDesignSection: () => null }));
 
 import { BLACK_FRIDAY_CORRIDOR_ARTWORKS } from './blackFridayCorridorArtworks';
@@ -73,7 +84,6 @@ function renderExplore(onModelHub = vi.fn()) {
           onModelHub={onModelHub}
           onCreators={vi.fn()}
           onMcp={vi.fn()}
-          onStartScenario={vi.fn()}
         />
       </WorkspaceChromeContext.Provider>
     </I18nProvider>;
@@ -105,7 +115,6 @@ it('shows the Black Friday hero and spotlight cards during the campaign window a
   const gptImageCard = container.querySelector<HTMLButtonElement>('[data-scene="gpt-image-2-6"]')!;
   expect(seedanceCard).not.toBeNull();
   expect(gptImageCard).not.toBeNull();
-  expect(gptImageCard.textContent).toContain(findModelHub('gpt-image-2-6')!.latestModel);
 
   act(() => seedanceCard.click());
   act(() => gptImageCard.click());
@@ -184,6 +193,7 @@ it('does not schedule idle requestAnimationFrame loops in ExploreBlackFridaySpot
   }
 });
 
+
 it('defers the corridor animation until Explore scrolling settles', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const request = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(73);
@@ -209,35 +219,5 @@ it('defers the corridor animation until Explore scrolling settles', () => {
   } finally {
     request.mockRestore();
     cancel.mockRestore();
-  }
-});
-
-it('keeps the visible Motion Studio spotlight card still on hover', () => {
-  class VisibleObserver extends IntersectionObserver {
-    constructor(private notify: IntersectionObserverCallback) { super(notify); }
-    observe(target: Element) {
-      this.notify([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
-    }
-  }
-  vi.stubGlobal('IntersectionObserver', VisibleObserver);
-  try {
-    act(() => root.render(
-      <I18nProvider initialLocale="en">
-        <ExploreBlackFridaySpotlight
-          active
-          onNavigate={vi.fn()}
-          onOpenMotionEditor={vi.fn()}
-          motionEditorDisabled={false}
-          onOpenBlackFriday={vi.fn()}
-          onModelHub={vi.fn()}
-        />
-      </I18nProvider>,
-    ));
-    const card = container.querySelector<HTMLButtonElement>('[data-scene="motion"]')!;
-    act(() => card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
-    expect(card.querySelector('img')).not.toBeNull();
-    expect(card.querySelector('video')).toBeNull();
-  } finally {
-    vi.unstubAllGlobals();
   }
 });

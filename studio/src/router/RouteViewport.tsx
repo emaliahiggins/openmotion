@@ -171,7 +171,7 @@ export function RouteViewport({
       route={page}
       onRouteChange={navigatePage}
       inSettings={page.mcpInSettings}
-      breadcrumb={page.mcpInSettings && source && <WorkspaceBreadcrumb source={source} destination="MCP" />}
+      breadcrumb={source && <WorkspaceBreadcrumb source={source} destination="MCP" />}
     />
   );
 
@@ -216,10 +216,6 @@ export function RouteViewport({
             }
             onStartScenario={workflowsEnabled ? id => openScenario(id, undefined, true) : undefined}
             onOpenScenarioHub={workflowsEnabled ? () => openScenarioHub(true) : undefined}
-            onOpenGameStudio={gameStudioEnabled ? (gameId, view) => {
-              const specialty = findTechniqueStudio('game');
-              if (specialty) navigatePage({ specialty, gameId, gameTemplates: view === 'templates', skill: null, templates: false, ...lastExplore }, false, 'from-page');
-            } : undefined}
             filters={lastExplore}
             onChooseStudio={studio => chooseStudio(studio, undefined, true)}
             active={page.explore && !connectionsOpen}
@@ -245,6 +241,7 @@ export function RouteViewport({
               active={!connectionsOpen}
               onCategory={scenarioCategory => navigatePage({ scenarioCategory }, true)}
               onOpenScenario={(id, runId) => openScenario(id, runId, true)}
+              onExplore={returnToExplore}
             />
           </RouteSurface>
         </div>
@@ -511,9 +508,6 @@ export function RouteViewport({
         <div className="om-skills-host">
           <RouteSurface>
             <LazyGameStudio
-              gameId={page.gameId ?? null}
-              browseGameTemplates={page.gameTemplates}
-              onGameChange={gameId => navigatePage({ gameId, gameTemplates: false }, true)}
               onExplore={returnToExplore}
               onOpenMcp={() => openMcp(undefined, undefined, true)}
               onOpenAccountTokens={() => openSettings('account')}
