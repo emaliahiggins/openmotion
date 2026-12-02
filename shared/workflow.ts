@@ -134,9 +134,16 @@ export const phase1WorkflowNames = ['production', 'director', 'template', 'recre
 export const phase1Skills = ['openmotion-production', 'openmotion-director', 'openmotion-template-to-video', 'openmotion-recreate', 'openmotion-video-to-template'];
 export const supportingSkills = ['openmotion-media', 'openmotion-design'];
 export const packagedSkills = [...phase1Skills, ...supportingSkills];
+/**
+ * Game guides are published under the OpenDesign Kernel v2 scheme (`opendesign://workflow/game/*`).
+ * `openmotion://` and `motion://` remain readable aliases for every workflow.
+ */
+export function workflowScheme(workflow: string) {
+  return workflow === 'game' ? 'opendesign' : 'openmotion';
+}
 export function workflowResources() {
   return Object.entries(workflowRegistry).filter(([name]) => phase1WorkflowNames.includes(name)).flatMap(([workflow, definition]) => Object.keys(definition.sections).map(section => ({
-    uri: `openmotion://workflow/${workflow}/${section}`, name: `${workflow}/${section}`, title: `OpenMotion · ${workflow}/${section}`, mimeType: 'application/json',
+    uri: `${workflowScheme(workflow)}://workflow/${workflow}/${section}`, name: `${workflow}/${section}`, title: `${workflow === 'game' ? 'OpenGame' : 'OpenMotion'} · ${workflow}/${section}`, mimeType: 'application/json',
   }))).concat([{ uri: 'openmotion://fonts/index', name: 'fonts/index', title: 'OpenMotion · Curated fonts', mimeType: 'application/json' }, { uri: 'openmotion://engine/SKILL.md', name: 'Hyperframes pinned authoring guide', title: 'OpenMotion · Hyperframes authoring guide', mimeType: 'text/markdown' }]);
 }
 /**
@@ -154,7 +161,7 @@ export async function resolveGuideFile(root: string, relative: string) {
 export async function readWorkflowResource(uri: unknown, dataDirectory = '') {
   if (typeof uri !== 'string') throw new Error('INVALID_RESOURCE_URI');
   if (/^(?:openmotion|motion):\/\/fonts\//.test(uri)) return { uri, mimeType: 'application/json', text: JSON.stringify(await fontCatalogResource(uri)) };
-  const match = /^(?:openmotion|motion):\/\/workflow\/([a-z]+(?:-[a-z]+)*)\/([a-z]+)$/.exec(uri);
+  const match = /^(?:opendesign|openmotion|motion):\/\/workflow\/([a-z]+(?:-[a-z]+)*)\/([a-z]+)$/.exec(uri);
   if (match && phase1WorkflowNames.includes(match[1])) return { uri, mimeType: 'application/json', text: JSON.stringify({ ...await getWorkflow(match[2], match[1]), workflows: phase1WorkflowNames }) };
   const engine = /^(?:openmotion|motion):\/\/engine\/([a-zA-Z0-9_/-]+\.md)$/.exec(uri);
   if (!engine) throw new Error('INVALID_RESOURCE_URI');

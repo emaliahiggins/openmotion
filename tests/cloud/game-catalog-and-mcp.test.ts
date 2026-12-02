@@ -36,7 +36,7 @@ import {
   GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH,
   GAME_ASSET_SEARCH_MAX_QUERY_LENGTH,
 } from '../../shared/model-catalog.ts';
-import { phase1Tools } from '../../shared/phase1-tools.ts';
+import { legacyGameCatalogTools, phase1Tools } from '../../shared/phase1-tools.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -374,7 +374,7 @@ describe('OpenGame Stage 1 — Catalog without a static play origin', () => {
   });
 });
 
-describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmotion_game_asset_search)', () => {
+describe('OpenGame Stage 1 — Cloud MCP Tools (opendesign_catalog + hidden openmotion_game_* aliases)', () => {
   it('exposes both read-only game MCP tools via PAT Bearer fallback with zero new OAuth scopes and strict allowlist/stateless pagination', async () => {
     const fetchCalls: string[] = [];
     const { app, config, authStore } = await createMockApiFixture({
@@ -435,8 +435,10 @@ describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmo
     assert.equal(listToolsRes.status, 200);
     const listedTools = ((await listToolsRes.json()) as { result: { tools: Array<{ name: string }> } }).result.tools;
     assert.equal(listedTools.length, phase1Tools.length);
-    assert.ok(listedTools.some((t) => t.name === 'openmotion_game_catalog'));
-    assert.ok(listedTools.some((t) => t.name === 'openmotion_game_asset_search'));
+    assert.ok(listedTools.some((t) => t.name === 'opendesign_catalog'));
+    // Former names are hidden compatibility aliases: not listed, still dispatchable below.
+    assert.ok(!listedTools.some((t) => t.name === 'openmotion_game_catalog'));
+    assert.ok(!listedTools.some((t) => t.name === 'openmotion_game_asset_search'));
 
     // 2. Call openmotion_game_catalog: list_templates with topEarning filter
     const catListRes = await mcpPost(
@@ -584,6 +586,60 @@ describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmo
     const deniedBody = (await deniedRes.json()) as { result: { isError?: boolean; structuredContent: any } };
     assert.equal(deniedBody.result.isError, true);
     assert.equal(deniedBody.result.structuredContent.error.code, 'INSUFFICIENT_SCOPE');
+
+    // 7. OpenDesign Kernel v2 opendesign_catalog reaches the same services.
+    let callId = 100;
+    const catalogCall = async (args: Record<string, unknown>, token = fullPat.token, session = sid) => {
+      const res = await mcpPost(
+        { jsonrpc: '2.0', id: callId++, method: 'tools/call', params: { name: 'opendesign_catalog', arguments: args } },
+        token,
+        session,
+      );
+      return ((await res.json()) as { result: { isError?: boolean; structuredContent: any } }).result;
+    };
+
+    const kernelList = await catalogCall({ kind: 'templates', action: 'list', studio: 'game', topEarning: true, limit: 10 });
+    assert.notEqual(kernelList.isError, true);
+    assert.equal(kernelList.structuredContent.kind, 'templates');
+    assert.equal(kernelList.structuredContent.studio, 'game');
+    assert.deepEqual(kernelList.structuredContent.templates, catListBody.result.structuredContent.templates);
+
+    const kernelWithdrawn = await catalogCall({ kind: 'templates', action: 'get', id: 'arrow-pop-clear' });
+    assert.equal(kernelWithdrawn.isError, true);
+
+    const kernelKits = await catalogCall({ kind: 'kits', action: 'list' });
+    assert.equal(kernelKits.structuredContent.total, 4);
+    const kernelKitFile = await catalogCall({ kind: 'kits', action: 'get', id: 'arcade-2d', referencePath: 'logic.js' });
+    assert.notEqual(kernelKitFile.isError, true);
+    assert.equal(kernelKitFile.structuredContent.action, 'get_kit');
+
+    const kernel3d = await catalogCall({ kind: 'models_3d', action: 'search', query: 'crate', limit: 2 });
+    assert.deepEqual(
+      kernel3d.structuredContent.items.map((i: { id: string }) => i.id),
+      search3dBody.result.structuredContent.items.map((i: { id: string }) => i.id),
+    );
+    const kernel2d = await catalogCall({ kind: 'models_2d', action: 'search', query: 'platformer' });
+    assert.deepEqual(
+      kernel2d.structuredContent.items.map((i: { id: string }) => i.id).sort(),
+      ['itchio:ansimuz/gothicvania', 'kenney:platformer-pack', 'opengameart:pixel-heart'],
+    );
+    assert.equal((await catalogCall({ kind: 'models_3d', action: 'search', query: 'crate', limit: 49 })).isError, true);
+
+    const kernelWorkflows = await catalogCall({ kind: 'workflows', action: 'list' });
+    assert.ok(kernelWorkflows.structuredContent.workflows.some((w: { uri: string }) => w.uri === 'opendesign://workflow/game/start'));
+    const kernelStart = await catalogCall({ kind: 'workflows', action: 'get', id: 'game/start' });
+    assert.equal(kernelStart.structuredContent.uri, 'opendesign://workflow/game/start');
+    assert.match(kernelStart.structuredContent.text, /opendesign_catalog/);
+
+    const otherStudio = await catalogCall({ kind: 'templates', action: 'list', studio: 'design' });
+    assert.equal(otherStudio.isError, true);
+    assert.equal(otherStudio.structuredContent.error.code, 'INVALID_ARGUMENT');
+
+    const kernelDenied = await catalogCall({ kind: 'models_2d', action: 'search', query: 'ui' }, restrictedPat.token, rSid);
+    assert.equal(kernelDenied.isError, true);
+    assert.equal(kernelDenied.structuredContent.error.code, 'INSUFFICIENT_SCOPE');
+    const kernelAllowed = await catalogCall({ kind: 'kits', action: 'list' }, restrictedPat.token, rSid);
+    assert.notEqual(kernelAllowed.isError, true);
   });
 
   it('validates strict domain allowlists across all 10 free 2D/3D asset providers and rejects spoofed URLs', () => {
@@ -635,11 +691,15 @@ describe('OpenGame Stage 1 — Cloud MCP Tools (openmotion_game_catalog & openmo
 
 describe('OpenGame Stage 1 — Asset search cursor limits', () => {
   it('round-trips the cursor for every maximum-length query through the decoder and the public schema', () => {
-    const tool = phase1Tools.find((candidate) => candidate.name === 'openmotion_game_asset_search');
-    assert.ok(tool);
-    const schema = (tool.inputSchema as { properties: Record<string, { maxLength?: number }> }).properties;
-    assert.equal(schema.query.maxLength, GAME_ASSET_SEARCH_MAX_QUERY_LENGTH);
-    assert.equal(schema.cursor.maxLength, GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH);
+    for (const tool of [
+      phase1Tools.find((candidate) => candidate.name === 'opendesign_catalog'),
+      legacyGameCatalogTools.find((candidate) => candidate.name === 'openmotion_game_asset_search'),
+    ]) {
+      assert.ok(tool);
+      const schema = (tool.inputSchema as { properties: Record<string, { maxLength?: number }> }).properties;
+      assert.equal(schema.query.maxLength, GAME_ASSET_SEARCH_MAX_QUERY_LENGTH);
+      assert.equal(schema.cursor.maxLength, GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH);
+    }
 
     const longestProvider = [...FREE_GAME_ASSET_ALL_PROVIDERS].sort((a, b) => b.length - a.length)[0];
     const n = GAME_ASSET_SEARCH_MAX_QUERY_LENGTH;

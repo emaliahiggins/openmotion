@@ -75,7 +75,7 @@ describe('WebMCP registration and invocation tracking', () => {
     const original = [...buildOpenMotionWebMcpTools(vi.fn()), ...buildStudioTools({ current: {} as never })];
     expect([...webMcpToolNames].sort()).toEqual(original.map(tool => tool.name).sort());
     expect(webMcpToolNames).toHaveLength(27);
-    const exposed = phase1Tools.filter(tool => !tool.name.startsWith('openmotion_game_'));
+    const exposed = phase1Tools.filter(tool => tool.name !== 'opendesign_catalog');
     expect(original.slice(0, exposed.length).map(tool => tool.inputSchema)).toEqual(exposed.map(tool => tool.inputSchema));
     const reply = { ok: true, privateResult: 'PRIVATE_CONTENT' };
     const handlers = original.map(() => vi.fn(async () => reply));

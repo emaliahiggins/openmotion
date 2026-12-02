@@ -1999,8 +1999,8 @@ function createMcpDomainPorts(deps: {
             localWorkflowHint: template.bundleUrl
               ? `Download bundleUrl (${template.bundleUrl}), verify sha256 (${template.bundleSha256}), unzip into a local directory, and start a local HTTP server (e.g. python3 -m http.server) for instant play before applying edits.`
               : template.playUrl
-                ? `Open playUrl (${template.playUrl}) or scaffold from the official kits via openmotion_game_catalog(action="list_kits").`
-                : 'Scaffold from the official kits via openmotion_game_catalog(action="list_kits").',
+                ? `Open playUrl (${template.playUrl}) or scaffold from the official kits via opendesign_catalog(kind="kits", action="list", studio="game").`
+                : 'Scaffold from the official kits via opendesign_catalog(kind="kits", action="list", studio="game").',
           };
         }
 

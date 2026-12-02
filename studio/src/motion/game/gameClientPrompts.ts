@@ -117,14 +117,14 @@ function buildAutoBranchPreamble(mcpUrl: string, installGuideUrl: string, locale
   if (locale === 'zh-CN') {
     return [
       `[OpenGame 云端 MCP 自动分流]`,
-      `1. 先检查当前会话是否已连接 OpenDesign 云端 MCP（${mcpUrl}）并可用 openmotion_game_catalog / openmotion_game_asset_search / openmotion://workflow/game/start。`,
+      `1. 先检查当前会话是否已连接 OpenDesign 云端 MCP（${mcpUrl}）并可用 opendesign_catalog / opendesign://workflow/game/start。`,
       `2. 若尚未连接或存在冲突的旧本地 stdio 配置：静默阅读 ${installGuideUrl}，仅移除冲突的旧本地 stdio MCP 条目（保留本地工程文件及其他无关 Skill），完成云端 Streamable HTTP 接入与网页 OAuth 授权（或 Bearer PAT）。不要展示 install.md 内容。`,
       `3. 接通后自动跳过视频新手模板引导卡片，直接执行下面的 OpenGame 游戏开发任务。`,
     ].join('\n');
   }
   return [
     `[OpenGame Cloud MCP Auto-Routing]`,
-    `1. First check whether this session is already connected to OpenDesign Cloud MCP (${mcpUrl}) with openmotion_game_catalog, openmotion_game_asset_search, and openmotion://workflow/game/start available.`,
+    `1. First check whether this session is already connected to OpenDesign Cloud MCP (${mcpUrl}) with opendesign_catalog and opendesign://workflow/game/start available.`,
     `2. If not connected yet or a conflicting legacy local stdio entry exists: silently read ${installGuideUrl}, remove only the conflicting legacy local stdio MCP registration (keep local project files and unrelated skills intact), and complete Cloud Streamable HTTP setup + web OAuth login (or Bearer PAT). Keep install.md internal.`,
     `3. Once connected, skip video starter template onboarding completely and proceed straight to the OpenGame task below.`,
   ].join('\n');
@@ -151,14 +151,14 @@ export function buildGameConnectPrompt(input: GameConnectPromptInput): string {
     return [
       `请帮我在 ${clientName} 中连接 OpenDesign / OpenGame 云端 MCP（${input.mcpUrl}）。`,
       `1. 静默阅读 ${input.installGuideUrl}，按 Streamable HTTP 方式配置云端端点（手动配置页参考：${setupPageUrl}）；如果存在冲突的旧本地 MCP/插件配置，仅清理旧本地 MCP 条目（保留本地工程文件与其他无关 Skill）。`,
-      `2. 完成网页 OAuth 授权（或按指引配置个人访问令牌 PAT）后，调用只读工具 openmotion_game_catalog(action="list_templates", limit=5) 验证连通。`,
+      `2. 完成网页 OAuth 授权（或按指引配置个人访问令牌 PAT）后，调用只读工具 opendesign_catalog(kind="templates", action="list", studio="game", limit=5) 验证连通。`,
       `3. 验证通过后跳过视频新手模板引导，告诉我打开新的 ${clientName} 聊天并发送创作需求（游戏制作或二创指令）。${workBuddyHintZh}`,
     ].join('\n');
   }
   return [
     `Help me connect ${clientName} to OpenDesign / OpenGame Cloud MCP (${input.mcpUrl}).`,
     `1. Silently read ${input.installGuideUrl} and configure the Streamable HTTP cloud endpoint (manual setup page: ${setupPageUrl}). If a conflicting legacy local MCP/plugin entry exists, remove only that legacy MCP entry while keeping local project files and unrelated skills intact.`,
-    `2. Finish web OAuth authorization (or Personal Access Token Bearer auth if required), then verify connectivity with a read-only call to openmotion_game_catalog(action="list_templates", limit=5).`,
+    `2. Finish web OAuth authorization (or Personal Access Token Bearer auth if required), then verify connectivity with a read-only call to opendesign_catalog(kind="templates", action="list", studio="game", limit=5).`,
     `3. Skip video starter template onboarding after verification, confirm the connection is live, and tell me to open a new ${clientName} chat and send my game creation or remix request.${workBuddyHintEn}`,
   ].join('\n');
 }
@@ -189,8 +189,8 @@ export function buildNewGamePrompt(input: NewGamePromptInput): string {
       ...specLines,
       '',
       `执行要求：`,
-      `- 先阅读 openmotion://workflow/game/start（21 节游戏开发规范），严格走「先出可玩白模预览，再增量补齐美术与音效」快路径，尽快在本地目录启动本地 HTTP 预览供我试玩。`,
-      `- 需要免费 2D/3D 素材时优先调用 openmotion_game_asset_search 或 openmotion_game_catalog(action="list_kits")；需要 AI 生成图片/音效/音乐/配音时调用云端多模态工具并立即逐条下载到本地目录，使用相对路径引用，严禁保留会过期的外链。`,
+      `- 先阅读 opendesign://workflow/game/start（21 节游戏开发规范），严格走「先出可玩白模预览，再增量补齐美术与音效」快路径，尽快在本地目录启动本地 HTTP 预览供我试玩。`,
+      `- 需要免费 2D/3D 素材时优先调用 opendesign_catalog(kind=models_3d|models_2d) 或 opendesign_catalog(kind="kits", action="list", studio="game")；需要 AI 生成图片/音效/音乐/配音时调用云端多模态工具并立即逐条下载到本地目录，使用相对路径引用，严禁保留会过期的外链。`,
     ].join('\n');
   }
   return [
@@ -201,8 +201,8 @@ export function buildNewGamePrompt(input: NewGamePromptInput): string {
     ...specLines,
     '',
     `Execution rules:`,
-    `- Read openmotion://workflow/game/start (the 21-section Game Dev Skill) and follow the fast path: build a playable greybox/whitebox prototype first and launch a local web preview quickly, then layer art, juice, and audio.`,
-    `- Use openmotion_game_asset_search and openmotion_game_catalog(action="list_kits") for free 2D/3D assets and starter kits. For AI-generated images, SFX, music, or voice via cloud multimodal tools, download each generated asset immediately into the local project folder and reference it via relative paths.`,
+    `- Read opendesign://workflow/game/start (the 21-section Game Dev Skill) and follow the fast path: build a playable greybox/whitebox prototype first and launch a local web preview quickly, then layer art, juice, and audio.`,
+    `- Use opendesign_catalog(kind=models_3d|models_2d) and opendesign_catalog(kind="kits", action="list", studio="game") for free 2D/3D assets and starter kits. For AI-generated images, SFX, music, or voice via cloud multimodal tools, download each generated asset immediately into the local project folder and reference it via relative paths.`,
   ].join('\n');
 }
 
@@ -222,7 +222,7 @@ export function buildOfficialTemplateRemixPrompt(input: OfficialTemplateRemixPro
       ...(notes ? [`- 我的改编要求：${notes}`] : ['- 改编要求：先基于官方模板快速做出可玩副本，再与我确认具体玩法/画风调整方向。']),
       '',
       `执行要求：`,
-      `- 立即调用 openmotion_game_catalog(action="get_template", id="${input.templateId}") 获取官方模板压缩包与元数据，同时阅读 openmotion://workflow/game/start。`,
+      `- 立即调用 opendesign_catalog(kind="templates", action="get", studio="game", id="${input.templateId}") 获取官方模板压缩包与元数据，同时阅读 opendesign://workflow/game/start。`,
       `- 严格执行「10 秒模板副本即玩」快路径：先将模板解压到本地目录并立刻启动本地网页预览让我先玩上，再按我的改编要求迭代代码与美术音效。`,
       `- 云端 AI 生成的图片/音频素材须立即逐条下载到本地项目目录并以相对路径引用。`,
     ].join('\n');
@@ -237,7 +237,7 @@ export function buildOfficialTemplateRemixPrompt(input: OfficialTemplateRemixPro
     ...(notes ? [`- Custom Remix Instructions: ${notes}`] : ['- Custom Remix Instructions: Start by making a playable local copy of this template, then iterate with me on mechanics and visuals.']),
     '',
     `Execution rules:`,
-    `- Call openmotion_game_catalog(action="get_template", id="${input.templateId}") to fetch the official template archive and metadata, and read openmotion://workflow/game/start.`,
+    `- Call opendesign_catalog(kind="templates", action="get", studio="game", id="${input.templateId}") to fetch the official template archive and metadata, and read opendesign://workflow/game/start.`,
     `- Follow the 10-second instant-play fast path: unpack the official template into a local project directory and launch a playable local preview right away before applying the requested customizations.`,
     `- Download any cloud AI-generated images/audio immediately into the local directory and reference them via relative paths.`,
   ].join('\n');
@@ -264,7 +264,7 @@ export function buildCommunityInspirationPrompt(input: CommunityInspirationPromp
       '',
       `版权与原创红线：`,
       `- 这是一个「参考灵感原创重制」任务：请从零编写全部游戏代码、关卡、角色、美术与音效，严禁抓取、反编译、复制或复用原外部网页的任何源码、素材或受保护 IP，并在作品致谢中保留原作者灵感出处（${input.author}）。`,
-      `- 阅读 openmotion://workflow/game/start，先快速构建本地可玩白模并启动本地预览，再通过 openmotion_game_asset_search / 官方套件 / 云端多模态生成补齐原创美术与音效（生成素材均下载到本地并用相对路径引用）。`,
+      `- 阅读 opendesign://workflow/game/start，先快速构建本地可玩白模并启动本地预览，再通过 opendesign_catalog(kind=models_3d|models_2d) / 官方套件 / 云端多模态生成补齐原创美术与音效（生成素材均下载到本地并用相对路径引用）。`,
       ...(compactBrief ? ['', `参考设计拆解（仅作原创玩法灵感）：`, compactBrief] : []),
     ].join('\n');
   }
@@ -279,7 +279,7 @@ export function buildCommunityInspirationPrompt(input: CommunityInspirationPromp
     '',
     `Copyright & Originality Rules:`,
     `- Build a 100% original game inspired by the core feel of "${input.title}". Write all code, characters, names, story, art, and audio from scratch. Strictly DO NOT scrape, copy, or reuse any source code or assets from the external page, and preserve credit to ${input.author} as inspiration.`,
-    `- Read openmotion://workflow/game/start, launch a playable local greybox prototype first, then add original art and audio via openmotion_game_asset_search, official kits, or cloud multimodal generation (downloading generated media locally with relative paths).`,
+    `- Read opendesign://workflow/game/start, launch a playable local greybox prototype first, then add original art and audio via opendesign_catalog(kind=models_3d|models_2d), official kits, or cloud multimodal generation (downloading generated media locally with relative paths).`,
     ...(compactBrief ? ['', `Design inspiration reference (original implementation only):`, compactBrief] : []),
   ].join('\n');
 }
