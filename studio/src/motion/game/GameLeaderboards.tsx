@@ -445,9 +445,14 @@ function LeaderboardRow({
   const cover = coverFailed ? fallbackCover : resolvedCover;
   const metric = formatMetric(entry.metric, locale, t, entry.trendMeta);
   const remixBlocked = isExternalEmbedRemixBlocked(entry.game.id);
+  const author = leaderboardAuthor(entry.game);
   const subtitle = entry.trendMeta
     ? `${t(MECHANIC_DESCRIPTORS[entry.trendMeta.mechanicId]?.title ?? entry.trendMeta.mechanicId)} · ${t('{value} chart hits', { value: entry.trendMeta.marketHits })}`
-    : leaderboardAuthor(entry.game).handle;
+    : !author.mock
+      ? author.handle
+      : entry.game.source === 'template'
+        ? t('Official template')
+        : null;
   const warmExternalOrigin = () => {
     if (entry.game.external?.embeddable) warmExternalGameOrigins(entry.game.external.url);
   };
@@ -486,7 +491,7 @@ function LeaderboardRow({
       <span className="om-game-board-name">
         <strong>{title}</strong>
         <span className="om-game-board-metric" aria-hidden="true">{metric}</span>
-        <span className="om-game-board-author" aria-hidden="true">{subtitle}</span>
+        {subtitle && <span className="om-game-board-author" aria-hidden="true">{subtitle}</span>}
       </span>
     </Button>
     {remixBlocked ? (

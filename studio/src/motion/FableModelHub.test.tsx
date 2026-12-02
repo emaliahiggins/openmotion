@@ -239,4 +239,108 @@ describe('FableModelHubView & ModelHub Stage 1 cloud integration', () => {
     expect(headerBanner?.properties.hook_id).toBe('bf_hub');
     expect(validProperties(studioEvents, 'surface_view', headerBanner!.properties)).toBe(true);
   });
+
+  it('gates Fable hero preview playback on viewport intersection and document visibility', async () => {
+    const hub = findModelHub(FABLE_5_2_HUB_ID)!;
+    const observers: Array<{
+      cb: IntersectionObserverCallback;
+      elements: Set<Element>;
+    }> = [];
+    const OriginalIntersectionObserver = globalThis.IntersectionObserver;
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    const pauseSpy = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const loadSpy = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+
+    class MockIntersectionObserver implements IntersectionObserver {
+      readonly root = null;
+      readonly rootMargin = '0px';
+      readonly thresholds = [0];
+      private readonly record: { cb: IntersectionObserverCallback; elements: Set<Element> };
+      constructor(cb: IntersectionObserverCallback) {
+        this.record = { cb, elements: new Set() };
+        observers.push(this.record);
+      }
+      observe(target: Element) {
+        this.record.elements.add(target);
+      }
+      unobserve(target: Element) {
+        this.record.elements.delete(target);
+      }
+      disconnect() {
+        this.record.elements.clear();
+      }
+      takeRecords(): IntersectionObserverEntry[] {
+        return [];
+      }
+    }
+
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => hidden,
+    });
+
+    try {
+      await renderInto(
+        <FableModelHubView
+          hub={hub}
+          signedIn={false}
+          onExplore={vi.fn()}
+          onSettings={vi.fn()}
+          onUse={vi.fn()}
+        />,
+      );
+
+      const heroEl = container.querySelector('.om-fable-hero-showcase')!;
+      expect(heroEl).not.toBeNull();
+      // Before intersection fires, the preview video is not mounted.
+      expect(container.querySelector('video.om-fable-hero-stack-video')).toBeNull();
+
+      const heroObserver = observers.find(obs => obs.elements.has(heroEl));
+      expect(heroObserver).toBeDefined();
+
+      // Entering viewport mounts and starts the preview video.
+      await act(async () => {
+        heroObserver!.cb(
+          [{ isIntersecting: true, target: heroEl } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      });
+      expect(container.querySelector('video.om-fable-hero-stack-video')).not.toBeNull();
+      expect(playSpy).toHaveBeenCalled();
+
+      // Scrolling out of viewport unmounts and pauses/releases the preview video.
+      await act(async () => {
+        heroObserver!.cb(
+          [{ isIntersecting: false, target: heroEl } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      });
+      expect(container.querySelector('video.om-fable-hero-stack-video')).toBeNull();
+      expect(pauseSpy).toHaveBeenCalled();
+      expect(loadSpy).toHaveBeenCalled();
+
+      // Scrolling back in resumes; hiding the document stops playback again.
+      await act(async () => {
+        heroObserver!.cb(
+          [{ isIntersecting: true, target: heroEl } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      });
+      expect(container.querySelector('video.om-fable-hero-stack-video')).not.toBeNull();
+
+      hidden = true;
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(container.querySelector('video.om-fable-hero-stack-video')).toBeNull();
+    } finally {
+      vi.stubGlobal('IntersectionObserver', OriginalIntersectionObserver);
+      Object.defineProperty(document, 'hidden', {
+        configurable: true,
+        value: false,
+      });
+    }
+  });
 });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as R
 import { preconnect } from 'react-dom';
 import type { GameCard } from '../../../shared/game-contract';
 import { StudioToastViewport } from '../components/StudioToastViewport';
+import { useNearViewport } from '../hooks/useNearViewport';
 import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
@@ -285,11 +286,28 @@ export function FableModelHubView({
   const [localBfEntryId, setLocalBfEntryId] = useState(newCampaignEntryId);
   const activeBfEntryId = bfEntryId ?? localBfEntryId;
   const rotateBfEntryId = onRotateBfEntryId ?? (() => setLocalBfEntryId(newCampaignEntryId()));
-  const [reducedMotion] = useState(() => (
-    typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  ));
+  const [heroShowcaseEl, setHeroShowcaseEl] = useState<HTMLDivElement | null>(null);
+  const heroInViewport = useNearViewport(heroShowcaseEl, true, { rootMargin: '0px' });
+  const [heroPlaybackActive, setHeroPlaybackActive] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const reducedMotionQuery = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+    const syncPlayback = () => {
+      setHeroPlaybackActive(!document.hidden && !reducedMotionQuery?.matches);
+    };
+    syncPlayback();
+    document.addEventListener('visibilitychange', syncPlayback);
+    reducedMotionQuery?.addEventListener?.('change', syncPlayback);
+    return () => {
+      document.removeEventListener('visibilitychange', syncPlayback);
+      reducedMotionQuery?.removeEventListener?.('change', syncPlayback);
+    };
+  }, []);
+
+  const canPlayHeroPreview = heroInViewport && heroPlaybackActive;
 
   const games = useMemo(() => getFableCollectionGames(), []);
   const spotlightCovers = useMemo(() => getFableSpotlightCovers(games), [games]);
@@ -597,6 +615,7 @@ export function FableModelHubView({
 
           {spotlightCount > 0 && (
             <div
+              ref={setHeroShowcaseEl}
               className="om-fable-hero-showcase"
               aria-label={t('Featured showcase')}
               onKeyDown={event => {
@@ -634,7 +653,7 @@ export function FableModelHubView({
                       }}
                     >
                       <img src={cover} alt="" />
-                      {isFront && previewUrl && !reducedMotion && (
+                      {isFront && previewUrl && canPlayHeroPreview && (
                         <AssetHoverVideo src={previewUrl} className="om-fable-hero-stack-video" />
                       )}
                       {isFront && (

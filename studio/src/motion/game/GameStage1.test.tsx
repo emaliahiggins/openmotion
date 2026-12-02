@@ -37,6 +37,7 @@ import {
   TOP_EARNING_TAG,
   type GameCardWithMeta,
 } from './gameCatalog';
+import { GameLeaderboards } from './GameLeaderboards';
 import { GameStudio } from './GameStudio';
 import { reportOpenGameMcpGuideClick } from './gameTracking';
 
@@ -847,5 +848,106 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
       document.documentElement.removeAttribute('data-theme');
       style.remove();
     }
+  });
+
+  it('consumes requestedGameId on mount so subsequent navigation and ?game URLs are not overwritten', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      if (input.includes('/motion-api/games')) return Response.json({ items: [sampleOfficialTemplate, sampleCommunityGame] });
+      return Response.json(cloudInfo);
+    }));
+    history.replaceState(null, '', '/studios/game');
+    const onConsume = vi.fn();
+
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio
+            requestedGameId="community-omw-castle-valley"
+            onConsumeRequestedGame={onConsume}
+            onExplore={vi.fn()}
+            onOpenMcp={vi.fn()}
+            onOpenAccountTokens={vi.fn()}
+            onOpenSuperAgent={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    expect(onConsume).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(location.search).get('game')).toBe('community-omw-castle-valley');
+
+    // Simulate leaving Game Studio after requestedGameId was cleared by RouteViewport,
+    // then returning via a URL targeting a different game.
+    await act(async () => {
+      root!.render(<div />);
+    });
+    history.replaceState(null, '', '/studios/game?game=community-lanternfall');
+
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio
+            requestedGameId={null}
+            onConsumeRequestedGame={onConsume}
+            onExplore={vi.fn()}
+            onOpenMcp={vi.fn()}
+            onOpenAccountTokens={vi.fn()}
+            onOpenSuperAgent={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    expect(onConsume).toHaveBeenCalledTimes(1);
+    expect(new URLSearchParams(location.search).get('game')).toBe('community-lanternfall');
+
+    // Leaving and returning to bare /studios/game stays on the market without reopening the old game.
+    await act(async () => {
+      root!.render(<div />);
+    });
+    history.replaceState(null, '', '/studios/game');
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio
+            requestedGameId={null}
+            onConsumeRequestedGame={onConsume}
+            onExplore={vi.fn()}
+            onOpenMcp={vi.fn()}
+            onOpenAccountTokens={vi.fn()}
+            onOpenSuperAgent={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    expect(new URLSearchParams(location.search).get('game')).toBeNull();
+  });
+
+  it('shows Official template instead of fabricated sample creator handles on monetize and new leaderboards while keeping real community authors', async () => {
+    const games: GameCardWithMeta[] = [
+      sampleOfficialTemplate,
+      sampleCommunityGame,
+    ];
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameLeaderboards
+            games={games}
+            getTitle={game => game.title}
+            onOpen={vi.fn()}
+            onRemix={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const monetizeAuthors = [...host.querySelectorAll('section[data-board="monetize"] .om-game-board-author')]
+      .map(el => el.textContent?.trim());
+    expect(monetizeAuthors.length).toBeGreaterThan(0);
+    expect(monetizeAuthors.every(label => label === 'Official template')).toBe(true);
+
+    const newRows = [...host.querySelectorAll('section[data-board="new"] .om-game-board-row')];
+    const officialRow = newRows.find(row => row.textContent?.includes('Stack Tower'));
+    const communityRow = newRows.find(row => row.textContent?.includes('Neon Drift Runner'));
+    expect(officialRow?.querySelector('.om-game-board-author')?.textContent?.trim()).toBe('Official template');
+    expect(communityRow?.querySelector('.om-game-board-author')?.textContent?.trim()).toBe('IndieCreator');
   });
 });

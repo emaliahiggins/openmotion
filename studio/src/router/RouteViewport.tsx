@@ -1,5 +1,5 @@
 import type { ExploreCampaign } from '../motion/campaignAttribution';
-import { Suspense, useState, type ReactNode, type RefObject } from 'react';
+import { Suspense, useCallback, useState, type ReactNode, type RefObject } from 'react';
 import type { GameCard } from '../../../shared/game-contract';
 import { findTechniqueStudio, type CreativeStudio, type TechniqueStudio } from '../../../shared/studio-catalog';
 import { findScenario, type ScenarioId } from '../../../shared/scenarios';
@@ -152,6 +152,7 @@ export function RouteViewport({
 }: RouteViewportProps) {
   const { t } = useI18n();
   const [requestedGameId, setRequestedGameId] = useState<string | null>(null);
+  const consumeRequestedGame = useCallback(() => setRequestedGameId(null), []);
   const openGameStudioDetail = (game: GameCard) => {
     const gameStudio = findTechniqueStudio('game');
     if (gameStudio) {
@@ -529,6 +530,7 @@ export function RouteViewport({
           <RouteSurface>
             <LazyGameStudio
               requestedGameId={requestedGameId}
+              onConsumeRequestedGame={consumeRequestedGame}
               onExplore={returnToExplore}
               onOpenMcp={() => openMcp(undefined, undefined, true)}
               onOpenAccountTokens={() => openSettings('account')}

@@ -77,12 +77,14 @@ const pending = (game: GameCard) => game.source === 'mine' && (game.status === '
  */
 export function GameStudio({
   requestedGameId,
+  onConsumeRequestedGame,
   onOpenMcp,
   onOpenAccountTokens,
   onOpenSuperAgent,
   onOpenModelHub,
 }: {
   requestedGameId?: string | null;
+  onConsumeRequestedGame?: () => void;
   onExplore?: () => void;
   onOpenMcp: () => void;
   onOpenAccountTokens?: () => void;
@@ -125,6 +127,8 @@ export function GameStudio({
 
   // ?game=<id> or a requested game from Fable Hub opens that game's detail page directly.
   const [openId, setOpenIdState] = useState<string | null>(() => requestedGameId ?? new URLSearchParams(location.search).get('game'));
+  const consumeRequestedGameRef = useRef(onConsumeRequestedGame);
+  consumeRequestedGameRef.current = onConsumeRequestedGame;
   const setOpenId = (id: string | null) => {
     setOpenIdState(id);
     const url = new URL(location.href);
@@ -132,7 +136,9 @@ export function GameStudio({
     history.replaceState(history.state, '', url);
   };
   useEffect(() => {
-    if (requestedGameId) setOpenId(requestedGameId);
+    if (!requestedGameId) return;
+    setOpenId(requestedGameId);
+    consumeRequestedGameRef.current?.();
   }, [requestedGameId]);
 
   const [scrolledUp, setScrolledUp] = useState(false);
