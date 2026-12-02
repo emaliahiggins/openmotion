@@ -560,11 +560,10 @@ describe('OpenGame Stage 1 — Game Studio 288+ Market, Guest Zero-Error & Indep
   });
 });
 
-describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => {
-  it('renders static coming-soon card with Configure Cloud MCP and Go to Game Studio shortcuts', async () => {
+describe('OpenGame Stage 1 — Visual SuperAgent Cloud Preview & Local MCP Prompt Page', () => {
+  it('renders single-screen coming-soon showcase with Configure Cloud MCP, local Agent shortcuts, and featured Papertrails Remix (without Go to Game Studio)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(cloudInfo)));
     const onOpenMcpPage = vi.fn();
-    const onOpenGameStudio = vi.fn();
     const onOpenAccountTokens = vi.fn();
     const sent: Array<{ name: string; properties?: Record<string, unknown> }> = [];
     vi.spyOn(reporting, 'send').mockImplementation((event, properties) => {
@@ -577,7 +576,6 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
           <div data-motion-studio="">
             <SuperAgentPromptPage
               onOpenMcpPage={onOpenMcpPage}
-              onOpenGameStudio={onOpenGameStudio}
               onOpenAccountTokens={onOpenAccountTokens}
             />
           </div>
@@ -587,6 +585,7 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
 
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="superagent-local-mcp-prompt"]')?.textContent).not.toContain('Stage 2');
+    expect(document.querySelector('[data-testid="superagent-go-studio-btn"]')).toBeNull();
     expect(document.title).toContain('Super Agent');
     await act(async () => {
       document.querySelector<HTMLButtonElement>('[data-testid="superagent-configure-mcp-btn"]')!.click();
@@ -601,9 +600,27 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
     expect(sent.some(item => item.name === 'opengame_mcp_guide_click' && item.properties?.entry_source === 'super_agent_prompt')).toBe(true);
 
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[data-testid="superagent-go-studio-btn"]')!.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="superagent-open-guide-btn"]')!.click();
     });
-    expect(onOpenGameStudio).toHaveBeenCalledOnce();
+    expect(onOpenMcpPage).toHaveBeenCalledOnce();
+
+    // Close modal, then click a specific local Agent chip to open pre-selected on that client.
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-agent-launch-modal"] [aria-label="Close"]')?.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="superagent-client-chip-cursor"]')!.click();
+    });
+    expect(document.querySelector('[data-testid="game-agent-launch-modal"] [role="tab"][aria-selected="true"]')?.textContent).toContain('Cursor');
+
+    // Close modal, then click the featured template Remix CTA to launch community-remix for Papertrails.
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="game-agent-launch-modal"] [aria-label="Close"]')?.click();
+    });
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="superagent-featured-remix-btn"]')!.click();
+    });
+    expect(document.querySelector('[data-testid="game-agent-launch-modal"]')?.textContent).toContain('Papertrails');
   });
 });
 
