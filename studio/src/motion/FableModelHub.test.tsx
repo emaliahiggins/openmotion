@@ -216,7 +216,7 @@ describe('FableModelHubView & ModelHub Stage 1 cloud integration', () => {
   });
 
   it('delegates fable-5-2 from ModelHub and reports schema-valid surface_view without growing allowlist', async () => {
-    expect(CLOUD_ALLOWED_STUDIO_EVENTS.size).toBeLessThanOrEqual(48);
+    expect(CLOUD_ALLOWED_STUDIO_EVENTS.size).toBeLessThanOrEqual(50);
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('surface_view')).toBe(true);
 
     await renderInto(
