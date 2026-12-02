@@ -298,3 +298,58 @@ it('keeps region select labels clean and renders the public-sample footnote belo
   await act(async () => zeroChinaOption.click());
   expect(document.querySelector('.om-game-boards-footnote')).toBeNull();
 });
+
+it('omits the chart-sample footnote when no trend-backed board is visible', async () => {
+  await act(async () => root.render(
+    <GameLeaderboards
+      key="no-trend-boards"
+      games={games()}
+      externalGames={externalGames}
+      getTitle={game => game.title}
+      onOpen={game => openedGames.push(game)}
+      trendsSnapshot={{
+        ...bundledMarketTrendsSnapshot,
+        regions: { global: [], cn: [], us: [], 'jp-kr': [], h5: [] },
+        opportunities: [],
+        regionSamples: { ...bundledMarketTrendsSnapshot.regionSamples, global: 1017, cn: 394 },
+      }}
+    />,
+  ));
+  const boardIds = [...document.querySelectorAll('[data-leaderboard-id]')]
+    .map(node => node.getAttribute('data-leaderboard-id'));
+  // Live/curated non-trend columns still render, so the section itself is on screen.
+  expect(boardIds.length).toBeGreaterThan(0);
+  expect(boardIds).not.toContain('market_trends');
+  expect(boardIds).not.toContain('opportunities');
+  // Region samples exist, but no chart-sample column is shown, so the note must not claim anything.
+  expect(document.querySelector('.om-game-boards-footnote')).toBeNull();
+});
+
+it('keeps the chart-sample footnote when an empty regional trend list falls back to global samples', async () => {
+  await act(async () => root.render(
+    <GameLeaderboards
+      key="global-trend-fallback"
+      games={games()}
+      externalGames={externalGames}
+      getTitle={game => game.title}
+      onOpen={game => openedGames.push(game)}
+      trendsSnapshot={{
+        ...bundledMarketTrendsSnapshot,
+        regions: { ...bundledMarketTrendsSnapshot.regions, cn: [] },
+        regionSamples: { ...bundledMarketTrendsSnapshot.regionSamples, cn: 0 },
+      }}
+    />,
+  ));
+  expect(document.querySelector('.om-game-boards-footnote')?.textContent).toBe('Based on public chart samples');
+
+  // China has no regional list and no regional samples, but the board still renders global trend entries.
+  const trigger = document.querySelector<HTMLButtonElement>('.om-game-region-select')!;
+  await act(async () => trigger.click());
+  const chinaOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+    .find(option => option.textContent?.trim() === 'China')!;
+  await act(async () => chinaOption.click());
+  expect(trigger.textContent?.trim()).toBe('China');
+  const trendRows = document.querySelectorAll('[data-board="market_trends"] .om-game-board-row');
+  expect(trendRows.length).toBeGreaterThan(0);
+  expect(document.querySelector('.om-game-boards-footnote')?.textContent).toBe('Based on public chart samples');
+});

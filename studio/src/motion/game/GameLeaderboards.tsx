@@ -145,7 +145,18 @@ export function GameLeaderboards({
     icon: <RemixIcon name="global-line" size={13} />,
   })), [t]);
 
-  const hasRegionSamples = (trendsSnapshot.regionSamples?.[region] ?? 0) > 0;
+  // The chart-sample note belongs to the trend-backed boards only: it must not leak onto a surface that
+  // shows no trend column, and it must still show when an empty regional list falls back to global trends.
+  const hasChartSampleBoard = visibleBoards.some(board => board.id === 'market_trends' || board.id === 'opportunities');
+  const activeRegionSamples = trendsSnapshot.regionSamples?.[region] ?? 0;
+  const activeRegionEntries = trendsSnapshot.regions[region]?.length ?? 0;
+  const globalTrendEntries = trendsSnapshot.regions.global?.length ?? 0;
+  const globalRegionSamples = trendsSnapshot.regionSamples?.global ?? 0;
+  const trendBoardFallsBackToGlobal = region !== 'global'
+    && activeRegionEntries === 0
+    && globalTrendEntries > 0
+    && globalRegionSamples > 0;
+  const showChartSampleNote = hasChartSampleBoard && (activeRegionSamples > 0 || trendBoardFallsBackToGlobal);
 
   const boardsRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -346,7 +357,7 @@ export function GameLeaderboards({
             />
       ))}
     </div>
-    {hasRegionSamples && (
+    {showChartSampleNote && (
       <p className="om-game-boards-footnote">{t('Based on public chart samples')}</p>
     )}
   </section>;
