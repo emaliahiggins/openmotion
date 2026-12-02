@@ -407,3 +407,21 @@ it('still parses bookmarked legacy Studio scene links', () => {
   expect(readWorkspacePage('?page=cinema&scene=text-to-video').studio).toMatchObject({ studio: { id: 'cinema' }, scene: { id: 'text-to-video' } });
   expect(readWorkspacePage('?page=sound&scene=music').studio).toMatchObject({ studio: { id: 'sound' }, scene: { id: 'music' } });
 });
+
+it('round-trips the Game Studio template browse destination separately from game details', () => {
+  const browseUrl = 'http://localhost/studios/game?view=templates';
+  const parsed = readWorkspacePage('?view=templates', '', '/studios/game');
+  expect(parsed.gameTemplates).toBe(true);
+  expect(parsed.gameId).toBeUndefined();
+  expect(workspacePageHref('http://localhost/explore', {
+    specialty: parsed.specialty,
+    gameTemplates: true,
+  })).toBe('/studios/game?view=templates');
+  expect(workspacePageHref(browseUrl, { templates: true })).toBe('/studios/game?view=templates&templates=1');
+  expect(workspacePageHref(browseUrl, { gameId: 'game-123' })).toBe('/studios/game?game=game-123');
+  expect(workspacePageHref(browseUrl, { specialty: parsed.specialty })).toBe('/studios/game');
+  expect(workspacePageHref(browseUrl, { explore: true })).toBe('/explore');
+  expect(workspacePageHref('http://localhost/game?game=game-123', {})).toBe('/studios/game?game=game-123');
+  expect(workspacePageHref('http://localhost/game?view=templates', {})).toBe('/studios/game?view=templates');
+  expect(readWorkspacePage('?game=game-123&view=templates', '', '/studios/game').gameTemplates).toBeUndefined();
+});

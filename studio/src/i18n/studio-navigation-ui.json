@@ -342,7 +342,19 @@
     "Use selected ({count})": "使用所选（{count}）",
     "{count} / {max} selected": "已选 {count} / {max}",
     "Select up to {count} images.": "最多可选择 {count} 张图片。",
-    "Already attached": "已添加"
+    "Already attached": "已添加",
+    "Play now (Explore game)": "立刻试玩",
+    "Connect OpenDesign MCP": "连接 OpenDesign MCP",
+    "Create cinematic video.": "生成电影感视频。",
+    "Create and edit images.": "生成和编辑图片。",
+    "View prompt": "查看提示词",
+    "View examples": "查看案例",
+    "Game templates": "游戏模板",
+    "Featured studios": "精选工作室",
+    "Game leaderboards": "游戏榜单",
+    "Money-making games": "赚钱游戏",
+    "For players": "喜欢玩",
+    "For creators": "喜欢做"
   },
   "ja": {
     "Open Motion Editor": "Motion エディターを開く",
@@ -687,7 +699,19 @@
     "Use selected ({count})": "選択を使用（{count}）",
     "{count} / {max} selected": "{count} / {max} 件選択中",
     "Select up to {count} images.": "最大 {count} 枚の画像を選択できます。",
-    "Already attached": "添付済み"
+    "Already attached": "添付済み",
+    "Play now (Explore game)": "今すぐプレイ",
+    "Connect OpenDesign MCP": "OpenDesign MCP に接続",
+    "Create cinematic video.": "映画のような映像を作成。",
+    "Create and edit images.": "画像を作成・編集。",
+    "View prompt": "プロンプトを見る",
+    "View examples": "作例を見る",
+    "Game templates": "ゲームテンプレート",
+    "Featured studios": "注目のスタジオ",
+    "Game leaderboards": "ゲームランキング",
+    "Money-making games": "収益化ゲーム",
+    "For players": "遊びたい",
+    "For creators": "作りたい"
   },
   "ko": {
     "Open Motion Editor": "Motion 편집기 열기",
@@ -1032,7 +1056,19 @@
     "Use selected ({count})": "선택 항목 사용 ({count})",
     "{count} / {max} selected": "{count} / {max}개 선택됨",
     "Select up to {count} images.": "최대 {count}장의 이미지를 선택하세요.",
-    "Already attached": "이미 첨부됨"
+    "Already attached": "이미 첨부됨",
+    "Play now (Explore game)": "지금 플레이",
+    "Connect OpenDesign MCP": "OpenDesign MCP에 연결",
+    "Create cinematic video.": "영화 같은 영상을 만드세요.",
+    "Create and edit images.": "이미지를 만들고 편집하세요.",
+    "View prompt": "프롬프트 보기",
+    "View examples": "예시 보기",
+    "Game templates": "게임 템플릿",
+    "Featured studios": "추천 스튜디오",
+    "Game leaderboards": "게임 순위",
+    "Money-making games": "수익화 게임",
+    "For players": "플레이하기",
+    "For creators": "만들기"
   },
   "de": {
     "Open Motion Editor": "Motion-Editor öffnen",
@@ -1377,7 +1413,19 @@
     "Use selected ({count})": "Auswahl verwenden ({count})",
     "{count} / {max} selected": "{count} / {max} ausgewählt",
     "Select up to {count} images.": "Bis zu {count} Bilder auswählen.",
-    "Already attached": "Bereits angehängt"
+    "Already attached": "Bereits angehängt",
+    "Play now (Explore game)": "Jetzt spielen",
+    "Connect OpenDesign MCP": "OpenDesign MCP verbinden",
+    "Create cinematic video.": "Filmreife Videos erstellen.",
+    "Create and edit images.": "Bilder erstellen und bearbeiten.",
+    "View prompt": "Prompt ansehen",
+    "View examples": "Beispiele ansehen",
+    "Game templates": "Spielvorlagen",
+    "Featured studios": "Ausgewählte Studios",
+    "Game leaderboards": "Spiele-Ranglisten",
+    "Money-making games": "Spiele zur Monetarisierung",
+    "For players": "Spielen",
+    "For creators": "Erstellen"
   },
   "fr": {
     "Open Motion Editor": "Ouvrir l’éditeur Motion",
@@ -1722,7 +1770,19 @@
     "Use selected ({count})": "Utiliser la sélection ({count})",
     "{count} / {max} selected": "{count} / {max} sélectionnées",
     "Select up to {count} images.": "Sélectionnez jusqu’à {count} images.",
-    "Already attached": "Déjà jointe"
+    "Already attached": "Déjà jointe",
+    "Play now (Explore game)": "Essayer maintenant",
+    "Connect OpenDesign MCP": "Connecter OpenDesign MCP",
+    "Create cinematic video.": "Créez des vidéos cinématographiques.",
+    "Create and edit images.": "Créez et retouchez des images.",
+    "View prompt": "Voir le prompt",
+    "View examples": "Voir les exemples",
+    "Game templates": "Modèles de jeux",
+    "Featured studios": "Studios à découvrir",
+    "Game leaderboards": "Classements de jeux",
+    "Money-making games": "Jeux à monétiser",
+    "For players": "Jouer",
+    "For creators": "Créer"
   },
   "ru": {
     "Open Motion Editor": "Открыть редактор Motion",
@@ -2067,7 +2127,19 @@
     "Use selected ({count})": "Использовать выбранные ({count})",
     "{count} / {max} selected": "Выбрано {count} из {max}",
     "Select up to {count} images.": "Выберите до {count} изображений.",
-    "Already attached": "Уже прикреплено"
+    "Already attached": "Уже прикреплено",
+    "Play now (Explore game)": "Играть сейчас",
+    "Connect OpenDesign MCP": "Подключить OpenDesign MCP",
+    "Create cinematic video.": "Создавайте кинематографичные видео.",
+    "Create and edit images.": "Создавайте и редактируйте изображения.",
+    "View prompt": "Посмотреть запрос",
+    "View examples": "Смотреть примеры",
+    "Game templates": "Шаблоны игр",
+    "Featured studios": "Избранные студии",
+    "Game leaderboards": "Рейтинги игр",
+    "Money-making games": "Игры для монетизации",
+    "For players": "Играть",
+    "For creators": "Создавать"
   },
   "es": {
     "Open Motion Editor": "Abrir el editor de Motion",
@@ -2412,7 +2484,19 @@
     "Use selected ({count})": "Usar selección ({count})",
     "{count} / {max} selected": "{count} / {max} seleccionadas",
     "Select up to {count} images.": "Selecciona hasta {count} imágenes.",
-    "Already attached": "Ya adjuntada"
+    "Already attached": "Ya adjuntada",
+    "Play now (Explore game)": "Jugar ahora",
+    "Connect OpenDesign MCP": "Conectar OpenDesign MCP",
+    "Create cinematic video.": "Crea videos cinematográficos.",
+    "Create and edit images.": "Crea y edita imágenes.",
+    "View prompt": "Ver el prompt",
+    "View examples": "Ver ejemplos",
+    "Game templates": "Plantillas de juegos",
+    "Featured studios": "Estudios destacados",
+    "Game leaderboards": "Clasificación de juegos",
+    "Money-making games": "Juegos para monetizar",
+    "For players": "Jugar",
+    "For creators": "Crear"
   },
   "pt-BR": {
     "Open Motion Editor": "Abrir o editor do Motion",
@@ -2757,7 +2841,19 @@
     "Use selected ({count})": "Usar selecionadas ({count})",
     "{count} / {max} selected": "{count} / {max} selecionadas",
     "Select up to {count} images.": "Selecione até {count} imagens.",
-    "Already attached": "Já anexada"
+    "Already attached": "Já anexada",
+    "Play now (Explore game)": "Jogar agora",
+    "Connect OpenDesign MCP": "Conectar OpenDesign MCP",
+    "Create cinematic video.": "Crie vídeos cinematográficos.",
+    "Create and edit images.": "Crie e edite imagens.",
+    "View prompt": "Ver o prompt",
+    "View examples": "Ver exemplos",
+    "Game templates": "Modelos de jogos",
+    "Featured studios": "Estúdios em destaque",
+    "Game leaderboards": "Rankings de jogos",
+    "Money-making games": "Jogos para monetizar",
+    "For players": "Jogar",
+    "For creators": "Criar"
   },
   "it": {
     "Open Motion Editor": "Apri l’editor di Motion",
@@ -3102,7 +3198,19 @@
     "Use selected ({count})": "Usa selezionate ({count})",
     "{count} / {max} selected": "{count} / {max} selezionate",
     "Select up to {count} images.": "Seleziona fino a {count} immagini.",
-    "Already attached": "Già allegata"
+    "Already attached": "Già allegata",
+    "Play now (Explore game)": "Gioca ora",
+    "Connect OpenDesign MCP": "Connetti OpenDesign MCP",
+    "Create cinematic video.": "Crea video cinematografici.",
+    "Create and edit images.": "Crea e modifica immagini.",
+    "View prompt": "Visualizza il prompt",
+    "View examples": "Vedi gli esempi",
+    "Game templates": "Modelli di gioco",
+    "Featured studios": "Studi in evidenza",
+    "Game leaderboards": "Classifiche dei giochi",
+    "Money-making games": "Giochi da monetizzare",
+    "For players": "Giocare",
+    "For creators": "Creare"
   },
   "tr": {
     "Open Motion Editor": "Motion düzenleyicisini aç",
@@ -3447,6 +3555,18 @@
     "Use selected ({count})": "Seçilenleri kullan ({count})",
     "{count} / {max} selected": "{count} / {max} seçildi",
     "Select up to {count} images.": "En fazla {count} görsel seçin.",
-    "Already attached": "Zaten eklendi"
+    "Already attached": "Zaten eklendi",
+    "Play now (Explore game)": "Hemen oyna",
+    "Connect OpenDesign MCP": "OpenDesign MCP’ye bağlan",
+    "Create cinematic video.": "Sinematik videolar oluşturun.",
+    "Create and edit images.": "Görseller oluşturun ve düzenleyin.",
+    "View prompt": "İstemi göster",
+    "View examples": "Örnekleri gör",
+    "Game templates": "Oyun şablonları",
+    "Featured studios": "Öne çıkan stüdyolar",
+    "Game leaderboards": "Oyun sıralamaları",
+    "Money-making games": "Gelir getiren oyunlar",
+    "For players": "Oynamak",
+    "For creators": "Yapmak"
   }
 }

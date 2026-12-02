@@ -21,7 +21,7 @@ Core product principles:
 
 | Surface | URL Route | Capabilities |
 | --- | --- | --- |
-| **Explore** | `/` or `?page=explore` | Featured templates, highlights rail, Studio collections, model hubs, Skills index, and creators |
+| **Explore** | `/explore` (legacy `?page=explore`) | Game leaderboards open playable previews from the Game Studio market. Featured studios and model examples open creation tools with a prefilled prompt. Communities, Templates and Skills link to their full collections. Workflow entry points follow the cloud feature gate. |
 | **Motion Editor** | `?page=editor` / `?page=motion` | Diskless Hyperframes timeline & DOM editor backed by Postgres + S3 CAS, composition switcher, caption tracks, version history, remote-worker MP4 export |
 | **Assets & Media Studios** | `/assets`, `/create/<scene>`, `/cinema`, `/sound` (and legacy `?page=assets`, `?page=cinema`, `?page=sound`, `?page=create&scene=<id>`) | Presigned S3 upload flow, unified OpenDesign Model Gateway generation (Image, Video, Audio), async job tracking, version inspection, zero-copy project import |
 | **MCP · Connect Agent** | `/mcp-setup` (`?page=mcp`) | Product-wide capability handbook, Streamable HTTP `/mcp` setup (OAuth 2.1 + PAT), client-specific configs (including ChatGPT Cloud on HTTPS), copyable workflow prompts |

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,9 +49,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(locale: 'en' | 'zh-CN' = 'en') {
+async function mount(locale: 'en' | 'zh-CN' = 'en', route?: { gameId: string | null; browseGameTemplates?: boolean }) {
   await act(async () => {
-    root.render(<I18nProvider initialLocale={locale}><GameStudio onExplore={vi.fn()} onOpenMcp={vi.fn()} /></I18nProvider>);
+    root.render(<I18nProvider initialLocale={locale}><GameStudio {...route} onExplore={vi.fn()} onOpenMcp={vi.fn()} /></I18nProvider>);
   });
 }
 const tab = (id: string) => document.querySelector<HTMLButtonElement>(`[role="tab"][data-category="${id}"]`)!;
@@ -65,6 +66,23 @@ const enterQuery = (query: string) => act(async () => {
 const sortedIds = (games: readonly GameCardWithMeta[]) => games.map(game => game.id).sort();
 
 describe('Game Studio market', () => {
+  it('returns from a routed playable detail to the unfiltered template market', async () => {
+    await mount('en', { gameId: null });
+    await click(tab('horror'));
+    await enterQuery('railway');
+    await mount('en', { gameId: portrait.id });
+    expect(document.querySelector('[data-testid="game-detail-dialog"] iframe')?.getAttribute('src')).toBe(`https://play.example.test/games/${portrait.id}/index.html`);
+
+    const market = document.querySelector<HTMLElement>('.om-game-market')!;
+    const scrollIntoView = vi.fn();
+    market.scrollIntoView = scrollIntoView;
+    await mount('en', { gameId: null, browseGameTemplates: true });
+    await vi.waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(document.querySelector('[data-testid="game-detail-dialog"]')).toBeNull();
+    expect(tab('all').getAttribute('aria-selected')).toBe('true');
+    expect(search().value).toBe('');
+  });
+
   it('counts every published category and filters portrait, genre and top-earning tabs', async () => {
     await mount();
     expect(tab('all').textContent).toContain('All games');

@@ -69,11 +69,17 @@ const pending = (game: GameCard) => game.source === 'mine' && (game.status === '
  *   and cloud/local draft creation behind a single feature flag.
  */
 export function GameStudio({
+  gameId,
+  browseGameTemplates = false,
+  onGameChange,
   onExplore,
   onOpenMcp,
   onOpenAccountTokens,
   onOpenSuperAgent,
 }: {
+  gameId?: string | null;
+  browseGameTemplates?: boolean;
+  onGameChange?: (id: string | null) => void;
   onExplore: () => void;
   onOpenMcp: () => void;
   onOpenAccountTokens?: () => void;
@@ -114,9 +120,14 @@ export function GameStudio({
   const [launchModal, setLaunchModal] = useState<GameAgentLaunchTarget | null>(null);
 
   // ?game=<id> opens that game's detail page directly.
-  const [openId, setOpenIdState] = useState<string | null>(() => new URLSearchParams(location.search).get('game'));
+  const [standaloneGameId, setStandaloneGameId] = useState(() => new URLSearchParams(location.search).get('game'));
+  const openId = gameId === undefined ? standaloneGameId : gameId;
   const setOpenId = (id: string | null) => {
-    setOpenIdState(id);
+    if (onGameChange) {
+      onGameChange(id);
+      return;
+    }
+    setStandaloneGameId(id);
     const url = new URL(location.href);
     if (id) url.searchParams.set('game', id); else url.searchParams.delete('game');
     history.replaceState(history.state, '', url);
@@ -125,6 +136,7 @@ export function GameStudio({
   const [scrolledUp, setScrolledUp] = useState(false);
   const [heroVisible, setHeroVisible] = useState(true);
   const hero = useRef<HTMLElement>(null);
+  const market = useRef<HTMLElement>(null);
   const [toggled, setToggled] = useState<boolean | null>(null);
   const [focused, setFocused] = useState(false);
   const root = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
@@ -172,6 +184,16 @@ export function GameStudio({
   });
 
   useEffect(() => { void load(); }, [cloudHostedGames]);
+
+  useEffect(() => {
+    if (!browseGameTemplates) return;
+    setCategory('all');
+    setQuery('');
+    setSort('relevance');
+    setLaunchModal(null);
+    const frame = requestAnimationFrame(() => market.current?.scrollIntoView?.({ behavior: 'instant', block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [browseGameTemplates]);
 
   // Only poll every 4 s when cloud/local hosted drafts are active; Stage 1 catalog is read-only static.
   useEffect(() => {
@@ -526,7 +548,7 @@ export function GameStudio({
         ) : renderComposer('hero')}
       </section>
 
-      <section className="om-game-market" aria-label={t('Game market')}>
+      <section ref={market} className="om-game-market" aria-label={t('Game market')}>
         <h2 className="om-title om-game-explore-title">{t('Explore templates')}</h2>
         <GameMarketBar
           published={published}
