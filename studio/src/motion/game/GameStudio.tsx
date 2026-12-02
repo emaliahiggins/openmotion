@@ -18,6 +18,7 @@ import { isDeferredP2Error } from '../p2Deferred';
 import { projectHref } from '../workspaceRouting';
 import { GameAgentLaunchModal, type GameAgentLaunchTarget } from './GameAgentLaunchModal';
 import { GameLandingHero, type GameHeroTheme } from './GameLandingHero';
+import { GameLeaderboards, type OpportunitySelection } from './GameLeaderboards';
 import { GameMarketBar, type MarketCategory, type MarketSort } from './GameMarketBar';
 import { GameSearchRecovery } from './GameSearchRecovery';
 import { buildGameSearchCreatePrompt, popularGameSearchTopics, searchGamesWithFallback } from './gameSearch';
@@ -314,6 +315,23 @@ export function GameStudio({
     hero.current?.scrollIntoView({ block: 'center' });
     input.current?.focus({ preventScroll: true });
   };
+  // Leaderboards (OpenGame's 排行榜 tab): a ranked game opens its detail page like a tile, Remix takes the same path as
+  // the detail page's Remix, and a blue-ocean opportunity starts a new game from its brief like the composer does.
+  const gameTitle = useGameTitle();
+  const createFromTrend = (opportunity: OpportunitySelection) => {
+    if (!cloudHostedGames) {
+      setLaunchModal({
+        kind: 'new-game', brief: opportunity.prompt, genre: opportunity.gameGenre, style: null, setting: null,
+        orientation: opportunity.orientation, playableAd: opportunity.orientation === 'portrait' && playableAd,
+      });
+      return;
+    }
+    setPrompt(opportunity.prompt);
+    setGenre(opportunity.gameGenre);
+    pickOrientation(opportunity.orientation);
+    hero.current?.scrollIntoView({ block: 'center' });
+    input.current?.focus({ preventScroll: true });
+  };
   const renderMarketTile = (game: GameCardWithMeta) => <GameTile key={game.id} game={game} locale={locale}
     previewsEnabled={!opened && !launchModal} onOpen={() => open(game)} />;
 
@@ -526,7 +544,15 @@ export function GameStudio({
           scrollRoot={root}
         />
         {cloudHostedGames && offline && <p className="om-muted om-game-note">{t('Showing the built-in games. Your games appear once the local game service is running.')}</p>}
-        {searchOutcome.matches.length > 0 ? (
+        {marketCategory === 'leaderboard' ? (
+          <GameLeaderboards
+            games={published}
+            getTitle={game => gameTitle(game as GameCardWithMeta)}
+            onOpen={game => open(game as GameCardWithMeta)}
+            onRemix={game => void remix(game as GameCardWithMeta)}
+            onCreateFromTrend={createFromTrend}
+          />
+        ) : searchOutcome.matches.length > 0 ? (
           <GameMasonry games={searchOutcome.matches} render={renderMarketTile} />
         ) : query.trim() ? (
           <div className="om-game-search-recovery" data-fallback-kind={searchOutcome.fallbackKind}>

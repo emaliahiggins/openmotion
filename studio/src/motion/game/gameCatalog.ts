@@ -93,6 +93,10 @@ for (const item of (Object.values(moreGameFiles)[0] ?? []).filter(item => item.u
   moreViews.set(game.id, item.views?.value ?? 0);
 }
 communityGames.sort((a, b) => (moreViews.get(b.id) ?? 0) - (moreViews.get(a.id) ?? 0));
+/** Views on each social-media game's original X post (2026-11-20), read by the leaderboards. */
+export const communityPostViews: ReadonlyMap<string, number> = moreViews;
+/** A game listed in the market (and on the leaderboards): published and not the player's own. */
+export const isMarketGame = (game: Pick<GameCard, 'source' | 'status'>) => game.source !== 'mine' && game.status === 'published';
 for (let index = communityGames.length - 1; index >= 0; index--) if (!communityGames[index].external?.embeddable) communityGames.splice(index, 1);
 
 import communityBriefs from './community/briefs.json';

@@ -1089,8 +1089,9 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     });
     assert.equal(accepted, 3);
     // Budget raised from 45 for the three OpenGame Stage 1 action events (PRD S10),
-    // then to 47 for upgrade_resume_open (paid-path sign-in reopening the plans dialog).
-    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 47);
+    // then to 47 for upgrade_resume_open (paid-path sign-in reopening the plans dialog),
+    // then to 49 for the two OpenGame Leaderboards events (tab/board view and click).
+    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 49);
     assert.equal(CLOUD_BLOCKED_SURFACE_AREAS.has('template_card'), true);
   });
 

@@ -74,7 +74,6 @@ describe('Game Studio market', () => {
     expect(tab('portrait').textContent).toContain('Playable ads');
     expect(count('portrait')).toBe(published.filter(game => game.orientation === 'portrait').length);
     expect(tab('mine')).toBeNull();
-    expect(tab('leaderboard')).toBeNull();
     await click(tab('portrait'));
     expect(tiles().sort()).toEqual(sortedIds(published.filter(game => game.orientation === 'portrait')));
     expect(tiles()).toContain(portrait.id); // Portrait counts even with playableAd=false.
@@ -177,5 +176,63 @@ describe('Game Studio market', () => {
     expect(tab('top-earning').textContent).toContain('TOP赚钱');
     expect(tab('portrait').textContent).toContain('广告游戏');
     expect(tab('story').textContent).toContain('视觉小说');
+    expect(tab('leaderboard').textContent).toBe('排行榜');
+  });
+
+  it('places the Leaderboards tab after All games, as in OpenGame, and swaps the masonry for the boards', async () => {
+    await mount();
+    const ids = [...document.querySelectorAll<HTMLElement>('[role="tab"][data-category]')].map(el => el.dataset.category);
+    expect(ids.slice(0, 3)).toEqual(['all', 'leaderboard', 'top-earning']);
+    expect(tab('leaderboard').textContent).toBe('Leaderboards');
+    expect(tab('leaderboard').querySelector('.om-game-tab-count')).toBeNull();
+    expect(tab('leaderboard').hasAttribute('data-featured')).toBe(true);
+    expect(tab('leaderboard').querySelector('svg[data-remix-icon="bar-chart-fill"]')).not.toBeNull();
+    await click(tab('leaderboard'));
+    expect(tab('leaderboard').getAttribute('aria-selected')).toBe('true');
+    expect(tiles()).toEqual([]);
+    expect([...document.querySelectorAll('[data-leaderboard-id]')].map(el => el.getAttribute('data-leaderboard-id')))
+      .toEqual(['market_trends', 'opportunities', 'monetize', 'social', 'new']);
+    expect(document.querySelector('[data-board="h5_playable"]')).toBeNull();
+    // Searching from the Leaderboards tab goes back to All games, as in OpenGame.
+    await enterQuery('railway');
+    expect(tab('all').getAttribute('aria-selected')).toBe('true');
+    expect(document.querySelector('.om-game-boards')).toBeNull();
+    expect(tiles()).toContain(railway.id);
+    // So does changing the sort.
+    await click(tab('leaderboard'));
+    const sort = document.querySelector<HTMLSelectElement>('.om-game-sort select')!;
+    await act(async () => {
+      sort.value = 'plays';
+      sort.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(tab('all').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('opens a board entry at ?game= and sends Remix and opportunities to the launch modal without POSTing', async () => {
+    await mount();
+    await click(tab('leaderboard'));
+    // A template entry, so the detail stage loads the test play origin rather than a community site.
+    const entry = document.querySelector<HTMLButtonElement>('[data-board="market_trends"] .om-game-board-main')!;
+    const ranked = [portrait, railway].find(game => entry.getAttribute('aria-label')!.includes(game.title))!;
+    expect(ranked).toBeDefined();
+    await click(entry);
+    expect(new URLSearchParams(location.search).get('game')).toBe(ranked.id);
+    expect(document.querySelector('[data-testid="game-detail-dialog"]')).not.toBeNull();
+    await click(document.querySelector<HTMLButtonElement>('[aria-label="Back to the game market"]')!);
+    expect(new URLSearchParams(location.search).get('game')).toBeNull();
+
+    const remix = document.querySelector<HTMLButtonElement>('[data-board="market_trends"] .om-game-board-action[data-action="remix"]')!;
+    await click(remix);
+    const modal = () => document.querySelector('[data-testid="game-agent-launch-modal"]');
+    expect(modal()).not.toBeNull();
+    expect(modal()!.textContent).toContain('Remix official template in a local Agent');
+    expect(document.querySelector('.om-game-boards')).not.toBeNull();
+    await click(document.querySelector<HTMLButtonElement>('[data-testid="game-agent-launch-modal"] button[aria-label="Close"]')!);
+    expect(modal()).toBeNull();
+
+    await click(document.querySelector<HTMLButtonElement>('[data-board="opportunities"] .om-game-board-action')!);
+    expect(modal()).not.toBeNull();
+    expect(new URLSearchParams(location.search).get('game')).toBeNull();
+    expect(fetchMock.mock.calls.every(([, init]: unknown[]) => !init || (init as RequestInit).method !== 'POST')).toBe(true);
   });
 });

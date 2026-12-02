@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n/I18n';
 import { RemixIcon } from '../../icons/RemixIcons';
 import { genreLabels, isTopEarningGame, type GameCardWithMeta } from './gameCatalog';
 
-export type MarketCategory = GameGenre | 'all' | 'top-earning' | 'portrait' | 'mine';
+export type MarketCategory = GameGenre | 'all' | 'leaderboard' | 'top-earning' | 'portrait' | 'mine';
 export type MarketSort = 'relevance' | 'plays' | 'newest';
 
 export function GameMarketBar({
@@ -38,9 +38,11 @@ export function GameMarketBar({
     searchInput.current?.focus();
   };
   const [overflow, setOverflow] = useState({ start: false, end: false });
-  const tabs: { id: MarketCategory; label: string; count: number }[] = [
+  // As in OpenGame, searching or sorting from the Leaderboards tab goes back to All games.
+  const leaveLeaderboards = () => { if (category === 'leaderboard') onCategoryChange('all'); };
+  const tabs: { id: MarketCategory; label: string; count?: number }[] = [
     { id: 'all', label: 'All games', count: published.length },
-    // Leaderboards belongs here when its dedicated view is available.
+    { id: 'leaderboard', label: 'Leaderboards' },
     { id: 'top-earning', label: 'Top Earning', count: published.filter(isTopEarningGame).length },
     ...(mine ? [{ id: 'mine' as const, label: 'My games', count: mine.length }] : []),
     ...gameGenres.map(id => ({ id, label: genreLabels[id], count: published.filter(game => game.genre === id).length })),
@@ -80,12 +82,13 @@ export function GameMarketBar({
         data-overflow-start={overflow.start || undefined} data-overflow-end={overflow.end || undefined}
         onScroll={measureTabs}>
         {tabs.map(({ id, label, count }) => <Button key={id} variant="plain" type="button" role="tab"
-          className="om-game-genre-chip" data-category={id} data-featured={id === 'top-earning' || undefined}
-          data-testid={id === 'top-earning' ? 'game-filter-top-earning' : undefined}
+          className="om-game-genre-chip" data-category={id} data-featured={id === 'top-earning' || id === 'leaderboard' || undefined}
+          data-testid={id === 'top-earning' ? 'game-filter-top-earning' : id === 'leaderboard' ? 'game-filter-leaderboard' : undefined}
           aria-selected={category === id} onClick={() => onCategoryChange(id)}>
+          {id === 'leaderboard' && <span className="om-game-tab-rank-icon" aria-hidden="true"><RemixIcon name="bar-chart-fill" size={15} /><RemixIcon name="sparkling-fill" size={8} /></span>}
           {id === 'top-earning' && <RemixIcon name="sparkling-fill" size={14} />}
           <span>{t(label)}</span>
-          <span className="om-game-tab-count">{count}</span>
+          {typeof count === 'number' && <span className="om-game-tab-count">{count}</span>}
         </Button>)}
       </div>
       <div className="om-game-selects">
@@ -93,17 +96,18 @@ export function GameMarketBar({
           <RemixIcon name="search-line" size={14} />
           <input ref={searchInput} value={draftQuery ?? query} placeholder={t('Search')} aria-label={t('Search games')}
             onCompositionStart={() => { composing.current = true; setDraftQuery(query); }}
-            onCompositionEnd={event => { composing.current = false; setDraftQuery(null); onQueryChange(event.currentTarget.value); }}
+            onCompositionEnd={event => { composing.current = false; setDraftQuery(null); onQueryChange(event.currentTarget.value); leaveLeaderboards(); }}
             onChange={event => {
               if (composing.current) setDraftQuery(event.target.value);
               else onQueryChange(event.target.value);
+              leaveLeaderboards();
             }} />
           {(draftQuery ?? query) && <IconButton variant="plain" type="button" className="om-game-search-clear" aria-label={t('Clear')}
             onClick={clearSearch} icon={<RemixIcon name="close-line" size={12} />} />}
         </span>
         {category !== 'mine' && <label className="om-field om-game-sort">
           <RemixIcon name="sort-desc" size={15} />
-          <select value={sort} aria-label={t('Sort')} onChange={event => onSortChange(event.target.value as MarketSort)}>
+          <select value={sort} aria-label={t('Sort')} onChange={event => { onSortChange(event.target.value as MarketSort); leaveLeaderboards(); }}>
             <option value="relevance">{t('Default sort')}</option>
             <option value="plays">{t('Most played')}</option>
             <option value="newest">{t('Newest')}</option>
