@@ -18,6 +18,10 @@ import { isDeferredP2Error } from '../p2Deferred';
 import { projectHref } from '../workspaceRouting';
 import { GameAgentLaunchModal, type GameAgentLaunchTarget } from './GameAgentLaunchModal';
 import { GameLandingHero, type GameHeroTheme } from './GameLandingHero';
+import { GameMarketBar, type MarketCategory, type MarketSort } from './GameMarketBar';
+import { GameSearchRecovery } from './GameSearchRecovery';
+import { buildGameSearchCreatePrompt, popularGameSearchTopics, searchGamesWithFallback } from './gameSearch';
+import { GameTilePreview } from './GameTilePreview';
 import {
   bundledGames,
   communityBriefFor,
@@ -51,8 +55,6 @@ import './gameComposer.css';
 
 /** Composer option pickers, as in OpenGame's game composer top bar. */
 type ComposerMenu = 'game-genre' | 'game-style' | 'game-setting' | 'game-orientation';
-type Sort = 'relevance' | 'plays' | 'newest';
-type MarketCategory = GameGenre | 'all' | 'top-earning' | 'portrait';
 
 const pending = (game: GameCard) => game.source === 'mine' && (game.status === 'draft' || game.status === 'building');
 
@@ -107,7 +109,7 @@ export function GameStudio({
   const deferredRef = useRef(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<MarketCategory>('all');
-  const [sort, setSort] = useState<Sort>('relevance');
+  const [sort, setSort] = useState<MarketSort>('relevance');
   const [launchModal, setLaunchModal] = useState<GameAgentLaunchTarget | null>(null);
 
   // ?game=<id> opens that game's detail page directly.
@@ -284,37 +286,36 @@ export function GameStudio({
   const opened = openId ? all.find(game => game.id === openId) ?? null : null;
   const openedTitle = opened ? (opened.i18n?.[locale]?.title ?? opened.title) : null;
   useRouteDocumentTitle(openedTitle ? `${openedTitle} · ${t('Game Studio')} — OpenDesign` : `${t('Game Studio')} — OpenDesign`);
-  const topEarningCount = useMemo(
-    () => all.filter(game => game.source !== 'mine' && game.status === 'published' && isTopEarningGame(game)).length,
-    [all],
-  );
-
-  const visible = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    const list = all.filter(game => game.source !== 'mine' && game.status === 'published'
-      && (category === 'all'
-        || (category === 'top-earning' ? isTopEarningGame(game)
-          : category === 'portrait' ? game.orientation === 'portrait'
-            : game.genre === category))
-      && (!needle || [game.title, game.description, game.id, game.i18n?.[locale]?.title, game.i18n?.[locale]?.description, t(genreLabels[game.genre] ?? game.genre)].some(text => text?.toLocaleLowerCase().includes(needle))));
-    return sort === 'plays' ? [...list].sort((a, b) => b.plays - a.plays) : sort === 'newest' ? [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : interleavePortrait(list);
-  }, [all, category, query, sort, t, locale]);
-
+  const published = useMemo(() => all.filter(game => game.source !== 'mine' && game.status === 'published'), [all]);
   const mine = useMemo(() => games.filter(game => game.source === 'mine').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [games]);
-  const browsing = category === 'all' && !query.trim();
-  const rowTitle = category === 'all'
-    ? t('All games')
-    : category === 'top-earning'
-      ? t('Top Earning')
-      : category === 'portrait'
-        ? t('Portrait games')
-        : t('{genre} games', { genre: t(genreLabels[category]) });
-
-  const rows = [
-    ...(browsing ? [
-      { id: 'featured', title: t('Templates'), icon: 'gamepad-line', games: visible },
-    ] : [{ id: 'all', title: rowTitle, icon: category === 'top-earning' ? 'sparkling-fill' : 'gamepad-line', games: visible }]),
-  ];
+  const marketCategory = category === 'mine' && !cloudHostedGames ? 'all' : category;
+  const searchOutcome = useMemo(() => {
+    const scoped = marketCategory === 'mine' ? mine
+      : marketCategory === 'all' ? published
+        : published.filter(game => marketCategory === 'top-earning' ? isTopEarningGame(game)
+          : marketCategory === 'portrait' ? game.orientation === 'portrait' : game.genre === marketCategory);
+    const result = searchGamesWithFallback(scoped, published, query, {
+      locale, t, isFilteredCategory: marketCategory !== 'all' && marketCategory !== 'mine',
+    });
+    const matches = marketCategory === 'mine' ? result.matches
+      : sort === 'plays' ? [...result.matches].sort((a, b) => b.plays - a.plays)
+        : sort === 'newest' ? [...result.matches].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          : query.trim() ? result.matches : interleavePortrait(result.matches);
+    return { ...result, matches };
+  }, [published, mine, marketCategory, query, sort, t, locale]);
+  const createFromSearch = () => {
+    const draft = buildGameSearchCreatePrompt(query, t);
+    if (!draft) return;
+    if (!cloudHostedGames) {
+      setLaunchModal({ kind: 'new-game', brief: draft, genre: null, style: null, setting: null, orientation, playableAd: adBuild });
+      return;
+    }
+    setPrompt(draft);
+    hero.current?.scrollIntoView({ block: 'center' });
+    input.current?.focus({ preventScroll: true });
+  };
+  const renderMarketTile = (game: GameCardWithMeta) => <GameTile key={game.id} game={game} locale={locale}
+    previewsEnabled={!opened && !launchModal} onOpen={() => open(game)} />;
 
   const pickOrientation = (next: 'landscape' | 'portrait') => {
     // As in OpenGame: Landscape turns the playable-ad build off; Portrait keeps the current choice.
@@ -509,44 +510,43 @@ export function GameStudio({
 
       <section className="om-game-market" aria-label={t('Game market')}>
         <h2 className="om-title om-game-explore-title">{t('Explore templates')}</h2>
-        <div className="om-game-filters">
-          <div className="om-game-genres" role="tablist" aria-label={t('Category')}>
-            <Button variant="plain" role="tab" className="om-game-genre-chip" aria-selected={category === 'all'} onClick={() => setCategory('all')}>
-              <RemixIcon name="layout-grid-line" size={15} />{t('All')}
-            </Button>
-            <Button variant="plain" role="tab" className="om-game-genre-chip" data-testid="game-filter-top-earning" aria-selected={category === 'top-earning'} onClick={() => setCategory('top-earning')}>
-              <RemixIcon name="sparkling-fill" size={15} />{t('Top Earning')}{topEarningCount > 0 ? ` (${topEarningCount})` : ''}
-            </Button>
-            {gameGenres.map(id => <Button key={id} variant="plain" role="tab" className="om-game-genre-chip" aria-selected={category === id} onClick={() => setCategory(id)}>
-              {genreCovers[id] && <img src={genreCovers[id]!} alt="" />}{t(genreLabels[id])}</Button>)}
-            <Button variant="plain" role="tab" className="om-game-genre-chip" aria-selected={category === 'portrait'} onClick={() => setCategory('portrait')}><RemixIcon name="smartphone-line" size={15} />{t('Portrait')}</Button>
-          </div>
-          <span className="om-game-selects">
-            <span className="om-field om-game-search"><RemixIcon name="search-line" size={15} /><input value={query} placeholder={t('Search')} aria-label={t('Search games')} onChange={event => setQuery(event.target.value)} /></span>
-            <label className="om-field om-game-sort"><RemixIcon name="sort-desc" size={15} /><select value={sort} aria-label={t('Sort')} onChange={event => setSort(event.target.value as Sort)}>
-              <option value="relevance">{t('Relevance')}</option><option value="plays">{t('Most played')}</option><option value="newest">{t('Newest')}</option></select></label>
-          </span>
-        </div>
+        <GameMarketBar
+          published={published}
+          mine={cloudHostedGames ? mine : undefined}
+          category={marketCategory}
+          onCategoryChange={setCategory}
+          query={query}
+          onQueryChange={setQuery}
+          sort={sort}
+          onSortChange={setSort}
+          onRandom={() => {
+            const game = published[Math.floor(Math.random() * published.length)];
+            if (game) open(game);
+          }}
+          scrollRoot={root}
+        />
         {cloudHostedGames && offline && <p className="om-muted om-game-note">{t('Showing the built-in games. Your games appear once the local game service is running.')}</p>}
-        {rows.filter(row => row.games.length || row.id === 'all').map(row => <section key={row.id} className="om-game-row" aria-label={row.title}>
-          {row.id !== 'featured' && <header><h2 className="om-subtitle"><RemixIcon name={row.icon} size={16} />{row.title}</h2></header>}
-          {row.games.length ? <GameMasonry games={row.games} render={game => <GameTile key={game.id} game={game} locale={locale} onOpen={() => open(game)} />} />
-            : <div className="om-discovery-empty om-game-empty-state">
-                <RemixIcon name="search-line" size={24} aria-hidden="true" />
-                <span>{t('No games match these filters.')}</span>
-                {(query.trim() || category !== 'all') && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="om-button h-auto"
-                    data-testid="game-reset-filters-btn"
-                    onClick={() => { setQuery(''); setCategory('all'); }}
-                  >
-                    {t('Reset filters')}
-                  </Button>
-                )}
-              </div>}
-        </section>)}
+        {searchOutcome.matches.length > 0 ? (
+          <GameMasonry games={searchOutcome.matches} render={renderMarketTile} />
+        ) : query.trim() ? (
+          <div className="om-game-search-recovery" data-fallback-kind={searchOutcome.fallbackKind}>
+            <GameSearchRecovery
+              fallbackKind={searchOutcome.fallbackKind}
+              query={query}
+              topics={popularGameSearchTopics(t)}
+              showAllCategories={marketCategory !== 'all'}
+              onCreateWithAi={createFromSearch}
+              onShowAllCategories={() => setCategory('all')}
+              onClear={() => setQuery('')}
+              onPickTopic={topic => { setCategory('all'); setQuery(topic); }}
+            />
+            {searchOutcome.fallbackGames.length > 0 && <GameMasonry games={searchOutcome.fallbackGames} render={renderMarketTile} />}
+          </div>
+        ) : (
+          <div className="om-discovery-empty om-game-empty-state">
+            <p className="om-muted">{t('No matching games')}</p>
+          </div>
+        )}
       </section>
     </div>
 
@@ -613,25 +613,31 @@ const trailerSteps: Record<'recording' | 'composing' | 'rendering' | 'ready' | '
 
 const statusLabels: Partial<Record<GameCard['status'], string>> = { draft: 'Waiting for your Agent', building: 'Agent is running', ready: 'Ready to publish', failed: 'Not finished' };
 
-function GameTile({ game, locale, onOpen }: { game: GameCardWithMeta; locale: string; onOpen: () => void }) {
+function GameTile({ game, locale, onOpen, previewsEnabled }: { game: GameCardWithMeta; locale: string; onOpen: () => void; previewsEnabled: boolean }) {
   const { t } = useI18n();
   const title = useGameTitle()(game);
   const cover = coverUrl(game) ?? (game.source === 'mine' ? genreCovers[game.genre] : null);
   const status = game.source === 'mine' ? statusLabels[game.status] : undefined;
   const topEarning = isTopEarningGame(game);
   const label = pending(game) || game.status === 'failed' ? t('Show the Agent instruction for {title}', { title }) : t('Play {title}', { title });
-  return <article className="om-game-tile" data-status={game.status} data-orientation={game.orientation === 'portrait' ? 'portrait' : undefined}>
-    <Button variant="plain" className="om-game-tile-cover" onClick={onOpen} aria-label={label}>
-      {cover && game.orientation === 'portrait' && <img className="om-game-tile-backdrop" src={cover} alt="" loading="lazy" decoding="async" />}
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const coverButton = useRef<HTMLButtonElement>(null);
+  return <article className="om-game-tile" data-game-id={game.id} data-status={game.status} data-orientation={game.orientation ?? 'landscape'}>
+    <Button ref={coverButton} variant="plain" type="button" className="om-game-tile-cover" aria-label={label}
+      onPointerEnter={event => { if (event.pointerType !== 'touch') setHovered(true); }}
+      onPointerLeave={() => setHovered(false)} onPointerCancel={() => setHovered(false)}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      onClick={() => { setHovered(false); setFocused(false); onOpen(); }}>
       {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="om-game-tile-placeholder">{title}</span>}
-      {topEarning && !status && !(game.external && !game.external.embeddable) && <span className="om-game-tag-featured"><RemixIcon name="sparkling-fill" size={12} />{t('Top Earning')}</span>}
-      {game.orientation === 'portrait' && !game.multiplayer && <span className="om-game-badge"><RemixIcon name="smartphone-line" size={13} />{t('Portrait')}</span>}
+      {previewsEnabled && game.source !== 'mine' && (hovered || focused) && <GameTilePreview gameId={game.id} anchor={coverButton} />}
+      {topEarning && !status && !game.multiplayer && !(game.external && !game.external.embeddable) && <span className="om-game-tag-featured"><RemixIcon name="sparkling-fill" size={12} />{t('Top Earning')}</span>}
       {status && <span className="om-game-status" data-tone={game.status}>{game.status === 'building' && <RemixIcon name="loader-4-line" size={13} />}{t(status)}</span>}
       {game.external && !game.external.embeddable && <span className="om-game-status"><RemixIcon name="external-link-line" size={13} />{t('External link')}</span>}
       {game.multiplayer && <span className="om-game-badge"><RemixIcon name="group-line" size={13} />{t('{count} players', { count: game.maxPlayers })}</span>}
     </Button>
     <div className="om-game-tile-meta">
-      <span className="om-game-tile-icon">{cover && <img src={cover} alt="" />}</span>
+      {cover && <span className="om-game-tile-icon"><img src={cover} alt="" loading="lazy" decoding="async" /></span>}
       <strong>{title}</strong>
       {game.external ? <a className="om-muted" href={game.external.postUrl} target="_blank" rel="noopener noreferrer">{game.external.author}</a>
         : game.plays > 0 && <span className="om-muted"><RemixIcon name="play-circle-line" size={14} />{formatPlays(game.plays, locale)}</span>}
@@ -897,7 +903,7 @@ function interleavePortrait(list: GameCardWithMeta[]) {
   return [...mixed, ...portrait];
 }
 
-const masonryGap = 12, masonryMinColumn = 280, tileMetaHeight = 0;
+const masonryGap = 12, masonryMinColumn = 248;
 
 function GameMasonry({ games, render }: { games: GameCardWithMeta[]; render: (game: GameCardWithMeta) => React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -914,7 +920,7 @@ function GameMasonry({ games, render }: { games: GameCardWithMeta[]; render: (ga
     for (const game of games) {
       const shortest = heights.indexOf(Math.min(...heights));
       lists[shortest].push(game);
-      heights[shortest] += column * 9 / 16 + tileMetaHeight + masonryGap;
+      heights[shortest] += column / (game.orientation === 'portrait' ? 3 / 4 : 16 / 9) + masonryGap;
     }
     return lists;
   }, [games, count, width]);
