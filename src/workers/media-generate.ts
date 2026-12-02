@@ -328,11 +328,17 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
   let claimedJob: typeof jobs.$inferSelect | null = null;
   let terminalHandled = false;
   let savePending = retrySave;
+  const startedMs = Date.now();
   let parsedModality: AssetModality | null = null;
+  let parsedModelId: string | undefined;
   let actorUserId: string | undefined;
   let terminalResultTracked = false;
 
-  const emitMediaResult = (jobState: 'completed' | 'failed' | 'cancelled', assetCount: number) => {
+  const emitMediaResult = (
+    jobState: 'completed' | 'failed' | 'cancelled',
+    assetCount: number,
+    meta?: { errorCode?: string; failureStage?: string },
+  ) => {
     if (terminalResultTracked || !parsedModality || !deps.cloudTracking) return;
     terminalResultTracked = true;
     deps.cloudTracking.trackMediaGenerationResult({
@@ -340,6 +346,11 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
       jobId,
       jobState,
       assetCount,
+      ...(meta?.errorCode ? { errorCode: meta.errorCode } : {}),
+      ...(meta?.failureStage ? { failureStage: meta.failureStage } : {}),
+      durationMs: Date.now() - startedMs,
+      ...(parsedModelId ? { modelId: parsedModelId } : {}),
+      provider: 'opendesign',
       userId: actorUserId,
     });
   };
@@ -402,6 +413,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
 
     const spec = parseGenerationInput(claimedJob.inputPayload ?? {});
     parsedModality = spec.modality;
+    parsedModelId = spec.modelId;
     actorUserId = spec.appUserId ?? spec.externalUserId;
     const callCtx: GatewayCallContext = {
       workspaceId,
@@ -619,7 +631,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
             errorMessage,
             remoteTerminal,
           });
-          emitMediaResult('failed', 0);
+          emitMediaResult('failed', 0, { errorCode, failureStage: 'generating' });
         }
         terminalHandled = true;
         throw new CloudError('STORAGE_ERROR', errorMessage, { status: 502 });
@@ -984,7 +996,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
             errorMessage,
             remoteTerminal: false,
           });
-          emitMediaResult('failed', 0);
+          emitMediaResult('failed', 0, { errorCode, failureStage: savePending ? 'saving' : 'generating' });
         }
       }
     }

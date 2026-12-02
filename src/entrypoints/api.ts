@@ -3,6 +3,7 @@ import { formatFileVersion } from '../studio/etag.ts';
 import { readMcpProjectFile, type ProjectFileQuery } from '../mcp/project-file-read.ts';
 import {
   createCloudTracking,
+  parseBrowserClientHeaders,
   type CloudTrackingHandle,
   type CloudTrackingOptions,
 } from '../cloud-tracking.ts';
@@ -685,22 +686,37 @@ function createCloudMediaJobsPort(deps: {
       });
     }
     const actorUserId = auth.appUserId ?? auth.userId;
+    const rawModel = typeof input.model === 'string' ? input.model.trim() : typeof input.modelId === 'string' ? input.modelId.trim() : '';
+    const modelId = rawModel ? rawModel.replace(/^opendesign:/, '') : '';
     deps.cloudTracking?.trackMediaGenerationRequested({
       modality,
+      ...(modelId ? { modelId } : {}),
+      provider: 'opendesign',
       userId: actorUserId,
     });
     const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : '';
     if (!prompt || prompt.length > MAX_GENERATION_PROMPT_LENGTH) {
+      deps.cloudTracking?.trackMediaGenerationRejected({
+        modality,
+        errorCode: 'INVALID_PROMPT',
+        ...(modelId ? { modelId } : {}),
+        provider: 'opendesign',
+        userId: actorUserId,
+      });
       throw new CloudError('INVALID_ARGUMENT', `prompt must contain 1-${MAX_GENERATION_PROMPT_LENGTH} characters`, {
         status: 400,
         applied: false,
       });
     }
-    const rawModel = typeof input.model === 'string' ? input.model.trim() : typeof input.modelId === 'string' ? input.modelId.trim() : '';
-    if (!rawModel) {
+    if (!modelId) {
+      deps.cloudTracking?.trackMediaGenerationRejected({
+        modality,
+        errorCode: 'MISSING_MODEL',
+        provider: 'opendesign',
+        userId: actorUserId,
+      });
       throw new CloudError('INVALID_ARGUMENT', 'model is required', { status: 400, applied: false });
     }
-    const modelId = rawModel.replace(/^opendesign:/, '');
     const mode =
       input.mode === 'text-to-image' ||
       input.mode === 'text-to-video' ||
@@ -767,6 +783,13 @@ function createCloudMediaJobsPort(deps: {
 
     if (existing) {
       if (existing.requestHash && existing.requestHash !== requestHash) {
+        deps.cloudTracking?.trackMediaGenerationRejected({
+          modality,
+          errorCode: 'REQUEST_ID_CONFLICT',
+          modelId,
+          provider: 'opendesign',
+          userId: actorUserId,
+        });
         throw new CloudError(
           'REQUEST_ID_CONFLICT',
           'requestId was already used for a different generation request',
@@ -787,6 +810,13 @@ function createCloudMediaJobsPort(deps: {
         ),
       );
     if (activeRows.length >= MAX_ACTIVE_MEDIA_GENERATIONS) {
+      deps.cloudTracking?.trackMediaGenerationRejected({
+        modality,
+        errorCode: 'RATE_LIMITED',
+        modelId,
+        provider: 'opendesign',
+        userId: actorUserId,
+      });
       throw new CloudError(
         'RATE_LIMITED',
         `Workspace already has ${MAX_ACTIVE_MEDIA_GENERATIONS} active media generation jobs.`,
@@ -855,6 +885,13 @@ function createCloudMediaJobsPort(deps: {
           }),
         )
         .where(and(eq(jobs.workspaceId, auth.workspaceId), eq(jobs.id, jobId)));
+      deps.cloudTracking?.trackMediaGenerationRejected({
+        modality,
+        errorCode: 'QUEUE_ENQUEUE_FAILED',
+        modelId,
+        provider: 'opendesign',
+        userId: actorUserId,
+      });
       throw new CloudError('SERVICE_UNAVAILABLE', 'Could not enqueue media generation job', {
         status: 503,
         applied: false,
@@ -864,6 +901,8 @@ function createCloudMediaJobsPort(deps: {
     deps.cloudTracking?.trackMediaGenerationSubmitted({
       modality,
       jobId,
+      modelId,
+      provider: 'opendesign',
       userId: actorUserId,
     });
     return { job: serializeJob(inserted), replayed: false };
@@ -3040,9 +3079,14 @@ export function createApiApp(deps: CreateApiAppDeps): {
       (body && typeof body === 'object' && !Array.isArray(body)
         ? (body as { device_id?: unknown }).device_id
         : undefined) ?? c.req.header('x-openmotion-device-id');
+    const browserClient = parseBrowserClientHeaders(
+      c.req.header('user-agent'),
+      c.req.header('accept-language'),
+    );
     const acceptedCount = cloudTracking.acceptBrowserBatch(body, {
       userId: optionalAuth ? (optionalAuth.appUserId ?? optionalAuth.userId) : null,
       deviceId: typeof rawDeviceId === 'string' ? rawDeviceId : null,
+      ...browserClient,
     });
     return c.json({ ok: true, accepted: acceptedCount > 0, acceptedCount }, 202);
   });
@@ -3067,7 +3111,14 @@ export function createApiApp(deps: CreateApiAppDeps): {
   app.post('/motion-api/diagnostics', authMiddleware, (c) => {
     return c.json({ ok: true, mode: 'cloud-container', version: VERSION });
   });
-  app.post('/motion-api/diagnostics/events', authMiddleware, (c) => {
+  app.post('/motion-api/diagnostics/events', bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+    const secFetchSite = (c.req.header('sec-fetch-site') ?? '').trim().toLowerCase();
+    if (secFetchSite !== 'same-origin') {
+      const optionalAuth = await resolveOptionalTrackingAuth(authDeps, c.req.raw);
+      if (!optionalAuth) {
+        return c.json({ error: 'Authentication required' }, 401);
+      }
+    }
     return c.json({ ok: true }, 202);
   });
 

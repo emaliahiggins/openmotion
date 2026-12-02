@@ -193,7 +193,7 @@ export function AssetBrowserContent({ browser, onOpen, onCreate, compact = false
   const { t } = useI18n();
   const { kind, query, setQuery, source, setSource, sort, setSort, data, stale, loading, error, authRequired, page, setPage, retry } = browser;
   const startSignIn = () => {
-    const loginUrl = buildLoginUrl();
+    const loginUrl = buildLoginUrl(undefined, { hookId: 'assets_empty' });
     if (isDesktopApp()) {
       void startDesktopBrowserLogin({ loginUrl });
       return;

@@ -23,6 +23,7 @@ import {
   type PromptLocale,
 } from './gameClientPrompts';
 import {
+  reportGameActionResult,
   reportOpenGameMcpConnectCopy,
   reportOpenGameRemixPromptCopy,
   type OpenGameMcpConnectEntrySource,
@@ -200,6 +201,7 @@ export function GameAgentLaunchModal({
         orientation: target.orientation,
         playableAd: target.playableAd,
       });
+      reportGameActionResult({ action: 'copy_instruction', outcome });
       return;
     }
     if (target.kind === 'official-remix') {
@@ -215,6 +217,7 @@ export function GameAgentLaunchModal({
         orientation: target.game.orientation ?? 'landscape',
         playableAd: Boolean(target.game.playableAd),
       });
+      reportGameActionResult({ action: 'copy_instruction', outcome, game: target.game });
       return;
     }
     reportOpenGameRemixPromptCopy({
@@ -229,6 +232,7 @@ export function GameAgentLaunchModal({
       orientation: target.game.orientation ?? 'landscape',
       playableAd: false,
     });
+    reportGameActionResult({ action: 'copy_instruction', outcome, game: target.game });
   };
 
   const notifyToast = (message: string, tone: 'info' | 'error') => {

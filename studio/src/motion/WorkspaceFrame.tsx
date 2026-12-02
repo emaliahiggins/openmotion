@@ -444,15 +444,16 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
       returnTo,
       autoResume: true,
     });
+    const fallbackHook = intent.action === 'use_template' || intent.action === 'open_template_project' ? 'template_use' : 'header_signin';
     if (cloudWeb && !isDesktopApp() && hasEntitlementModalListeners()) {
       openEntitlementModal({
         mode: 'guest',
-        hookId: intent.action === 'use_template' || intent.action === 'open_template_project' ? 'template_use' : 'header_signin',
+        hookId: fallbackHook,
         returnTo,
       });
       return;
     }
-    const loginUrl = buildLoginUrl(returnTo);
+    const loginUrl = buildLoginUrl(returnTo, { hookId: fallbackHook });
     if (isDesktopApp()) {
       void startDesktopBrowserLogin({ loginUrl, returnTo });
     } else {
@@ -687,7 +688,7 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
     if (!routeView) return;
     const hasProject = Boolean(projectId);
     if (routeView === 'explore') reportCreativePageView('explore', hasProject, { community: page.community, medium: page.medium ?? 'all' });
-    else if (routeView === 'motion' || routeView === 'design' || routeView === 'cinema') reportCreativePageView('creative_studio', hasProject, { studio: routeView, landing: true });
+    else if (routeView === 'motion' || routeView === 'design' || routeView === 'cinema' || routeView === 'game') reportCreativePageView('creative_studio', hasProject, { studio: routeView, landing: true });
     else reportCreativePageView('model_overview', hasProject, { model: page.modelOverview });
     // Only an arrival counts; filter changes within Explore are reported as clicks.
   }, [routeView]);
@@ -929,7 +930,7 @@ export function WorkspaceGoogleOneTap({
           key: 'onetap-go-login',
           label: t('Go to sign in'),
           onClick: () => {
-            const loginUrl = buildLoginUrl();
+            const loginUrl = buildLoginUrl(undefined, { hookId: 'header_signin' });
             if (navigateToLogin) {
               navigateToLogin(loginUrl);
             } else {

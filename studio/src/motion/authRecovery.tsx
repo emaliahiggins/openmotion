@@ -111,7 +111,7 @@ export function AuthRecoveryNotice({
         projectId: pendingDraft?.projectId,
       });
     }
-    const url = buildLoginUrl(targetReturnTo);
+    const url = buildLoginUrl(targetReturnTo, { hookId: 'session_expired_401' });
     if (onLoginNavigate) {
       onLoginNavigate(url);
     } else if (isDesktopApp()) {

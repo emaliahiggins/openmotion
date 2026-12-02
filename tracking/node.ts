@@ -51,6 +51,10 @@ export type PosthogEventIdentity = {
   device_id?: string;
   device_id_source?: DeviceIdentity['device_id_source'] | 'browser';
   user_id?: string;
+  platform?: string;
+  os?: string;
+  locale?: string;
+  client_type?: 'web' | 'cloud' | 'local';
 };
 
 export function createPosthogSender(options: {
@@ -88,19 +92,25 @@ export function createPosthogSender(options: {
           ? event.properties.utm_source
           : null;
       const resolvedUtmSource = eventUtmSource ?? source;
+      const effectiveChannel = options.channel ?? 'standalone';
+      const defaultClientType = event.entrypoint === 'studio'
+        ? 'web'
+        : effectiveChannel === 'cloud_web'
+          ? 'cloud'
+          : 'local';
       return { event: event.event, uuid: event.event_id, timestamp: event.occurred_at,
         properties: { ...event.properties, event_schema_version: 1, schema_version: 1, product: 'openmotion',
           ...(event.host_context ?? unknownHost),
-          app_version: options.appVersion, env: options.env, channel: options.channel ?? 'standalone',
+          app_version: options.appVersion, env: options.env, channel: effectiveChannel,
           ...(options.testRunId ? { test_run_id: options.testRunId } : {}),
           event_id: event.event_id, $insert_id: event.event_id, occurred_at: event.occurred_at,
           installation_id: options.identity.installation_id, ...effectiveDevice,
           distinct_id: distinctId, ...userProps,
           utm_source: resolvedUtmSource, od_utm_source: resolvedUtmSource,
           entrypoint: event.entrypoint, runtime: event.entrypoint === 'studio' ? 'browser' : 'node',
-          capture_source: 'explicit', client_type: event.entrypoint === 'studio' ? 'web' : 'local',
-          platform: os.platform(), arch: os.arch(), $os: os.type(), $os_version: os.release(),
-          locale: Intl.DateTimeFormat().resolvedOptions().locale,
+          capture_source: 'explicit', client_type: override?.client_type ?? defaultClientType,
+          platform: override?.platform ?? os.platform(), arch: os.arch(), $os: override?.os ?? os.type(), $os_version: os.release(),
+          locale: override?.locale ?? Intl.DateTimeFormat().resolvedOptions().locale,
           device_timezone: event.device_timezone, utc_offset_minutes: event.utc_offset_minutes,
           // GeoIP requires an ingress that discards IP after enrichment; custom collectors default to zero-IP mode.
           ...(options.geoip ? { location_source: 'geoip', $geoip_disable: false }

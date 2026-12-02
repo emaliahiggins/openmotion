@@ -38,6 +38,7 @@ type ViewPage = Extract<CreativePage, 'explore' | 'creative_studio' | 'model_ove
 export function reportCreativePageView(page: ViewPage, hasProject: boolean, target: CreativeTarget & { landing?: boolean } = {}) {
   const { studio, scene, model, community, medium, landing } = target;
   send('page_view', { page_name: page, view_id: newTrackingId(), embedded: embeddedView(), has_project: hasProject,
+    ...(studio === 'game' ? { product_surface: 'opengame' as const } : {}),
     ...slugField('studio_id', studio), ...slugField('scene_id', scene), ...modelFields(model),
     ...slugField('explore_community', community ?? undefined), ...(medium ? { medium } : {}), ...(landing === undefined ? {} : { landing }) });
 }

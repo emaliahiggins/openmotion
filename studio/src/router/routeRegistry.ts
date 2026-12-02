@@ -232,6 +232,7 @@ export function resolveRouteArrival(page: WorkspacePage, templatesPage: boolean)
   if (page.motion) return 'motion';
   if (page.designScene && page.designScene !== 'projects' && !page.designProject) return 'design';
   if (page.cinemaLanding) return 'cinema';
+  if (page.specialty?.id === 'game' && !page.skills) return 'game';
   if (page.modelOverview) return 'model:' + page.modelOverview;
   return null;
 }

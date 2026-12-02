@@ -150,6 +150,8 @@ export function createPerRequestMcpServer(options: CreatePerRequestMcpServerOpti
         auth: options.auth,
         boundSessionId: options.sessionState?.boundSessionId,
         boundProjectId: options.sessionState?.boundProjectId,
+        clientInfo: options.sessionState?.clientInfo,
+        callerSurface: 'external_mcp',
         supportsMcpAppsUi: supportsUi,
         templatePresentation,
         renderTemplateRecommendations: cachedShowTemplateRecommendations ?? undefined,

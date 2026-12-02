@@ -554,7 +554,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       return c.json({ code: 'SERVICE_UNAVAILABLE', error: 'OIDC service is not configured' }, 503);
     }
     const { authorizationUrl, txCookieValue } = await deps.oidc.startLogin(returnTo, { prompt }).catch(error => {
-      if (hookId || entryId || deviceId) deps.cloudTracking?.trackWebSignInResult({
+      deps.cloudTracking?.trackWebSignInResult({
         outcome: 'failure', failedStage: 'authorization_start', hookId, entryId, deviceId,
       });
       throw error;
@@ -619,7 +619,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
           iss,
           error: oauthError,
         });
-        if (verified && (authAttribution.hookId || authAttribution.entryId || authAttribution.deviceId)) {
+        if (verified) {
           deps.cloudTracking?.trackWebSignInResult({
             outcome: 'cancelled',
             hookId: authAttribution.hookId,
@@ -640,7 +640,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
         return new Response(null, { status: 302, headers });
       }
 
-      const { membership, returnTo, oneTapVerified, idToken, motionSessionProof } = await deps.oidc.completeCallback(deps.store, {
+      const { membership, isNewUser, returnTo, oneTapVerified, idToken, motionSessionProof } = await deps.oidc.completeCallback(deps.store, {
         code,
         state,
         txCookieValue,
@@ -662,16 +662,15 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       }
 
       failedStage = undefined;
-      if (authAttribution.hookId || authAttribution.entryId || authAttribution.deviceId) {
-        deps.cloudTracking?.trackWebSignInResult({
-          outcome: 'success',
-          hookId: authAttribution.hookId,
-          entryId: authAttribution.entryId,
-          deviceId: authAttribution.deviceId,
-          userId: membership.user.appUserId ?? membership.user.id,
-          durationMs: authAttribution.startedAt ? Date.now() - authAttribution.startedAt : 0,
-        });
-      }
+      deps.cloudTracking?.trackWebSignInResult({
+        outcome: 'success',
+        ...(typeof isNewUser === 'boolean' ? { isNewUser } : {}),
+        hookId: authAttribution.hookId,
+        entryId: authAttribution.entryId,
+        deviceId: authAttribution.deviceId,
+        userId: membership.user.appUserId ?? membership.user.id,
+        durationMs: authAttribution.startedAt ? Date.now() - authAttribution.startedAt : 0,
+      });
 
       const headers = new Headers();
       headers.append('Set-Cookie', clearCookie(OIDC_TX_COOKIE_NAME, secureCookie, '/auth'));
@@ -710,7 +709,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       headers.set('Location', returnTo);
       return new Response(null, { status: 302, headers });
     } catch (error) {
-      if (failedStage && (authAttribution.hookId || authAttribution.entryId || authAttribution.deviceId)) {
+      if (failedStage) {
         deps.cloudTracking?.trackWebSignInResult({
           outcome: 'failure', failedStage, hookId: authAttribution.hookId, entryId: authAttribution.entryId,
           deviceId: authAttribution.deviceId,

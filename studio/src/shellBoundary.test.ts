@@ -268,6 +268,10 @@ describe("workspace route registry", () => {
     expect(resolveActiveWorkspaceRoute(cinemaLanding, { templatesPage: false, standaloneMcp: false }).id).toBe("cinema");
     expect(resolveRouteArrival(cinemaLanding, false)).toBe("cinema");
 
+    const gameStudio = readWorkspacePage("?page=game");
+    expect(resolveActiveWorkspaceRoute(gameStudio, { templatesPage: false, standaloneMcp: false }).id).toBe("game");
+    expect(resolveRouteArrival(gameStudio, false)).toBe("game");
+
     const editor = readWorkspacePage("?project=project", "#project/project");
     expect(resolveActiveWorkspaceRoute(editor, { templatesPage: false, standaloneMcp: false }).id).toBe("editor");
     expect(isWorkspacePageOpen(editor, false)).toBe(false);

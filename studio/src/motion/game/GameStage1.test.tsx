@@ -37,7 +37,14 @@ import {
   type GameCardWithMeta,
 } from './gameCatalog';
 import { GameStudio } from './GameStudio';
-import { reportOpenGameMcpGuideClick } from './gameTracking';
+import {
+  reportGameActionResult,
+  reportGameDetailRemixClick,
+  reportGameDetailView,
+  reportGameMarketCardClick,
+  reportGameSearchResult,
+  reportOpenGameMcpGuideClick,
+} from './gameTracking';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -778,5 +785,53 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
     } finally {
       style.remove();
     }
+  });
+
+  it('emits valid #supply funnel and search/action events allowed in cloud tracking', () => {
+    const sent: Array<{ event: string; properties: Record<string, unknown> }> = [];
+    vi.spyOn(reporting, 'send').mockImplementation(((event: string, properties: Record<string, unknown>) => {
+      sent.push({ event, properties });
+    }) as typeof reporting.send);
+
+    reportGameMarketCardClick(sampleOfficialTemplate);
+    reportGameDetailView(sampleOfficialTemplate);
+    reportGameDetailRemixClick(sampleOfficialTemplate);
+    reportGameSearchResult('  tower defense  ', 0);
+    reportGameActionResult({ action: 'play', outcome: 'success', game: sampleOfficialTemplate });
+    reportGameActionResult({ action: 'copy_instruction', outcome: 'success', game: sampleCommunityGame });
+
+    expect(sent.map((entry) => entry.event)).toEqual([
+      'ui_click',
+      'surface_view',
+      'ui_click',
+      'game_search_result',
+      'game_action_result',
+      'game_action_result',
+    ]);
+    for (const entry of sent) {
+      expect(validProperties(studioEvents, entry.event, entry.properties), `${entry.event} ${JSON.stringify(entry.properties)}`).toBe(true);
+      expect(CLOUD_ALLOWED_STUDIO_EVENTS.has(entry.event), `${entry.event} should be allowed in cloud tracking`).toBe(true);
+      expect(entry.properties.product_surface).toBe('opengame');
+    }
+    expect(sent[3]!.properties).toMatchObject({
+      search_keyword: 'tower defense',
+      query_length: 13,
+      result_count: 0,
+      outcome: 'success',
+    });
+    expect(sent[4]!.properties).toMatchObject({
+      action: 'play',
+      outcome: 'success',
+      game_id: 'stack-tower',
+      game_source: 'template',
+      game_genre: 'arcade',
+    });
+    expect(sent[5]!.properties).toMatchObject({
+      action: 'copy_instruction',
+      outcome: 'success',
+      game_id: 'community-neon-drift',
+      game_source: 'external',
+      game_genre: 'racing',
+    });
   });
 });

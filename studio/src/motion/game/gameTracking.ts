@@ -1,7 +1,7 @@
 // OpenGame Stage 1 dedicated Wednesday analytics reporters (PRD S10).
 // Every event carries strict OpenGame attribution (`product_surface: 'opengame'`, `studio_id: 'game'`),
 // never mixes into OpenMotion/skills funnels, and NEVER transmits raw prompts, custom notes, game titles, or tokens.
-import { send, slugField } from '../reporting';
+import { newTrackingId, searchKeyword, send, slugField } from '../reporting';
 import type { GameMcpClientId } from '../mcpClients';
 
 export type OpenGameMcpGuideEntrySource =
@@ -79,5 +79,97 @@ export function reportOpenGameRemixPromptCopy(params: {
     ...slugField('game_genre', params.genre ?? undefined),
     ...(params.orientation ? { game_orientation: params.orientation } : {}),
     ...(typeof params.playableAd === 'boolean' ? { playable_ad: params.playableAd } : {}),
+  });
+}
+
+export type GameSurfaceSource = 'template' | 'community' | 'external' | 'mine';
+export type GameTrackableCard = {
+  id?: string;
+  source?: string;
+  external?: unknown;
+  genre?: string | null;
+};
+
+const GAME_ID_CODE_RE = /^[A-Za-z0-9_.-]{1,128}$/;
+
+function gameIdField(id: string | undefined): { game_id?: string } {
+  return id && GAME_ID_CODE_RE.test(id) ? { game_id: id } : {};
+}
+
+export function resolveGameSurfaceSource(game: Pick<GameTrackableCard, 'source' | 'external'>): GameSurfaceSource {
+  if (game.source === 'mine') return 'mine';
+  if (game.source === 'community') return 'community';
+  if (game.external) return 'external';
+  return 'template';
+}
+
+/** Market card / fan card click opening a game detail dialog (`#supply` click-through funnel). */
+export function reportGameMarketCardClick(game: GameTrackableCard): void {
+  send('ui_click', {
+    page_name: 'creative_studio',
+    area: 'game_market',
+    element: 'open_game',
+    ...OPENGAME_ATTRIBUTION,
+    ...gameIdField(game.id),
+    game_source: resolveGameSurfaceSource(game),
+    ...slugField('game_genre', game.genre ?? undefined),
+  });
+}
+
+/** Game detail dialog impression (`#supply` detail view funnel). */
+export function reportGameDetailView(game: GameTrackableCard): void {
+  send('surface_view', {
+    page_name: 'creative_studio',
+    area: 'game_detail',
+    element: 'detail',
+    ...OPENGAME_ATTRIBUTION,
+    ...gameIdField(game.id),
+    game_source: resolveGameSurfaceSource(game),
+    ...slugField('game_genre', game.genre ?? undefined),
+  });
+}
+
+/** Remix CTA click inside the game detail dialog (`#supply` detail -> remix conversion). */
+export function reportGameDetailRemixClick(game: GameTrackableCard): void {
+  send('ui_click', {
+    page_name: 'creative_studio',
+    area: 'game_detail',
+    element: 'remix_game',
+    ...OPENGAME_ATTRIBUTION,
+    ...gameIdField(game.id),
+    game_source: resolveGameSurfaceSource(game),
+    ...slugField('game_genre', game.genre ?? undefined),
+  });
+}
+
+/** Settled Game Studio search query (never per keystroke) for `#supply` zero-result analysis. */
+export function reportGameSearchResult(rawQuery: string, resultCount: number): void {
+  const keyword = searchKeyword(rawQuery);
+  if (!keyword) return;
+  send('game_search_result', {
+    ...OPENGAME_ATTRIBUTION,
+    search_id: newTrackingId(),
+    search_keyword: keyword,
+    query_length: keyword.length,
+    result_count: Math.max(0, Math.floor(resultCount)),
+    outcome: 'success',
+  });
+}
+
+/** Game action result (play, copy_instruction, share_link, like, favorite) for `#supply` template engagement. */
+export function reportGameActionResult(params: {
+  action: 'play' | 'copy_instruction' | 'share_link' | 'like' | 'favorite';
+  outcome: 'success' | 'failure' | 'fallback_manual';
+  game?: GameTrackableCard;
+}): void {
+  send('game_action_result', {
+    ...OPENGAME_ATTRIBUTION,
+    action: params.action,
+    outcome: params.outcome,
+    ...(params.game ? {
+      ...gameIdField(params.game.id),
+      game_source: resolveGameSurfaceSource(params.game),
+      ...slugField('game_genre', params.game.genre ?? undefined),
+    } : {}),
   });
 }

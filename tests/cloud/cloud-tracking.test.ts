@@ -21,6 +21,7 @@ import {
   CLOUD_BLOCKED_SURFACE_AREAS,
   createCloudTracking,
   isCloudBrowserEventAllowed,
+  parseBrowserClientHeaders,
   sanitizeHookId,
 } from '../../src/cloud-tracking.ts';
 import { createApiApp, type ApiEventBusPort, type ApiQueuesPort } from '../../src/entrypoints/api.ts';
@@ -563,6 +564,28 @@ test('POST /motion-api/tracking stays guest-accessible and maps distinct PostHog
   });
   assert.equal(signedInRes.status, 202);
 
+  // Diagnostics endpoint allows same-origin guest browser telemetry (202) without 401 noise,
+  // while rejecting unauthenticated cross-site requests (401).
+  const guestDiagRes = await api.app.request('/motion-api/diagnostics/events', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'sec-fetch-site': 'same-origin',
+    },
+    body: JSON.stringify({ events: [{ kind: 'client_boot' }] }),
+  });
+  assert.equal(guestDiagRes.status, 202);
+
+  const crossSiteDiagRes = await api.app.request('/motion-api/diagnostics/events', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'sec-fetch-site': 'cross-site',
+    },
+    body: JSON.stringify({ events: [{ kind: 'client_boot' }] }),
+  });
+  assert.equal(crossSiteDiagRes.status, 401);
+
   await api.cloudTracking.shutdown({ timeoutMs: 2000 });
   assert.equal(sinks.posthogEvents.length, 3);
 
@@ -1088,9 +1111,8 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
       ],
     });
     assert.equal(accepted, 3);
-    // Budget raised from 45 for the three OpenGame Stage 1 action events (PRD S10),
-    // Budget raised from 45 for the three OpenGame Stage 1 action events (PRD S10).
-    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 46);
+    // Budget raised from 46 to 48 for OpenGame #supply alignment events (game_search_result, game_action_result).
+    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 48);
     assert.equal(CLOUD_BLOCKED_SURFACE_AREAS.has('template_card'), true);
   });
 
@@ -1117,6 +1139,7 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     const entryId = '22222222-2222-4222-8222-222222222222';
     tracker.trackWebSignInResult({
       outcome: 'success',
+      isNewUser: true,
       hookId: 'bf_banner',
       entryId,
       deviceId: browserDeviceId,
@@ -1143,11 +1166,193 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     assert.equal(successEv.properties.distinct_id, 'amr_user_99');
     assert.equal(successEv.properties.source_detail, 'bf_banner');
     assert.equal(successEv.properties.entry_id, entryId);
+    assert.equal(successEv.properties.is_new_user, true);
+    assert.equal(successEv.properties.client_type, 'cloud');
 
     const cancelEv = events.find((e) => e.properties.outcome === 'cancelled');
     assert.ok(cancelEv);
     assert.equal(cancelEv.properties.device_id, browserDeviceId);
     assert.equal(cancelEv.properties.device_id_source, 'browser');
     assert.equal(cancelEv.properties.distinct_id, browserDeviceId);
+  });
+
+  it('tracks opendesign_catalog with host_agent, caller_surface, catalog_kind, and studio_id instead of dropping it', async () => {
+    const sent: Array<{ batch: Array<{ event: string; properties: Record<string, unknown> }> }> = [];
+    const tracker = createCloudTracking(
+      '0.0.1',
+      {
+        OPENMOTION_TRACKING_ENABLED: '1',
+        OPENMOTION_POSTHOG_TOKEN: 'phc_test_token_1234567890',
+        OPENMOTION_POSTHOG_HOST: 'https://us.i.posthog.com',
+        OPENMOTION_TRACKING_ENV: 'test',
+        OPENMOTION_TRACKING_TEST_RUN_ID: crypto.randomUUID(),
+        SENTRY_RELEASE: 'openmotion-cloud@2026.12.02',
+      },
+      {
+        posthogFetch: async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body ?? '{}')));
+          return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+        },
+      },
+    );
+
+    tracker.trackMcpToolFinished({
+      canonicalToolName: 'opendesign_catalog',
+      args: { kind: 'templates', action: 'get', studio: 'game', id: 'stack-tower' },
+      accepted: true,
+      outcome: 'success',
+      durationMs: 38,
+      userId: 'user_catalog_1',
+      clientInfo: { name: 'cursor-vscode', version: '1.2.0' },
+      callerSurface: 'external_mcp',
+    });
+    await tracker.flush({ timeoutMs: 2000 });
+    await tracker.shutdown({ timeoutMs: 1000 });
+
+    const events = sent.flatMap((b) => b.batch);
+    assert.equal(events.length, 1);
+    const ev = events[0]!;
+    assert.equal(ev.event, 'mcp_tool_finished');
+    assert.equal(ev.properties.tool_name, 'opendesign_catalog');
+    assert.equal(ev.properties.action, 'get');
+    assert.equal(ev.properties.catalog_kind, 'templates');
+    assert.equal(ev.properties.studio_id, 'game');
+    assert.equal(ev.properties.game_id, 'stack-tower');
+    assert.equal(ev.properties.caller_surface, 'external_mcp');
+    assert.equal(ev.properties.host_agent, 'cursor');
+    assert.equal(ev.properties.mcp_client_name, 'cursor-vscode');
+    assert.equal(ev.properties.client_type, 'cloud');
+    assert.equal(ev.properties.app_version, 'openmotion-cloud@2026.12.02');
+  });
+
+  it('tracks media_generation_rejected and failure diagnostics on media_generation_result', async () => {
+    const sent: Array<{ batch: Array<{ event: string; properties: Record<string, unknown> }> }> = [];
+    const tracker = createCloudTracking(
+      '0.0.1-test',
+      {
+        OPENMOTION_TRACKING_ENABLED: '1',
+        OPENMOTION_POSTHOG_TOKEN: 'phc_test_token_1234567890',
+        OPENMOTION_POSTHOG_HOST: 'https://us.i.posthog.com',
+        OPENMOTION_TRACKING_ENV: 'test',
+        OPENMOTION_TRACKING_TEST_RUN_ID: crypto.randomUUID(),
+      },
+      {
+        posthogFetch: async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body ?? '{}')));
+          return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+        },
+      },
+    );
+
+    tracker.trackMediaGenerationRejected({
+      modality: 'video',
+      errorCode: 'RATE_LIMITED',
+      modelId: 'seedance-2.5',
+      provider: 'opendesign',
+      userId: 'user_media_1',
+    });
+    tracker.trackMediaGenerationResult({
+      modality: 'image',
+      jobId: crypto.randomUUID(),
+      jobState: 'failed',
+      assetCount: 0,
+      errorCode: 'UPSTREAM_TIMEOUT',
+      failureStage: 'provider_generate',
+      durationMs: 4120,
+      modelId: 'flux-pro',
+      provider: 'opendesign',
+      userId: 'user_media_1',
+    });
+    await tracker.flush({ timeoutMs: 2000 });
+    await tracker.shutdown({ timeoutMs: 1000 });
+
+    const events = sent.flatMap((b) => b.batch);
+    assert.equal(events.length, 2);
+
+    const rejected = events.find((e) => e.event === 'media_generation_rejected');
+    assert.ok(rejected);
+    assert.equal(rejected.properties.modality, 'video');
+    assert.equal(rejected.properties.error_code, 'RATE_LIMITED');
+    assert.equal(rejected.properties.model_id, 'seedance-2.5');
+    assert.equal(rejected.properties.provider, 'opendesign');
+    assert.equal(rejected.properties.client_type, 'cloud');
+
+    const failed = events.find((e) => e.event === 'media_generation_result');
+    assert.ok(failed);
+    assert.equal(failed.properties.job_state, 'failed');
+    assert.equal(failed.properties.error_code, 'UPSTREAM_TIMEOUT');
+    assert.equal(failed.properties.failure_stage, 'provider_generate');
+    assert.equal(failed.properties.duration_ms, 4120);
+    assert.equal(failed.properties.model_id, 'flux-pro');
+  });
+
+  it('preserves browser OS/locale on acceptBrowserBatch and admits OpenGame #supply events', async () => {
+    const parsedMac = parseBrowserClientHeaders(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36',
+      'zh-CN,zh;q=0.9,en;q=0.8',
+    );
+    assert.deepEqual(parsedMac, { platform: 'darwin', os: 'macOS', locale: 'zh-CN' });
+
+    const parsedWin = parseBrowserClientHeaders(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0',
+      'en-US,en;q=0.9',
+    );
+    assert.deepEqual(parsedWin, { platform: 'win32', os: 'Windows', locale: 'en-US' });
+
+    const sent: Array<{ batch: Array<{ event: string; properties: Record<string, unknown> }> }> = [];
+    const tracker = createCloudTracking(
+      '0.0.1-test',
+      {
+        OPENMOTION_TRACKING_ENABLED: '1',
+        OPENMOTION_POSTHOG_TOKEN: 'phc_test_token_1234567890',
+        OPENMOTION_POSTHOG_HOST: 'https://us.i.posthog.com',
+        OPENMOTION_TRACKING_ENV: 'test',
+        OPENMOTION_TRACKING_TEST_RUN_ID: crypto.randomUUID(),
+      },
+      {
+        posthogFetch: async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body ?? '{}')));
+          return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+        },
+      },
+    );
+
+    const accepted = tracker.acceptBrowserBatch(
+      {
+        events: [
+          makePacket('game_search_result', {
+            product_surface: 'opengame',
+            studio_id: 'game',
+            search_id: crypto.randomUUID(),
+            search_keyword: 'tower defense',
+            query_length: 13,
+            result_count: 0,
+            outcome: 'success',
+          }),
+          makePacket('game_action_result', {
+            product_surface: 'opengame',
+            studio_id: 'game',
+            action: 'play',
+            outcome: 'success',
+            game_id: 'stack-tower',
+            game_source: 'template',
+            game_genre: 'arcade',
+          }),
+        ],
+      },
+      parsedWin,
+    );
+    assert.equal(accepted, 2);
+    await tracker.flush({ timeoutMs: 2000 });
+    await tracker.shutdown({ timeoutMs: 1000 });
+
+    const events = sent.flatMap((b) => b.batch);
+    assert.equal(events.length, 2);
+    for (const ev of events) {
+      assert.equal(ev.properties.platform, 'win32');
+      assert.equal(ev.properties.$os, 'Windows');
+      assert.equal(ev.properties.locale, 'en-US');
+      assert.equal(ev.properties.client_type, 'web');
+    }
   });
 });

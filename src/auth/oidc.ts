@@ -365,6 +365,7 @@ export class OidcService {
     },
   ): Promise<{
     membership: MembershipResolution;
+    isNewUser: boolean;
     returnTo: string;
     oneTapVerified: boolean;
     idToken: string;
@@ -471,6 +472,7 @@ export class OidcService {
       ? readStringClaim(payload, this.cfg.claimWorkspace)
       : null;
 
+    const existedBefore = Boolean(await store.findUserByOidcSub(sub));
     const membership = input.amrIdentity
       ? (
           await input.amrIdentity.resolveAndProjectLogin(store, {
@@ -496,7 +498,7 @@ export class OidcService {
         ? payload.motion_session_proof.trim()
         : null;
 
-    return { membership, returnTo: tx.returnTo, oneTapVerified, idToken: tokenJson.id_token, motionSessionProof };
+    return { membership, isNewUser: !existedBefore, returnTo: tx.returnTo, oneTapVerified, idToken: tokenJson.id_token, motionSessionProof };
   }
 
   /**

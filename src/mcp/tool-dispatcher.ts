@@ -94,6 +94,8 @@ export interface McpDispatchContext {
   auth: AuthContext;
   boundSessionId?: string;
   boundProjectId?: string;
+  clientInfo?: { name?: string; version?: string };
+  callerSurface?: 'external_mcp' | 'studio_super_agent' | 'studio_asset_chat' | 'studio_ui';
   supportsMcpAppsUi: boolean;
   skipMcpToolTracking?: boolean;
   templatePresentation?: McpTemplatePresentation | null;
@@ -289,6 +291,8 @@ export class McpToolDispatcher {
         replayed: extra?.replayed,
         error: extra?.error,
         userId: ctx.auth.appUserId ?? ctx.auth.userId,
+        clientInfo: ctx.clientInfo,
+        callerSurface: ctx.callerSurface ?? 'external_mcp',
       });
     };
 

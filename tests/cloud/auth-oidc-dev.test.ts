@@ -1451,7 +1451,30 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
     assert.equal(signInCalls.length, 1);
     assert.equal(signInCalls[0]?.outcome, 'success');
     assert.equal(signInCalls[0]?.deviceId, browserDeviceId);
+    assert.equal(signInCalls[0]?.isNewUser, true);
     assert.ok(signInCalls[0]?.userId);
+
+    // 1b. Direct /auth/login without attribution params or om_auth_attr cookie STILL tracks sign-in and sets isNewUser=false for repeat user
+    const directLoginRes = await app.request('/auth/login?returnTo=/studio');
+    assert.equal(directLoginRes.status, 302);
+    const directAuthUrl = new URL(directLoginRes.headers.get('location')!);
+    capturedNonce = directAuthUrl.searchParams.get('nonce')!;
+    const directCookies = directLoginRes.headers.getSetCookie();
+    const directTx = extractCookieValue(directCookies, 'om_oidc_tx')!;
+    assert.equal(extractCookieValue(directCookies, 'om_auth_attr'), null);
+    const directCbRes = await app.request(
+      `/auth/callback?code=ok-code&state=${encodeURIComponent(directAuthUrl.searchParams.get('state')!)}`,
+      {
+        headers: {
+          Cookie: `om_oidc_tx=${encodeURIComponent(directTx)}`,
+        },
+      },
+    );
+    assert.equal(directCbRes.status, 302);
+    assert.equal(signInCalls.length, 2);
+    assert.equal(signInCalls[1]?.outcome, 'success');
+    assert.equal(signInCalls[1]?.isNewUser, false);
+    assert.ok(signInCalls[1]?.userId);
 
     // 2. Cancelled callback also forwards deviceId + hookId
     const entryId = '22222222-3333-4444-8555-666666666666';
@@ -1472,11 +1495,11 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
       },
     );
     assert.equal(cancelCbRes.status, 302);
-    assert.equal(signInCalls.length, 2);
-    assert.equal(signInCalls[1]?.outcome, 'cancelled');
-    assert.equal(signInCalls[1]?.hookId, 'bf_banner');
-    assert.equal(signInCalls[1]?.entryId, entryId);
-    assert.equal(signInCalls[1]?.deviceId, browserDeviceId);
+    assert.equal(signInCalls.length, 3);
+    assert.equal(signInCalls[2]?.outcome, 'cancelled');
+    assert.equal(signInCalls[2]?.hookId, 'bf_banner');
+    assert.equal(signInCalls[2]?.entryId, entryId);
+    assert.equal(signInCalls[2]?.deviceId, browserDeviceId);
 
     tokenUnavailable = true;
     const retryLogin = await app.request('/auth/login?device_id=' + browserDeviceId);
@@ -1487,10 +1510,10 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
         name + '=' + encodeURIComponent(extractCookieValue(cookies, name)!)).join('; ') },
     });
     assert.equal((await callback()).status, 401);
-    assert.equal(signInCalls[2]?.failedStage, 'token_exchange');
-    assert.equal(signInCalls[2]?.outcome, 'failure');
+    assert.equal(signInCalls[3]?.failedStage, 'token_exchange');
+    assert.equal(signInCalls[3]?.outcome, 'failure');
     await callback();
-    assert.equal(signInCalls.length, 3);
+    assert.equal(signInCalls.length, 4);
 
   });
 });

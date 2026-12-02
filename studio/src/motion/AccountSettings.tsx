@@ -564,6 +564,7 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
       const targetUrl = event.currentTarget.href;
       const entryId = subscriptionEntryId(targetUrl);
       tracking.reportSettingsClick('account', element, {
+        hook_id: 'settings_subscription',
         ...(entryId ? { entry_id: entryId } : {}),
         ...(element === 'view_plans' && blackFridayActive() ? { campaign_id: BLACK_FRIDAY_CAMPAIGN } : {}),
       });
@@ -585,8 +586,8 @@ export function AccountSettings({ subscription = false, openProviders }: { subsc
   }
 
   function signInWithOidc() {
-    tracking.reportSettingsClick('account', 'sign_in');
-    const loginUrl = buildLoginUrl();
+    tracking.reportSettingsClick('account', 'sign_in', { hook_id: 'settings_signin' });
+    const loginUrl = buildLoginUrl(undefined, { hookId: 'settings_signin' });
     if (isDesktopApp()) {
       void startDesktopBrowserLogin({ loginUrl }).then(result => {
         if (!result.ok) {

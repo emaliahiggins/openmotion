@@ -361,6 +361,12 @@ spec:
                   name: openmotion-config
                   key: OPENMOTION_TRACKING_ENABLED
                   optional: true
+            - name: OPENMOTION_TRACKING_ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: openmotion-config
+                  key: OPENMOTION_TRACKING_ENV
+                  optional: true
             - name: OPENMOTION_CLOUD_TRACKING_FULL
               valueFrom:
                 configMapKeyRef:

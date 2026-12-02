@@ -42,7 +42,14 @@ import {
   styleLabels,
   type GameCardWithMeta,
 } from './gameCatalog';
-import { reportOpenGameMcpGuideClick } from './gameTracking';
+import {
+  reportGameActionResult,
+  reportGameDetailRemixClick,
+  reportGameDetailView,
+  reportGameMarketCardClick,
+  reportGameSearchResult,
+  reportOpenGameMcpGuideClick,
+} from './gameTracking';
 import './gameStudio.css';
 
 type Menu = 'genre' | 'style' | 'setting';
@@ -258,6 +265,7 @@ export function GameStudio({
   };
 
   const open = (game: GameCardWithMeta) => {
+    reportGameMarketCardClick(game);
     setOpenId(game.id);
   };
 
@@ -285,6 +293,24 @@ export function GameStudio({
       && (!needle || [game.title, game.description, game.id, game.i18n?.[locale]?.title, game.i18n?.[locale]?.description, t(genreLabels[game.genre] ?? game.genre)].some(text => text?.toLocaleLowerCase().includes(needle))));
     return sort === 'plays' ? [...list].sort((a, b) => b.plays - a.plays) : sort === 'newest' ? [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : interleavePortrait(list);
   }, [all, category, query, sort, t, locale]);
+
+  // Report settled search queries (debounced 400ms, never per keystroke) for #supply zero-result analytics.
+  const lastReportedSearch = useRef<string>('');
+  const visibleCountRef = useRef<number>(visible.length);
+  visibleCountRef.current = visible.length;
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      lastReportedSearch.current = '';
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (lastReportedSearch.current === trimmed) return;
+      lastReportedSearch.current = trimmed;
+      reportGameSearchResult(trimmed, visibleCountRef.current);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const mine = useMemo(() => games.filter(game => game.source === 'mine').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [games]);
   const browsing = category === 'all' && !query.trim();
@@ -555,6 +581,7 @@ function GameProject({
   const [source, setSource] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null), close = useRef<HTMLButtonElement>(null), stage = useRef<HTMLDivElement>(null);
+  const reportedPlayKey = useRef<string | null>(null);
   const gameTitle = useGameTitle();
   const mine = game.source === 'mine';
   const playable = !pending(game) && game.status !== 'failed';
@@ -564,6 +591,10 @@ function GameProject({
   const trailerReady = cloudHostedGames && trailersEnabled && trailer?.status === 'ready' && Boolean(trailer.videoUrl);
   const canTrailer = cloudHostedGames && trailersEnabled && playable && !game.external && !offline;
   const status = mine ? statusLabels[game.status] : undefined;
+
+  useEffect(() => {
+    reportGameDetailView(game);
+  }, [game.id]);
 
   useEffect(() => {
     if (!playable) { setUrl(null); return; }
@@ -578,7 +609,10 @@ function GameProject({
       if (cancelled) { if (next.startsWith('blob:')) URL.revokeObjectURL(next); return; }
       if (next.startsWith('blob:')) revoked = next;
       setUrl(next);
-    }).catch(() => notify(t('This game could not be loaded.'), 'error'));
+    }).catch(() => {
+      reportGameActionResult({ action: 'play', outcome: 'failure', game });
+      notify(t('This game could not be loaded.'), 'error');
+    });
     return () => { cancelled = true; if (revoked) URL.revokeObjectURL(revoked); };
   }, [game.id, game.playUrl, playOrigin, playable, reload]);
 
@@ -625,6 +659,7 @@ function GameProject({
       return;
     }
     const ok = await copyTextToClipboard(directPlayHref);
+    reportGameActionResult({ action: 'share_link', outcome: ok ? 'success' : 'failure', game });
     if (ok) {
       notify(isLocalOnly(directPlayHref) ? t('Link copied. It only opens on this computer; publishing to the web is not available yet.') : t('Game link copied.'), 'info');
     } else {
@@ -674,7 +709,10 @@ function GameProject({
             className="om-button h-auto"
             data-primary
             data-testid="game-detail-remix-btn"
-            onClick={onRemix}
+            onClick={() => {
+              reportGameDetailRemixClick(game);
+              onRemix();
+            }}
           >
             <RemixIcon name="add-line" size={16} />
             {t('Make one like this')}
@@ -739,7 +777,14 @@ function GameProject({
               {coverUrl(game) && <img src={coverUrl(game)!} alt="" />}
               <div><strong>{t('This game only runs on the creator’s site.')}</strong>
                 {directPlayHref && (
-                  <a className="om-button h-auto om-game-mobile-play-link" data-primary href={directPlayHref} target="_blank" rel="noopener noreferrer">
+                  <a
+                    className="om-button h-auto om-game-mobile-play-link"
+                    data-primary
+                    href={directPlayHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => reportGameActionResult({ action: 'play', outcome: 'success', game })}
+                  >
                     <RemixIcon name="external-link-line" size={15} />{t('Play on the creator’s page')}
                   </a>
                 )}
@@ -761,6 +806,12 @@ function GameProject({
                 hidden={suspendPreview}
                 aria-hidden={suspendPreview || undefined}
                 data-suspended={suspendPreview ? 'true' : undefined}
+                onLoad={() => {
+                  const key = `${game.id}:${reload}`;
+                  if (reportedPlayKey.current === key) return;
+                  reportedPlayKey.current = key;
+                  reportGameActionResult({ action: 'play', outcome: 'success', game });
+                }}
               />
             </>
           : <span className="om-muted">{t('Loading game…')}</span>}

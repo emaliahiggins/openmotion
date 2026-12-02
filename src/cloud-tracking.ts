@@ -12,8 +12,9 @@ import {
   type BrowserTracertConfig,
   type BrowserTrackingRuntimeConfig,
 } from '../shared/tracking-runtime-config.ts';
-import { createTracker, deviceContext, uuid, validProperties } from '../tracking/core.ts';
+import { createTracker, deviceContext, slug, uuid, validProperties } from '../tracking/core.ts';
 import { mcpToolNames, omEvents, studioEvents } from '../tracking/events.ts';
+import { identifyHost, type HostContext } from '../tracking/host.ts';
 import { createPosthogSender, type PosthogEventIdentity } from '../tracking/node.ts';
 import { type WebLoginStage, type renderFailureReasons, verificationCheckNames, type VerificationCheckName, type VerifyFailureReason, exportFailureCodes, exportFailureStages, toolFailureFields, toolInputFields } from '../tracking/tool-fields.ts';
 
@@ -44,6 +45,48 @@ export interface CloudTrackingOptions {
 export interface BrowserBatchActor {
   readonly userId?: string | null;
   readonly deviceId?: string | null;
+  readonly platform?: string | null;
+  readonly os?: string | null;
+  readonly locale?: string | null;
+}
+
+const LOCALE_HEADER_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+
+export function parseBrowserClientHeaders(
+  userAgent: string | null | undefined,
+  acceptLanguage: string | null | undefined,
+): { platform?: string; os?: string; locale?: string } {
+  const ua = typeof userAgent === 'string' ? userAgent : '';
+  let platform: string | undefined;
+  let osName: string | undefined;
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    platform = 'ios';
+    osName = 'iOS';
+  } else if (/Android/i.test(ua)) {
+    platform = 'android';
+    osName = 'Android';
+  } else if (/Mac OS X|Macintosh/i.test(ua)) {
+    platform = 'darwin';
+    osName = 'macOS';
+  } else if (/Windows NT|Win64|WOW64/i.test(ua)) {
+    platform = 'win32';
+    osName = 'Windows';
+  } else if (/Linux|X11|CrOS/i.test(ua)) {
+    platform = 'linux';
+    osName = 'Linux';
+  }
+  let locale: string | undefined;
+  if (typeof acceptLanguage === 'string') {
+    const first = acceptLanguage.split(',')[0]?.split(';')[0]?.trim();
+    if (first && first.length <= 32 && LOCALE_HEADER_PATTERN.test(first)) {
+      locale = first;
+    }
+  }
+  return {
+    ...(platform ? { platform } : {}),
+    ...(osName ? { os: osName } : {}),
+    ...(locale ? { locale } : {}),
+  };
 }
 
 export function isCloudBrowserEventAllowed(raw: unknown, env: NodeJS.ProcessEnv = process.env): boolean {
@@ -60,6 +103,7 @@ export interface CloudTrackingHandle {
   trackWebSignInResult(params: {
     failedStage?: WebLoginStage;
     outcome: 'success' | 'failure' | 'cancelled';
+    isNewUser?: boolean;
     hookId?: string | null;
     entryId?: string | null;
     deviceId?: string | null;
@@ -79,11 +123,22 @@ export interface CloudTrackingHandle {
   }): void;
   trackMediaGenerationRequested(params: {
     modality: 'image' | 'video' | 'audio';
+    modelId?: string | null;
+    provider?: string | null;
     userId?: string | null;
   }): void;
   trackMediaGenerationSubmitted(params: {
     modality: 'image' | 'video' | 'audio';
     jobId: string;
+    modelId?: string | null;
+    provider?: string | null;
+    userId?: string | null;
+  }): void;
+  trackMediaGenerationRejected(params: {
+    modality: 'image' | 'video' | 'audio';
+    errorCode: string;
+    modelId?: string | null;
+    provider?: string | null;
     userId?: string | null;
   }): void;
   trackMediaGenerationResult(params: {
@@ -91,6 +146,11 @@ export interface CloudTrackingHandle {
     jobId: string;
     jobState: 'completed' | 'failed' | 'cancelled';
     assetCount: number;
+    errorCode?: string | null;
+    failureStage?: string | null;
+    durationMs?: number;
+    modelId?: string | null;
+    provider?: string | null;
     userId?: string | null;
   }): void;
   trackTaskAccepted(params: {
@@ -141,6 +201,8 @@ export interface CloudTrackingHandle {
     replayed?: boolean;
     error?: unknown;
     userId?: string | null;
+    clientInfo?: unknown;
+    callerSurface?: 'external_mcp' | 'studio_super_agent' | 'studio_asset_chat' | 'studio_ui';
   }): void;
   flush(options?: { timeoutMs?: number }): Promise<TracertFlushResult | null>;
   shutdown(options?: { timeoutMs?: number }): Promise<void>;
@@ -171,6 +233,7 @@ function disabledCloudTracking(reason: 'environment' | null): CloudTrackingHandl
     trackWorkGenerationStage: () => {},
     trackMediaGenerationRequested: () => {},
     trackMediaGenerationSubmitted: () => {},
+    trackMediaGenerationRejected: () => {},
     trackMediaGenerationResult: () => {},
     trackTaskAccepted: () => {},
     trackTaskTerminal: () => {},
@@ -316,12 +379,16 @@ export function createCloudTracking(
   const rawEnv = (env.OPENMOTION_TRACKING_ENV ?? (testing ? 'test' : (env.NODE_ENV ?? 'production'))).trim().toLowerCase();
   const trackingEnv: 'development' | 'test' | 'production' =
     rawEnv === 'development' || rawEnv === 'test' ? rawEnv : 'production';
+  const effectiveAppVersion =
+    (env.OPENMOTION_TRACKING_APP_VERSION ?? '').trim() ||
+    (env.SENTRY_RELEASE ?? '').trim() ||
+    appVersion;
 
   const tracertConfig: BrowserTracertConfig | null = buildBrowserTracertConfig({
     spmA: env.OPENMOTION_TRACERT_SPM_A,
     endpoint: env.OPENMOTION_TRACERT_ENDPOINT,
     environment: normalizeTracertEnvironment(rawEnv, trackingEnv === 'production' ? 'prod' : 'test'),
-    appVersion,
+    appVersion: effectiveAppVersion,
   });
 
   const posthogRequested = (flag === '1' || flag === 'true') && /^phc_[A-Za-z0-9_]+$/.test(token) && Boolean(host);
@@ -345,7 +412,7 @@ export function createCloudTracking(
           utm_source: 'openmotion_web',
           created_at: '2026-01-01T00:00:00.000Z',
         },
-        appVersion,
+        appVersion: effectiveAppVersion,
         env: trackingEnv,
         channel: 'cloud_web',
         testRunId: (env.OPENMOTION_TRACKING_TEST_RUN_ID ?? '').trim() || undefined,
@@ -366,7 +433,7 @@ export function createCloudTracking(
           spmA: tracertConfig.spmA,
           ...(nodeEndpoint ? { endpoint: nodeEndpoint } : {}),
           environment: tracertConfig.environment,
-          appVersion: tracertConfig.appVersion ?? appVersion,
+          appVersion: tracertConfig.appVersion ?? effectiveAppVersion,
           defaultProperties: {
             product: 'openmotion',
             entrypoint: options.serviceEntrypoint ?? 'api',
@@ -437,6 +504,7 @@ export function createCloudTracking(
     eventId?: string;
     occurredAt?: Date;
     tracertEntrypoint?: string;
+    hostContext?: HostContext;
   }): void {
     if (!isActive()) return;
     const targetTracker = params.entrypoint === 'worker' ? workerTracker : serverTracker;
@@ -471,6 +539,7 @@ export function createCloudTracking(
         occurred_at: occurredAt.toISOString(),
         entrypoint: params.entrypoint,
         ...deviceContext(),
+        ...(params.hostContext ? { host_context: params.hostContext } : {}),
         properties: cleanProps,
       });
       if (status === 'duplicate') return;
@@ -495,6 +564,18 @@ export function createCloudTracking(
             : { anonymousId: trimmedAnonId },
           properties: {
             ...cleanProps,
+            ...(params.hostContext
+              ? {
+                  host_agent: params.hostContext.host_agent,
+                  host_agent_source: params.hostContext.host_agent_source,
+                  ...(params.hostContext.mcp_client_name
+                    ? { mcp_client_name: params.hostContext.mcp_client_name }
+                    : {}),
+                  ...(params.hostContext.mcp_client_version
+                    ? { mcp_client_version: params.hostContext.mcp_client_version }
+                    : {}),
+                }
+              : {}),
             ...(params.tracertEntrypoint ? { entrypoint: params.tracertEntrypoint } : {}),
           },
         });
@@ -570,12 +651,21 @@ export function createCloudTracking(
 
       const safeUserId = sanitizeIdentity(actor?.userId);
       const safeDeviceId = sanitizeBrowserDeviceId(actor?.deviceId ?? payloadObj?.device_id);
+      const safePlatform = sanitizeCode(actor?.platform);
+      const safeOs = sanitizeCode(actor?.os);
+      const safeLocale =
+        typeof actor?.locale === 'string' && LOCALE_HEADER_PATTERN.test(actor.locale.trim())
+          ? actor.locale.trim()
+          : undefined;
       const identityOverride: PosthogEventIdentity | null =
-        safeUserId || safeDeviceId
+        safeUserId || safeDeviceId || safePlatform || safeOs || safeLocale
           ? {
-              distinct_id: safeUserId ?? safeDeviceId,
+              ...(safeUserId || safeDeviceId ? { distinct_id: safeUserId ?? safeDeviceId } : {}),
               ...(safeDeviceId ? { device_id: safeDeviceId, device_id_source: 'browser' as const } : {}),
               ...(safeUserId ? { user_id: safeUserId } : {}),
+              ...(safePlatform ? { platform: safePlatform } : {}),
+              ...(safeOs ? { os: safeOs } : {}),
+              ...(safeLocale ? { locale: safeLocale } : {}),
             }
           : null;
 
@@ -595,7 +685,7 @@ export function createCloudTracking(
       }
       return accepted;
     },
-    trackWebSignInResult({ outcome, failedStage, hookId, entryId, deviceId, userId, durationMs }) {
+    trackWebSignInResult({ outcome, failedStage, isNewUser, hookId, entryId, deviceId, userId, durationMs }) {
       const attemptId = crypto.randomUUID();
       const safeHook: EntitlementHookId | 'openmotion_editor_login' =
         sanitizeHookId(hookId) ?? 'openmotion_editor_login';
@@ -614,6 +704,7 @@ export function createCloudTracking(
         properties: {
           attempt_id: attemptId,
           outcome,
+          ...(typeof isNewUser === 'boolean' ? { is_new_user: isNewUser } : {}),
           source_product: 'openmotion',
           source_detail: safeHook,
           ...(safeEntry ? { entry_id: safeEntry } : {}),
@@ -660,26 +751,59 @@ export function createCloudTracking(
         },
       });
     },
-    trackMediaGenerationRequested({ modality, userId }) {
+    trackMediaGenerationRequested({ modality, modelId, provider, userId }) {
+      const safeModelId = sanitizeCode(modelId);
+      const safeProvider = typeof provider === 'string' && slug.test(provider.trim()) ? provider.trim() : undefined;
       emitServerEvent({
         event: 'media_generation_requested',
         entrypoint: 'worker',
         userId,
-        properties: { modality },
+        properties: {
+          modality,
+          ...(safeModelId ? { model_id: safeModelId } : {}),
+          ...(safeProvider ? { provider: safeProvider } : {}),
+        },
       });
     },
-    trackMediaGenerationSubmitted({ modality, jobId, userId }) {
+    trackMediaGenerationSubmitted({ modality, jobId, modelId, provider, userId }) {
       if (!uuid.test(jobId)) return;
+      const safeModelId = sanitizeCode(modelId);
+      const safeProvider = typeof provider === 'string' && slug.test(provider.trim()) ? provider.trim() : undefined;
       emitServerEvent({
         event: 'media_generation_submitted',
         entrypoint: 'worker',
         userId,
         anonymousId: jobId,
-        properties: { modality, job_id: jobId },
+        properties: {
+          modality,
+          job_id: jobId,
+          ...(safeModelId ? { model_id: safeModelId } : {}),
+          ...(safeProvider ? { provider: safeProvider } : {}),
+        },
       });
     },
-    trackMediaGenerationResult({ modality, jobId, jobState, assetCount, userId }) {
+    trackMediaGenerationRejected({ modality, errorCode, modelId, provider, userId }) {
+      const safeErrorCode = sanitizeCode(errorCode) ?? 'GENERATION_REJECTED';
+      const safeModelId = sanitizeCode(modelId);
+      const safeProvider = typeof provider === 'string' && slug.test(provider.trim()) ? provider.trim() : undefined;
+      emitServerEvent({
+        event: 'media_generation_rejected',
+        entrypoint: 'worker',
+        userId,
+        properties: {
+          modality,
+          error_code: safeErrorCode,
+          ...(safeModelId ? { model_id: safeModelId } : {}),
+          ...(safeProvider ? { provider: safeProvider } : {}),
+        },
+      });
+    },
+    trackMediaGenerationResult({ modality, jobId, jobState, assetCount, errorCode, failureStage, durationMs, modelId, provider, userId }) {
       if (!uuid.test(jobId)) return;
+      const safeErrorCode = jobState === 'failed' ? sanitizeCode(errorCode) : undefined;
+      const safeFailureStage = jobState === 'failed' ? sanitizeCode(failureStage) : undefined;
+      const safeModelId = sanitizeCode(modelId);
+      const safeProvider = typeof provider === 'string' && slug.test(provider.trim()) ? provider.trim() : undefined;
       emitServerEvent({
         event: 'media_generation_result',
         entrypoint: 'worker',
@@ -690,6 +814,11 @@ export function createCloudTracking(
           job_id: jobId,
           job_state: jobState,
           asset_count: Math.max(0, Math.min(86_400_000, Math.round(assetCount))),
+          ...(safeErrorCode ? { error_code: safeErrorCode } : {}),
+          ...(safeFailureStage ? { failure_stage: safeFailureStage } : {}),
+          ...(typeof durationMs === 'number' ? { duration_ms: clampDurationMs(durationMs) } : {}),
+          ...(safeModelId ? { model_id: safeModelId } : {}),
+          ...(safeProvider ? { provider: safeProvider } : {}),
         },
       });
     },
@@ -812,12 +941,15 @@ export function createCloudTracking(
       replayed,
       error,
       userId,
+      clientInfo,
+      callerSurface,
     }) {
       if (!MCP_TOOL_NAME_SET.has(canonicalToolName)) return;
       const safeCallId = callId && uuid.test(callId) ? callId : crypto.randomUUID();
       const safeOpId = operationId && uuid.test(operationId) ? operationId : undefined;
-      const inputDimensions = publicToolName ? toolInputFields(publicToolName, args) : {};
+      const inputDimensions = toolInputFields(publicToolName ?? canonicalToolName, args);
       const failureDimensions = outcome === 'failure' ? toolFailureFields(error) : {};
+      const hostContext = clientInfo !== undefined ? identifyHost(clientInfo, {}) : undefined;
 
       emitServerEvent({
         event: 'mcp_tool_finished',
@@ -825,9 +957,11 @@ export function createCloudTracking(
         userId,
         anonymousId: safeCallId,
         tracertEntrypoint: 'mcp',
+        ...(hostContext ? { hostContext } : {}),
         properties: {
           tool_name: canonicalToolName,
           ...inputDimensions,
+          ...(callerSurface ? { caller_surface: callerSurface } : {}),
           call_id: safeCallId,
           ...(safeOpId ? { operation_id: safeOpId } : {}),
           accepted,
