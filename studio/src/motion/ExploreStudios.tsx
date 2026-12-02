@@ -64,7 +64,7 @@ function templateShelfTarget(value: ExploreTemplateFilter | null) {
 }
 
 const templateVideoDestination = mediaEditorDestination('text-to-video');
-const discoveryStudios = [motionStudio, ...creativeStudios.filter(studio => studio.surface !== 'editor')];
+const discoveryStudios = [motionStudio, ...creativeStudios.filter(studio => studio.surface !== 'editor' && studio.id !== 'game')];
 const mediaCollections = {
   image: { title: 'Image creation', description: 'Create an image from a description or edit a reference image.' },
   video: { title: 'Cinematic shots', description: 'Create a video shot from text or bring a still frame to life.' },
@@ -402,7 +402,6 @@ function CapabilityIndex({ active, onModel, onNavigate, onChooseStudio, onBrandK
 
 function ExploreCollection({ community, root, firstPages, blackFridayHero, ...props }: ExploreProps & { firstPages: Map<string, TemplatePage>; community?: ExploreCommunity; root: RefObject<HTMLElement | null>; blackFridayHero: boolean }) {
   const { t, locale } = useI18n();
-  const gameStudioEnabled = useCloudFeatureEnabled('gameStudio');
   const { active, onNavigate, onChooseStudio, onSkill, filters } = props;
   const { openLibrary, openSkills } = useWorkspaceChrome();
   const [priority, setPriority] = useState<string | null>(null);
@@ -564,7 +563,7 @@ function ExploreCollection({ community, root, firstPages, blackFridayHero, ...pr
           onSkill={onSkill} playing={playing} onPriority={setPriority} />)}</div>
       </ExploreShelf>
     </>}
-    {!community && discoveryStudios.filter(studio => (!home || studio.id !== 'design') && (gameStudioEnabled || studio.id !== 'game')).map(studioSection)}
+    {!community && discoveryStudios.filter(studio => !home || studio.id !== 'design').map(studioSection)}
   </>;
 }
 

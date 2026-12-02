@@ -11,7 +11,6 @@ import { useI18n, useRouteDocumentTitle } from '../../i18n/I18n';
 import { RemixIcon } from '../../icons/RemixIcons';
 import { useCloudFeatureEnabled } from '../../utils/cloudFeatures';
 import { copyTextToClipboard } from '../../utils/clipboard';
-import { WorkspaceBack } from '../WorkspaceBack';
 import { MotionIcon } from '../icons';
 import { isDeferredP2Error } from '../p2Deferred';
 import { projectHref } from '../workspaceRouting';
@@ -61,12 +60,11 @@ const pending = (game: GameCard) => game.source === 'mine' && (game.status === '
  *   and cloud/local draft creation behind a single feature flag.
  */
 export function GameStudio({
-  onExplore,
   onOpenMcp,
   onOpenAccountTokens,
   onOpenSuperAgent,
 }: {
-  onExplore: () => void;
+  onExplore?: () => void;
   onOpenMcp: () => void;
   onOpenAccountTokens?: () => void;
   onOpenSuperAgent?: () => void;
@@ -345,7 +343,6 @@ export function GameStudio({
     <div ref={root} className="om-game-scroll">
     <div className="om-game-page">
       <div className="om-game-studio-topbar">
-        <WorkspaceBack fallback={onExplore} />
         <div className="om-game-studio-topbar-actions">
           {onOpenSuperAgent && (
             <Button

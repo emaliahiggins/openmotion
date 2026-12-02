@@ -920,7 +920,7 @@ export function renderOAuthConsentHtml(input: {
               .join('\n')}
           </select>
         </div>`
-      : `<div class="meta-row"><span class="meta-label">授权工作区</span><strong class="meta-value">${escapeHtml(input.workspaceName)}</strong></div>`;
+      : '';
 
   const switchAccountHtml = input.switchAccountUrl
     ? `<a class="ui-text-link switch-link" href="${escapeHtml(input.switchAccountUrl)}">换一个账号</a>`
@@ -1005,10 +1005,10 @@ export function renderOAuthConsentHtml(input: {
     }
     .bridge-tile-client svg { width: 22px; height: 22px; }
     .bridge-tile-od {
-      background: var(--motion-brand);
-      color: var(--motion-on-brand);
+      background: var(--motion-panel);
+      color: var(--motion-strong);
+      border: 1px solid var(--motion-border);
       padding: var(--motion-space-8);
-      box-shadow: var(--motion-mcp-hero-od-shadow);
     }
     .bridge-tile-od svg { width: 100%; height: 100%; display: block; }
     .bridge-link {
