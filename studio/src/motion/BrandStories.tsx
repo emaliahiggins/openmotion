@@ -16,6 +16,7 @@ import { chronologicalItems, brandWorkTime, recordBrandReview, seriesNotes, type
 import { BrandFilmstrip } from './BrandFilmstrip';
 import { brandSceneFrame } from './brandStoryMotion';
 import { brandWorkLesson, figmaLearningPaths, readBrandStoryNotes, storyChapterHighlights, type BrandStoryNotes, type StoryChapter } from './brandStoryLearning';
+import { readMotionDocumentText } from './motionDocument';
 import { seriesId, reportSeriesShown, reportSeriesWork, reportSeriesClick, type SeriesView } from './brandStoryTracking';
 import styles from './BrandStories.module.css';
 
@@ -182,8 +183,8 @@ export function BrandStoriesDialog({ series, covered, onClose, onTemplate, onCom
     const timeout = window.setTimeout(() => controller.abort(), 8000);
     void fetch(selected.motionDocumentUrl, { signal: controller.signal, credentials: 'omit' }).then(async response => {
       if (!response.ok) return;
-      const source = await response.text();
-      if (!controller.signal.aborted && source.length <= 512000) setNotes({ id: selected.id, value: readBrandStoryNotes(source, selected.duration) });
+      const source = await readMotionDocumentText(response);
+      if (!controller.signal.aborted && source !== null) setNotes({ id: selected.id, value: readBrandStoryNotes(source, selected.duration) });
     }).catch(() => {}).finally(() => clearTimeout(timeout));
     return () => { controller.abort(); clearTimeout(timeout); };
   }, [selected?.id, selected?.motionDocumentUrl, selected?.duration, capturing]);

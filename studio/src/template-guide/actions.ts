@@ -1,6 +1,7 @@
 import { parseTemplateGuideDraft, templateGuideContinuationInstruction, type GuideOpenErrorCode, type TemplateGuideDraft } from '../../../shared/template-guide';
 import { formatTemplatePrompt } from '../../../shared/template-prompts';
 import { gatewayRequest } from '../motion/gatewayClient';
+import { prepareMotionDocumentDownload } from '../motion/motionDocument';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { getCachedCloudDisklessMode } from '../utils/cloudRuntime';
 
@@ -31,8 +32,9 @@ export async function handleGuideAction(id: string, action: GuideAction, value: 
   if (action === 'download') {
     const response = await fetch(`/api/template-source/${encodeURIComponent(id)}/motion.md`);
     if (!response.ok) throw new Error('GUIDE_DOCUMENT_UNAVAILABLE');
-    const url = URL.createObjectURL(await response.blob()), anchor = document.createElement('a');
-    anchor.href = url; anchor.download = 'motion.md'; document.body.append(anchor); anchor.click(); anchor.remove();
+    const { blob, filename } = await prepareMotionDocumentDownload(response);
+    const url = URL.createObjectURL(blob), anchor = document.createElement('a');
+    anchor.href = url; anchor.download = filename; document.body.append(anchor); anchor.click(); anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30_000); return true;
   }
   if (action === 'load') {
