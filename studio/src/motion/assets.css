@@ -114,6 +114,7 @@
 .om-asset-composer[data-image-workspace] :is(.om-asset-direct-scroll, .om-asset-direct, .om-creation-submit, .om-generation-pickers, .om-relight-controls) {
   gap: var(--motion-space-16);
 }
+.om-asset-composer .om-generation-pickers[data-account-guide],
 .om-asset-composer[data-image-workspace] .om-generation-pickers[data-paired] {
   grid-template-columns: minmax(0, 1fr);
 }

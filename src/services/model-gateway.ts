@@ -330,6 +330,9 @@ export function buildGatewayStatus(
               mediaEntitlement: billing.mediaEntitlement,
               ...(!billing.unavailable && billing.plan ? { plan: billing.plan } : {}),
               ...(billing.hasBalance !== undefined ? { hasBalance: billing.hasBalance } : {}),
+              ...(billing.mediaEntitlement === 'not-included'
+                ? { entitledModelIds: models.map((m) => m.id) }
+                : {}),
             }
           : { mediaEntitlement: 'unknown' as const }),
       },

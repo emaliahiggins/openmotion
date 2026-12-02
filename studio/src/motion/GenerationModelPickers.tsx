@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from 'open-design-ui/button';
-import type { Model, ProviderState } from '../../../shared/gateway';
+import { isModelRunnableOnProvider, isOpenDesignProvider, type Model, type ProviderState } from '../../../shared/gateway';
 import { cn } from '../components/ui/cn';
 import { FieldInput, FieldTrigger } from '../components/ui/FormField';
 import { MenuPanel } from '../components/ui/MenuPanel';
@@ -9,8 +9,9 @@ import { Select } from '../components/ui/Select';
 import { SelectArrow } from '../components/ui/SelectArrow';
 import { RemixIcon } from '../icons/RemixIcons';
 import { useI18n } from '../i18n/I18n';
+import { AccountOfferBadge } from './AccountOfferBadge';
 import { ModelAvatar, ProviderAvatar } from './settingsPrimitives';
-import { imageModelBadge, isOpenDesignProvider, modelFamilyKey, modelFamilyLabel, providerDisplayName, providerRank, providerReady } from './imageMenuModels';
+import { imageModelBadge, modelFamilyKey, modelFamilyLabel, providerDisplayName, providerRank, providerReady } from './imageMenuModels';
 import { isUnifiedCloudGateway } from './ProviderSetupNotice';
 
 /** Library creation outside a Studio: one model list across ready providers. */
@@ -32,9 +33,9 @@ export function GenerationModelPickers({ models, preferred, modelHeading, disabl
  * Studio creation: choose the provider, then one of its models. Providers without credentials stay listed but
  * cannot be chosen; their models remain visible so the page can ask for setup.
  */
-export function CreationModelPicker({ models, providers, selected, providerHeading, modelHeading, disabled, onChoose, onManageProviders, onConfigureProvider, appearance = 'standard', popupClassName }: {
+export function CreationModelPicker({ models, providers, selected, providerHeading, modelHeading, disabled, accountPrompt, onChoose, onManageProviders, onConfigureProvider, appearance = 'standard', popupClassName }: {
   models: Model[]; providers: ProviderState[]; selected?: Model; providerHeading?: ReactNode; modelHeading: ReactNode; disabled: boolean;
-  onChoose: (id: string) => void; onManageProviders?: () => void; onConfigureProvider?: (providerId: string) => void; appearance?: 'standard' | 'boxed'; popupClassName?: string;
+  accountPrompt?: 'sign-in' | 'upgrade'; onChoose: (id: string) => void; onManageProviders?: () => void; onConfigureProvider?: (providerId: string) => void; appearance?: 'standard' | 'boxed'; popupClassName?: string;
 }) {
   const { t } = useI18n();
   const boxed = appearance === 'boxed';
@@ -45,9 +46,16 @@ export function CreationModelPicker({ models, providers, selected, providerHeadi
   const [query, setQuery] = useState('');
   const providerIds = useMemo(() => {
     const tier = (id: string) => isOpenDesignProvider(id) ? (providerReady(providers, id) ? 0 : 1) : 2;
-    return [...new Set(models.map(model => model.provider))].sort((a, b) => (tier(a) - tier(b)) || (providerRank(a) - providerRank(b)));
-  }, [models, providers]);
+    const rank = (id: string) => accountPrompt && id === 'account' ? -1 : providerRank(id);
+    return [...new Set(models.map(model => model.provider))].sort((a, b) => (tier(a) - tier(b)) || (rank(a) - rank(b)));
+  }, [models, providers, accountPrompt]);
   const currentProvider = selected?.provider ?? providerIds[0];
+  const isLockedHostedModel = (model?: Model) => Boolean(accountPrompt && model && isOpenDesignProvider(model.provider) && !isModelRunnableOnProvider(model, providers));
+  const lockedLabel = accountPrompt ? t(accountPrompt === 'sign-in' ? 'Plus and above' : 'Requires upgrade to Plus') : undefined;
+  const selectedLocked = selected ? isLockedHostedModel(selected) : Boolean(accountPrompt && currentProvider && isOpenDesignProvider(currentProvider));
+  const accountLabel = selectedLocked ? lockedLabel : undefined;
+  const signInStatus = accountPrompt === 'sign-in' && currentProvider === 'account' ? t('Signed out') : undefined;
+  const accountBadge = accountLabel && <AccountOfferBadge label={accountLabel} appearance="compact" />;
   const providerModels = models.filter(model => model.provider === currentProvider);
   const needle = query.trim().toLowerCase();
   const matches = (...texts: string[]) => !needle || texts.some(text => text.toLowerCase().includes(needle));
@@ -65,8 +73,8 @@ export function CreationModelPicker({ models, providers, selected, providerHeadi
       <RemixIcon name="settings-3-line" size={15} /><span>{t(unifiedCloudOnly ? 'Model gateway' : 'Manage providers & API keys')}</span>
     </Button>
   </footer>;
-  const trigger = (label: string, content: ReactNode) => {
-    const props = { className: 'om-picker-trigger', disabled, 'aria-label': label };
+  const trigger = (label: string, content: ReactNode, description?: string) => {
+    const props = { className: 'om-picker-trigger', disabled, 'aria-label': label, 'aria-description': description };
     return boxed ? <FieldTrigger {...props}>{content}<SelectArrow /></FieldTrigger>
       : <Button variant="plain" {...props}>{content}<RemixIcon name="arrow-down-s-line" size={15} /></Button>;
   };
@@ -75,7 +83,7 @@ export function CreationModelPicker({ models, providers, selected, providerHeadi
   const chooseProvider = (providerId: string) => {
     const candidates = models.filter(model => model.provider === providerId);
     const same = selected && candidates.find(model => modelFamilyKey(model) === modelFamilyKey(selected));
-    const next = same ?? candidates[0];
+    const next = same ?? candidates.find(model => isModelRunnableOnProvider(model, providers)) ?? candidates[0];
     if (next && next.id !== selected?.id) onChoose(next.id);
   };
   const visibleProviders = providerIds.filter(id => matches(providerName(id), id));
@@ -85,7 +93,8 @@ export function CreationModelPicker({ models, providers, selected, providerHeadi
     trigger={trigger(t('Provider'), <>
       <ProviderAvatar name={providerName(currentProvider)} provider={{ id: currentProvider, custom: selected?.source === 'custom' }} />
       <span className="om-picker-trigger-label" data-placeholder={!currentReady || undefined}>{providerName(currentProvider)}</span>
-    </>)}>
+      {signInStatus && <span className="om-badge">{signInStatus}</span>}
+    </>, signInStatus)}>
     {providerIds.length > 5 && search(t('Filter providers…'), t('Filter providers'))}
     <div className="om-picker-list" role="listbox" aria-label={t('Provider')}>
       {visibleProviders.length === 0 && <p className="om-muted om-picker-empty">{t('No matching providers')}</p>}
@@ -98,7 +107,7 @@ export function CreationModelPicker({ models, providers, selected, providerHeadi
             ? 'Unavailable'
             : 'API key required';
         return <div key={id} className="om-picker-provider-row" data-ready={ready || undefined}>
-          <Button variant="plain" role="option" aria-selected={chosen} disabled={!ready} className="om-nav-item om-picker-option"
+          <Button variant="plain" role="option" aria-selected={chosen} disabled={!ready && !(accountPrompt && isOpenDesignProvider(id))} className="om-nav-item om-picker-option"
             onClick={() => { close(); chooseProvider(id); }}>
             <ProviderAvatar name={providerName(id)} provider={{ id, custom: models.some(model => model.provider === id && model.source === 'custom') }} />
             <span className="om-picker-option-copy">
@@ -122,18 +131,21 @@ export function CreationModelPicker({ models, providers, selected, providerHeadi
     aria-label={t('Generation model')} tooltip={selected ? label(selected) : undefined} className={popupClass} renderPanel={menuPanel}
     trigger={trigger(t('Generation model'), selected ? <>
       <ModelAvatar name={label(selected)} modelId={selected.modelId} provider={{ id: selected.provider, custom: selected.source === 'custom' }} />
-      <span className="om-picker-trigger-label">{label(selected)}</span>
-    </> : <span className="om-picker-trigger-label" data-placeholder>{t('Choose model')}</span>)}>
+      <span className="om-picker-trigger-label">{label(selected)}</span>{accountBadge}
+    </> : <span className="om-picker-trigger-label" data-placeholder>{t('Choose model')}</span>, accountLabel)}>
     {providerModels.length > 6 && search(t('Search models…'), t('Search models'))}
     <div className="om-picker-list" role="listbox" aria-label={t('Generation model')}>
       {visibleModels.length === 0 && <p className="om-muted om-picker-empty">{t('No matching models')}</p>}
       {visibleModels.map(model => {
         const chosen = model.id === selected?.id, badge = imageModelBadge(model);
+        const rowAccountBadge = isLockedHostedModel(model) && lockedLabel
+          ? <AccountOfferBadge label={lockedLabel} appearance="compact" />
+          : undefined;
         return <Button key={model.id} variant="plain" role="option" aria-selected={chosen} className="om-nav-item om-picker-option" data-ready={currentReady || undefined}
           onClick={() => { close(); if (!chosen) onChoose(model.id); }}>
           <ModelAvatar name={label(model)} modelId={model.modelId} provider={{ id: model.provider, custom: model.source === 'custom' }} />
           <span className="om-picker-option-copy"><strong>{label(model)}</strong></span>
-          {badge && <span className="om-image-menu-badge" data-tone={badge === 'New' ? 'new' : 'top'}>{t(badge)}</span>}
+          {rowAccountBadge || (badge && <span className="om-image-menu-badge" data-tone={badge === 'New' ? 'new' : 'top'}>{t(badge)}</span>)}
           {chosen && <RemixIcon name="check-line" size={15} />}
         </Button>;
       })}
@@ -141,12 +153,12 @@ export function CreationModelPicker({ models, providers, selected, providerHeadi
   </Popover>;
 
   if (unifiedCloudOnly) {
-    return <div className="om-generation-pickers">
+    return <div className="om-generation-pickers" data-account-guide={accountLabel ? true : undefined}>
       <div className="om-generation-picker">{modelHeading}{modelPicker}</div>
     </div>;
   }
 
-  return <div className="om-generation-pickers" data-paired>
+  return <div className="om-generation-pickers" data-paired data-account-guide={accountLabel ? true : undefined}>
     <div className="om-generation-picker">{providerHeading ?? <span className="om-eyebrow">{t('Provider')}</span>}{providerPicker}</div>
     <div className="om-generation-picker">{modelHeading}{modelPicker}</div>
   </div>;

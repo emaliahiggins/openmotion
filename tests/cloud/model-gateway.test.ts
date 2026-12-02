@@ -1252,4 +1252,76 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
     );
     assert.ok(seenBillingUrls.some((u) => u.includes('workspaceId=ext-ws-plus')));
   });
+
+  it('exposes entitledModelIds on /models/status and merges live Go-entitled models with locked previews on /models/catalog', async () => {
+    const { isModelRunnableOnProvider } = await import('../../shared/gateway.ts');
+    type SharedModel = import('../../shared/gateway.ts').Model;
+    type SharedProviderState = import('../../shared/gateway.ts').ProviderState;
+
+    const config = makeGatewayConfig({ OPENDESIGN_CONSOLE_URL: 'https://console.example.test' });
+    const authStore = new InMemoryAuthStore();
+    const goWs = authStore.seedWorkspace({ role: 'owner', name: 'Go Workspace' });
+    const goSession = await createBrowserSession(authStore, { userId: goWs.user.id, workspaceId: goWs.workspace.id });
+
+    const goGateway = new OpenDesignModelGateway({
+      apiUrl: 'https://amr-api.open-design.ai',
+      linkUrl: 'https://amr-link.open-design.ai',
+      internalToken: 'test-token',
+      billingSyncEnabled: false,
+      fetcher: async () =>
+        new Response(
+          JSON.stringify({
+            models: [
+              {
+                model: 'magi-2',
+                label: 'Magi-2',
+                kind: 'video',
+                enabled: true,
+                max_input_images: 1,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+    goGateway.getBillingSummary = async () => ({
+      plan: 'go',
+      mediaEntitlement: 'not-included',
+      hasBalance: true,
+    });
+
+    const app = new Hono<AuthEnv>();
+    app.use('/motion-api/*', createAuthMiddleware({ config, store: authStore }));
+    app.route('/motion-api/models', createModelRoutes({ gateway: goGateway, authStore }));
+
+    const [statusRes, catalogRes] = await Promise.all([
+      app.request('/motion-api/models/status', {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${goSession.token}` },
+      }),
+      app.request('/motion-api/models/catalog', {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${goSession.token}` },
+      }),
+    ]);
+    assert.equal(statusRes.status, 200);
+    assert.equal(catalogRes.status, 200);
+
+    const statusBody = (await statusRes.json()) as { providers: SharedProviderState[] };
+    const catalogBody = (await catalogRes.json()) as { models: SharedModel[] };
+
+    assert.equal(statusBody.providers[0].id, 'opendesign');
+    assert.equal(statusBody.providers[0].available, true);
+    assert.equal(statusBody.providers[0].mediaEntitlement, 'not-included');
+    assert.deepEqual(statusBody.providers[0].entitledModelIds, ['opendesign:magi-2']);
+
+    const liveMagi = catalogBody.models.find((m) => m.id === 'opendesign:magi-2');
+    const previewSeedance = catalogBody.models.find((m) => m.id === 'opendesign:doubao-seedance-2-5-260628');
+    const previewImage = catalogBody.models.find((m) => m.modality === 'image');
+    assert.ok(liveMagi && liveMagi.source === 'live');
+    assert.ok(previewSeedance && previewSeedance.source === 'builtin');
+    assert.ok(previewImage && previewImage.source === 'builtin');
+
+    assert.equal(isModelRunnableOnProvider(liveMagi, statusBody.providers), true);
+    assert.equal(isModelRunnableOnProvider(previewSeedance, statusBody.providers), false);
+    assert.equal(isModelRunnableOnProvider(previewImage, statusBody.providers), false);
+  });
 });
