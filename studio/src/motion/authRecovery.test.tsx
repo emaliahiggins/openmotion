@@ -86,6 +86,7 @@ describe('authRecovery (A01 / A03)', () => {
     const loginNavUrl = new URL(String(onLoginNavigate.mock.calls[0]?.[0] ?? ''), 'https://cloud.example.test');
     expect(loginNavUrl.pathname).toBe('/auth/login');
     expect(loginNavUrl.searchParams.get('returnTo')).toBe('/?templates=1&template=tpl-hero');
+    expect(loginNavUrl.searchParams.get('hook_id')).toBe('session_expired_401');
     expect(loginNavUrl.searchParams.get('device_id')).toBeTruthy();
     expect(window.localStorage.getItem(HOME_DRAFT_STORAGE_KEY)).toBe('My unsaved prompt');
     expect(readAuthPendingDraft()?.idempotencyKey).toBe(savedDraft.idempotencyKey);
@@ -168,6 +169,14 @@ describe('authRecovery (A01 / A03)', () => {
     });
 
     // 1. Fresh guest without any draft -> localized guest sign-in prompt (no English, no expired session, no draft claim).
+    const onGuestLogin = vi.fn();
+    await act(async () => {
+      root.render(
+        <I18nProvider initialLocale="zh-CN">
+          <AuthRecoveryNotice onLoginNavigate={onGuestLogin} />
+        </I18nProvider>,
+      );
+    });
     await act(async () => {
       notifyAuthRecovery({
         kind: 'auth_required',
@@ -182,6 +191,12 @@ describe('authRecovery (A01 / A03)', () => {
     expect(banner.textContent).not.toContain('Your session has expired');
     expect(banner.textContent).not.toContain('草稿');
     expect(banner.textContent).toContain('使用 OpenDesign 登录');
+    const guestSignInBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('使用 OpenDesign 登录'))!;
+    await act(async () => guestSignInBtn.click());
+    expect(onGuestLogin).toHaveBeenCalledTimes(1);
+    const guestLoginUrl = new URL(String(onGuestLogin.mock.calls[0]?.[0] ?? ''), 'https://cloud.example.test');
+    expect(guestLoginUrl.pathname).toBe('/auth/login');
+    expect(guestLoginUrl.searchParams.get('hook_id')).toBe('header_signin');
 
     // 2. Fresh guest WITH a preserved studio draft -> mentions preserved input in Chinese.
     savePersistedStudioDraft('design/text-to-image', { modality: 'image', prompt: 'sunset neon skyline', references: [] });

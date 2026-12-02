@@ -122,17 +122,21 @@ describe('shared/game-static-play contract & helpers', () => {
     const first = prepareStaticPlayHtml(raw);
     assert.equal(first.injectedViewport, true);
     assert.equal(first.injectedTouchGuard, true);
+    assert.equal(first.injectedReadySignal, true);
     assert.equal(first.injectedCocosGuard, true);
 
     const html1 = first.html.toString('utf8');
     assert(html1.includes('name="viewport"'));
     assert(html1.includes('data-om-static-touch-guard="1"'));
+    assert(html1.includes('data-om-game-ready-signal="1"'));
+    assert(html1.includes("type:'openmotion:game-ready'"));
     assert(html1.includes('data-om-cocos-chunk-guard="1"'));
 
     // Second pass must be a strict no-op (byte-identical)
     const second = prepareStaticPlayHtml(first.html);
     assert.equal(second.injectedViewport, false);
     assert.equal(second.injectedTouchGuard, false);
+    assert.equal(second.injectedReadySignal, false);
     assert.equal(second.injectedCocosGuard, false);
     assert.deepEqual(second.html, first.html);
   });

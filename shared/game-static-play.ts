@@ -426,6 +426,8 @@ const MOBILE_VIEWPORT_META =
 const MOBILE_TOUCH_STYLE =
   '<style data-om-static-touch-guard="1">html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}</style>';
 
+const GAME_READY_SIGNAL_SCRIPT = `<script data-om-game-ready-signal="1">(function(){if(typeof window==='undefined'||window.parent===window)return;var sent=false;function emit(){if(sent)return;sent=true;try{window.parent.postMessage({type:'openmotion:game-ready'},'*');}catch(e){}}if(document.readyState==='complete'){emit();}else{window.addEventListener('load',emit,{once:true});}})();</script>`;
+
 function insertAfterHeadOpen(html: string, snippet: string): string {
   if (/<head\b[^>]*>/i.test(html)) {
     return html.replace(/<head\b[^>]*>/i, match => `${match}\n${snippet}`);
@@ -449,11 +451,13 @@ export function prepareStaticPlayHtml(rawHtml: string | Buffer): {
   injectedViewport: boolean;
   injectedCocosGuard: boolean;
   injectedTouchGuard: boolean;
+  injectedReadySignal: boolean;
 } {
   let html = Buffer.isBuffer(rawHtml) ? rawHtml.toString('utf8') : rawHtml;
   let injectedViewport = false;
   let injectedCocosGuard = false;
   let injectedTouchGuard = false;
+  let injectedReadySignal = false;
 
   if (!/<meta\b[^>]*\bname=["']viewport["']/i.test(html)) {
     html = insertAfterHeadOpen(html, MOBILE_VIEWPORT_META);
@@ -467,6 +471,15 @@ export function prepareStaticPlayHtml(rawHtml: string | Buffer): {
       html = insertAfterHeadOpen(html, MOBILE_TOUCH_STYLE);
     }
     injectedTouchGuard = true;
+  }
+
+  if (!html.includes('data-om-game-ready-signal')) {
+    if (/<\/head>/i.test(html)) {
+      html = html.replace(/<\/head>/i, `${GAME_READY_SIGNAL_SCRIPT}\n</head>`);
+    } else {
+      html = insertAfterHeadOpen(html, GAME_READY_SIGNAL_SCRIPT);
+    }
+    injectedReadySignal = true;
   }
 
   if (!html.includes('data-om-cocos-chunk-guard')) {
@@ -483,6 +496,7 @@ export function prepareStaticPlayHtml(rawHtml: string | Buffer): {
     injectedViewport,
     injectedCocosGuard,
     injectedTouchGuard,
+    injectedReadySignal,
   };
 }
 

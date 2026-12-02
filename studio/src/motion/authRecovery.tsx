@@ -40,6 +40,13 @@ export interface AuthRecoveryNoticeProps {
  * - After returning from login with a preserved pending draft: lets the user resume once
  *   using the exact saved idempotency key so at most one project is created.
  */
+function isRecoverySessionExpired(recovery: AuthRecoveryDetail | null): boolean {
+  if (!recovery) return false;
+  return recovery.sessionExpired !== undefined
+    ? recovery.sessionExpired
+    : /session expired|revoked/i.test(recovery.message) || hadAuthenticatedSession();
+}
+
 export function AuthRecoveryNotice({
   signedIn = true,
   onRetry,
@@ -111,7 +118,8 @@ export function AuthRecoveryNotice({
         projectId: pendingDraft?.projectId,
       });
     }
-    const url = buildLoginUrl(targetReturnTo, { hookId: 'session_expired_401' });
+    const hookId = isRecoverySessionExpired(recovery) ? 'session_expired_401' : 'header_signin';
+    const url = buildLoginUrl(targetReturnTo, { hookId });
     if (onLoginNavigate) {
       onLoginNavigate(url);
     } else if (isDesktopApp()) {
@@ -153,10 +161,7 @@ export function AuthRecoveryNotice({
 
   if (recovery) {
     const isUnavailable = recovery.kind === 'auth_unavailable';
-    const isSessionExpired =
-      recovery.sessionExpired !== undefined
-        ? recovery.sessionExpired
-        : /session expired|revoked/i.test(recovery.message) || hadAuthenticatedSession();
+    const isSessionExpired = isRecoverySessionExpired(recovery);
     const hasDraft = hasPreservedUnsavedDraft(recovery, pendingDraft);
     const noticeMessage = isUnavailable
       ? t('Temporarily unable to verify your login status. Your session and drafts are preserved — please retry shortly.')
