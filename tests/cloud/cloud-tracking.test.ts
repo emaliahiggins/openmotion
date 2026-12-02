@@ -26,6 +26,7 @@ import {
 } from '../../src/cloud-tracking.ts';
 import { createApiApp, type ApiEventBusPort, type ApiQueuesPort } from '../../src/entrypoints/api.ts';
 import { McpToolDispatcher } from '../../src/mcp/tool-dispatcher.ts';
+import { createOrCloneProject } from '../../src/services/project-creation.ts';
 import type { AuthContext } from '../../src/contracts/auth.ts';
 import type { AuthStore } from '../../src/auth/store.ts';
 import { createBrowserSession } from '../../src/auth/session.ts';
@@ -713,6 +714,7 @@ test('createCloudTracking dual-writes all OPEND-5807 P0-2 server & worker result
     'task_accepted',
     'export_result',
     'task_terminal',
+    'mcp_tool_started',
     'mcp_tool_finished',
   ];
   for (const name of expectedNames) {
@@ -745,9 +747,16 @@ test('createCloudTracking dual-writes all OPEND-5807 P0-2 server & worker result
   assert.equal(verification?.properties.check_code, 'full-decode');
   assert.equal(verification?.properties.verification_reason, 'decoder_error');
 
+  const mcpStartedEvents = sinks.posthogEvents.filter((ev) => ev.event === 'mcp_tool_started');
   const mcpEvents = sinks.posthogEvents.filter((ev) => ev.event === 'mcp_tool_finished');
+  assert.equal(mcpStartedEvents.length, 1);
   assert.equal(mcpEvents.length, 1);
+  assert.equal(mcpStartedEvents[0]?.properties.call_id, mcpEvents[0]?.properties.call_id);
+  assert.equal(mcpStartedEvents[0]?.properties.tool_name, 'motion_list_templates');
+  assert.equal(mcpStartedEvents[0]?.properties.caller_surface, 'external_mcp');
+  assert.equal(mcpStartedEvents[0]?.properties.accepted, true);
   assert.equal(mcpEvents[0]?.properties.tool_name, 'motion_list_templates');
+  assert.equal(mcpEvents[0]?.properties.caller_surface, 'external_mcp');
   assert.equal(mcpEvents[0]?.properties.accepted, true);
   assert.equal(mcpEvents[0]?.properties.outcome, 'success');
 });
@@ -1473,6 +1482,98 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     assert.equal(creates[0].properties.creation_route, 'template');
     assert.equal(creates[0].properties.effect_status, 'applied');
     assert.equal(creates[1].properties.outcome, 'failure');
+    assert.equal(creates[1].properties.effect_status, 'not_applied');
+    assert.equal(creates[1].properties.error_code, 'INVALID_ARGUMENT');
+  });
+
+  it('exercises createOrCloneProject producer boundary for success, replay skip, and failure', async () => {
+    const sent: Array<{ batch: Array<{ event: string; properties: Record<string, unknown> }> }> = [];
+    const tracker = createCloudTracking(
+      '0.0.1-test',
+      {
+        OPENMOTION_TRACKING_ENABLED: '1',
+        OPENMOTION_POSTHOG_TOKEN: 'phc_test_token_1234567890',
+        OPENMOTION_POSTHOG_HOST: 'https://us.i.posthog.com',
+        OPENMOTION_TRACKING_ENV: 'test',
+        OPENMOTION_TRACKING_TEST_RUN_ID: crypto.randomUUID(),
+      },
+      {
+        posthogFetch: async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body ?? '{}')));
+          return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+        },
+      },
+    );
+
+    const auth: AuthContext = {
+      workspaceId: crypto.randomUUID(),
+      userId: crypto.randomUUID(),
+      appUserId: 'usr_create_boundary',
+      role: 'owner',
+      scopes: ['projects:write'],
+      authMode: 'oidc',
+      authMethod: 'session_cookie',
+      entry: 'web',
+    };
+    const createdProjectId = crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
+    const reqId = crypto.randomUUID();
+    let callCount = 0;
+    const workspace = {
+      createProject: async () => {
+        callCount++;
+        return {
+          projectId: createdProjectId,
+          sessionId,
+          title: 'Demo',
+          revision: 'rev-1',
+          versionId: crypto.randomUUID(),
+          versionNumber: 1,
+          replayed: callCount > 1,
+          id: createdProjectId,
+          files: [],
+          activeId: createdProjectId,
+        } as never;
+      },
+    };
+
+    const first = await createOrCloneProject({ workspace, cloudTracking: tracker }, auth, {
+      title: 'Demo',
+      projectType: 'natural_language',
+      requestId: reqId,
+    });
+    assert.equal(first.replayed, false);
+
+    // Replayed call through createOrCloneProject must not emit a duplicate project_create_result.
+    const second = await createOrCloneProject({ workspace, cloudTracking: tracker }, auth, {
+      title: 'Demo',
+      projectType: 'natural_language',
+      requestId: reqId,
+    });
+    assert.equal(second.replayed, true);
+
+    // Validation failure before persistence must report failure + not_applied.
+    await assert.rejects(
+      () =>
+        createOrCloneProject({ workspace, cloudTracking: tracker }, auth, {
+          projectType: 'template',
+          requestId: crypto.randomUUID(),
+        }),
+      /templateId is required/,
+    );
+
+    await tracker.flush({ timeoutMs: 2000 });
+    await tracker.shutdown({ timeoutMs: 1000 });
+
+    const creates = sent.flatMap((b) => b.batch).filter((e) => e.event === 'project_create_result');
+    assert.equal(creates.length, 2);
+    assert.equal(creates[0].properties.outcome, 'success');
+    assert.equal(creates[0].properties.project_id, createdProjectId);
+    assert.equal(creates[0].properties.operation_id, reqId);
+    assert.equal(creates[0].properties.creation_route, 'natural_language');
+    assert.equal(creates[0].properties.effect_status, 'applied');
+    assert.equal(creates[1].properties.outcome, 'failure');
+    assert.equal(creates[1].properties.creation_route, 'template');
     assert.equal(creates[1].properties.effect_status, 'not_applied');
     assert.equal(creates[1].properties.error_code, 'INVALID_ARGUMENT');
   });
