@@ -16,6 +16,7 @@ import { MotionIcon } from '../icons';
 import { isDeferredP2Error } from '../p2Deferred';
 import { projectHref } from '../workspaceRouting';
 import { GameAgentLaunchModal, type GameAgentLaunchTarget } from './GameAgentLaunchModal';
+import { GameLandingHero, type GameHeroTheme } from './GameLandingHero';
 import {
   bundledGames,
   communityBriefFor,
@@ -78,10 +79,18 @@ export function GameStudio({
   const [style, setStyle] = useState<GameStyle | null>(null);
   const [setting, setSetting] = useState<GameSetting | null>(null);
   const [multiplayer, setMultiplayer] = useState(false);
-  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('landscape');
+  // New briefs start on the landing's money-making mode: a portrait playable ad, as in OpenGame.
+  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('portrait');
   // Portrait games default to a playable ad; it is single-player, so it and Multiplayer switch each other off.
   const [playableAd, setPlayableAd] = useState(true);
   const adBuild = orientation === 'portrait' && playableAd;
+  // The landing's "Money games | Viral game" switch follows (and sets) the playable-ad build.
+  const heroTheme: GameHeroTheme = adBuild ? 'money' : 'epic';
+  const switchHeroTheme = (next: GameHeroTheme) => {
+    if (next === heroTheme) return;
+    if (next === 'money') { setOrientation('portrait'); setPlayableAd(true); setMultiplayer(false); }
+    else setPlayableAd(false);
+  };
   const [prompt, setPrompt] = useState('');
   const [menu, setMenu] = useState<Menu>('genre');
   const [submitting, setSubmitting] = useState(false);
@@ -269,7 +278,6 @@ export function GameStudio({
   const opened = openId ? all.find(game => game.id === openId) ?? null : null;
   const openedTitle = opened ? (opened.i18n?.[locale]?.title ?? opened.title) : null;
   useRouteDocumentTitle(openedTitle ? `${openedTitle} · ${t('Game Studio')} — OpenDesign` : `${t('Game Studio')} — OpenDesign`);
-  const fanned = all.filter(game => game.source !== 'mine' && game.status === 'published' && coverUrl(game)).slice(0, 5);
   const topEarningCount = useMemo(
     () => all.filter(game => game.source !== 'mine' && game.status === 'published' && isTopEarningGame(game)).length,
     [all],
@@ -311,12 +319,13 @@ export function GameStudio({
     <div className="om-game-composer" data-mode={mode} onFocus={() => mode === 'dock' && setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
       {mode === 'dock' && <IconButton variant="ghost" className="motion-icon-button om-game-dock-toggle" aria-expanded={expanded} aria-label={expanded ? t('Collapse') : t('Expand')}
         onClick={() => { setToggled(!expanded); if (expanded) { setFocused(false); setMenu('genre'); input.current?.blur(); } }} icon={<RemixIcon name="arrow-down-s-line" className={expanded ? undefined : 'rotate-180'} size={18} />} />}
-      <div className="om-game-options" role="group" aria-label={menu === 'genre' ? t('Genre') : menu === 'style' ? t('Style') : t('Setting')} data-menu={menu} data-collapsed={mode === 'dock' && !expanded}>
+      {/* On the landing the genre figures above the composer pick the genre, so only Style and Setting open here. */}
+      {!(mode === 'hero' && menu === 'genre') && <div className="om-game-options" role="group" aria-label={menu === 'genre' ? t('Genre') : menu === 'style' ? t('Style') : t('Setting')} data-menu={menu} data-collapsed={mode === 'dock' && !expanded}>
         {options.map(option => <Button key={option.id} variant="plain" className="om-game-option" aria-pressed={option.selected} onClick={option.pick}>
           {option.cover !== undefined && <span className="om-game-option-art">{option.cover && <img src={option.cover} alt="" />}</span>}
           <span>{option.label}</span>
         </Button>)}
-      </div>
+      </div>}
       <div className="om-game-input">
         <textarea ref={mode === 'hero' ? input : undefined} rows={3} maxLength={5000} value={prompt} placeholder={t(genrePlaceholders[genre ?? 'none'])} aria-label={t('Describe your game')}
           onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} />
@@ -331,7 +340,7 @@ export function GameStudio({
             {(['landscape', 'portrait'] as const).map(id => <Button key={id} variant="plain" role="radio" className="om-game-ratio-option" aria-checked={orientation === id} onClick={() => { if (id === 'portrait' && orientation !== 'portrait') { setPlayableAd(true); setMultiplayer(false); } setOrientation(id); }}>
               <RemixIcon name={id === 'portrait' ? 'smartphone-line' : 'computer-line'} size={15} />{t(id === 'portrait' ? 'Portrait' : 'Landscape')}</Button>)}
           </span>
-          {orientation === 'portrait' && <label className="om-game-switch"><input type="checkbox" role="switch" checked={playableAd} onChange={event => { setPlayableAd(event.target.checked); if (event.target.checked) setMultiplayer(false); }} /><span aria-hidden="true" />{t('Playable ad')}</label>}
+          {mode === 'dock' && orientation === 'portrait' && <label className="om-game-switch"><input type="checkbox" role="switch" checked={playableAd} onChange={event => { setPlayableAd(event.target.checked); if (event.target.checked) setMultiplayer(false); }} /><span aria-hidden="true" />{t('Playable ad')}</label>}
           {cloudHostedGames && <label className="om-game-switch"><input type="checkbox" role="switch" checked={multiplayer && !adBuild} onChange={event => { setMultiplayer(event.target.checked); if (event.target.checked) setPlayableAd(false); }} /><span aria-hidden="true" />{t('Multiplayer')}</label>}
           <IconButton variant="ghost" className="om-game-send" aria-label={t('Start building')} disabled={!brief || submitting} onClick={() => void submit()}
             icon={<RemixIcon name={submitting ? 'loader-4-line' : 'arrow-up-line'} size={18} />} />
@@ -372,12 +381,7 @@ export function GameStudio({
         </div>
       </div>
 
-      <section className="om-game-showcase" aria-label={t('Game Studio')}>
-        <div className="om-game-fan">{fanned.map((game, index) => <Button key={game.id} variant="plain" className="om-game-fan-card" data-slot={index} aria-label={t('Play {title}', { title: game.title })} onClick={() => open(game)}>
-          {coverUrl(game) && <img src={coverUrl(game)!} alt="" />}<span className="om-game-fan-label">{t(genreLabels[game.genre] ?? game.genre)}</span>
-        </Button>)}</div>
-        <h1 className="om-game-headline">{t('Create your own game in minutes')}</h1>
-      </section>
+      <GameLandingHero theme={heroTheme} onThemeChange={switchHeroTheme} genre={genre} onGenreChange={setGenre} />
 
       <section ref={hero} className="om-game-hero" aria-label={t('Describe your game')}>
         {cloudHostedGames && deferred ? (
