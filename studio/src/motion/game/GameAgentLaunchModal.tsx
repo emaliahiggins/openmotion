@@ -3,6 +3,8 @@ import { Button } from 'open-design-ui/button';
 import { IconButton } from 'open-design-ui/icon-button';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameCard, GameGenre, GameSetting, GameStyle } from '../../../../shared/game-contract';
+import { StudioToastViewport } from '../../components/StudioToastViewport';
+import { useToast } from '../../hooks/useToast';
 import { useI18n } from '../../i18n/I18n';
 import { RemixIcon } from '../../icons/RemixIcons';
 import { copyTextToClipboard } from '../../utils/clipboard';
@@ -87,11 +89,13 @@ export function GameAgentLaunchModal({
 }) {
   const { t, locale } = useI18n();
   const promptLocale: PromptLocale = locale === 'zh-CN' ? 'zh-CN' : 'en';
+  const fallbackToast = useToast();
   const { info } = useIntegrationInfo();
   const [clientId, setClientId] = useState<GameMcpClientId>(initialClient);
   const [customNotes, setCustomNotes] = useState('');
   const [clipboardFallback, setClipboardFallback] = useState<string | null>(null);
   const fallbackRef = useRef<HTMLTextAreaElement>(null);
+  const clientsListRef = useRef<HTMLDivElement>(null);
 
   const endpoints = useMemo(() => resolveGameMcpEndpoints(info), [info]);
   const configs = useMemo(() => buildGameClientConfigs(info, promptLocale), [info, promptLocale]);
@@ -153,6 +157,13 @@ export function GameAgentLaunchModal({
   useEffect(() => {
     setClipboardFallback(null);
   }, [clientId, target]);
+
+  useEffect(() => {
+    const activeTab = clientsListRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (activeTab && typeof activeTab.scrollIntoView === 'function') {
+      activeTab.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+  }, [clientId]);
 
   useEffect(() => {
     if (clipboardFallback && fallbackRef.current) {
@@ -220,13 +231,21 @@ export function GameAgentLaunchModal({
     });
   };
 
+  const notifyToast = (message: string, tone: 'info' | 'error') => {
+    if (onNotify) {
+      onNotify(message, tone);
+      return;
+    }
+    fallbackToast.showToast(message, tone, 'feedback');
+  };
+
   /** Always write to clipboard FIRST, then launch protocol URI when requested. */
   const executePromptAction = async (mode: 'copy' | 'copy_and_open') => {
     const copied = await copyTextToClipboard(prompt);
     if (!copied) {
       setClipboardFallback(prompt);
       reportCopyOrLaunch(mode, 'fallback_manual');
-      onNotify?.(t('Clipboard access was blocked. Select and copy the prompt below.'), 'error');
+      notifyToast(t('Clipboard access was blocked. Select and copy the prompt below.'), 'error');
       return;
     }
 
@@ -234,17 +253,17 @@ export function GameAgentLaunchModal({
     if (mode === 'copy_and_open' && launchAction) {
       triggerProtocolUri(launchAction.uri);
       if (launchAction.degradedToEmptySession) {
-        onNotify?.(
+        notifyToast(
           t('Prompt copied to clipboard. Because it exceeds {limit} characters, an empty session was opened — press Cmd/Ctrl+V to paste.', { limit: MAX_PROTOCOL_PROMPT_CHARS }),
           'info',
         );
       } else {
-        onNotify?.(t('Prompt copied and client launch triggered. If the app did not open, paste directly in your Agent.'), 'info');
+        notifyToast(t('Prompt copied and client launch triggered. If the app did not open, paste directly in your Agent.'), 'info');
       }
       reportCopyOrLaunch('copy_and_open', 'success');
       return;
     }
-    onNotify?.(t('Prompt copied to clipboard. Paste it into your local Agent.'), 'info');
+    notifyToast(t('Prompt copied to clipboard. Paste it into your local Agent.'), 'info');
     reportCopyOrLaunch('copy', 'success');
   };
 
@@ -257,16 +276,16 @@ export function GameAgentLaunchModal({
       entrySource: target.kind === 'connect' ? target.entrySource : 'modal',
       outcome: 'success',
     });
-    onNotify?.(t('Cursor MCP install prompt triggered. Confirm the installation in Cursor.'), 'info');
+    notifyToast(t('Cursor MCP install prompt triggered. Confirm the installation in Cursor.'), 'info');
   };
 
   const handleCopyConfig = async (snippet: string, label: string) => {
     const ok = await copyTextToClipboard(snippet);
     if (ok) {
-      onNotify?.(t('{label} copied to clipboard.', { label }), 'info');
+      notifyToast(t('{label} copied to clipboard.', { label }), 'info');
     } else {
       setClipboardFallback(snippet);
-      onNotify?.(t('Clipboard access was blocked. Select and copy the text below.'), 'error');
+      notifyToast(t('Clipboard access was blocked. Select and copy the text below.'), 'error');
     }
   };
 
@@ -293,6 +312,7 @@ export function GameAgentLaunchModal({
         <Dialog.Backdrop className="om-game-launch-backdrop" />
         <Dialog.Popup
           className="om-game-launch-dialog"
+          data-feedback-modal=""
           data-testid="game-agent-launch-modal"
           aria-label={modalTitle}
           onKeyDown={event => event.stopPropagation()}
@@ -333,7 +353,7 @@ export function GameAgentLaunchModal({
               </div>
             )}
 
-            <div className="om-game-launch-clients" role="tablist" aria-label={t('Choose your local Agent')}>
+            <div ref={clientsListRef} className="om-game-launch-clients" role="tablist" aria-label={t('Choose your local Agent')}>
               {gameMcpClients.map(client => (
                 <Button
                   key={client.id}
@@ -360,7 +380,7 @@ export function GameAgentLaunchModal({
                   <span>{t('Claude Desktop cannot write local game files by default')}</span>
                 </div>
                 <span>
-                  {t('Stage 1 builds and previews playable games in your local workspace directory. We recommend switching to Codex, Claude Code, or Cursor for full local disk write support.')}
+                  {t('OpenGame builds and previews playable games in your local workspace directory. We recommend switching to Codex, Claude Code, or Cursor for full local disk write support.')}
                 </span>
                 <div className="om-game-launch-warning-actions">
                   <Button type="button" variant="plain" className="om-game-launch-cta-secondary" onClick={() => setClientId('codex')}>
@@ -701,6 +721,7 @@ export function GameAgentLaunchModal({
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
+      {!onNotify && <StudioToastViewport {...fallbackToast} />}
     </Dialog.Root>
   );
 }

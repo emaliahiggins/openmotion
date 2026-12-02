@@ -7,7 +7,7 @@ import { Popover } from '../components/ui/Popover';
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { creativeStudios, studioIconTone, mediaLabels, sceneDestination, scenesForStudio, type StudioDestination } from './creativeStudios';
-import { mcpClients, type McpClient } from './mcpClients';
+import { mcpClients, gameMcpClients, type McpClient } from './mcpClients';
 import { useMediaCatalog } from './useMediaCatalog';
 import { destinationTarget, reportCreativeClick, type CreativePage, type CreativeTarget } from './exploreTracking';
 import type { SoundTabId } from './soundTabs';
@@ -61,6 +61,8 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
   const hasWorkflows = Boolean(onOpenScenario && onOpenScenarioHub);
   const gameStudioEnabled = useCloudFeatureEnabled('gameStudio');
   const designStudioEnabled = useCloudFeatureEnabled('designStudio');
+  const cloudHostedGames = useCloudFeatureEnabled('cloudHostedGames');
+  const visibleMcpClients = cloudHostedGames ? mcpClients : gameMcpClients;
   const visibleStudios = navStudios.filter(studio =>
     (gameStudioEnabled || studio.id !== 'game') && (designStudioEnabled || studio.id !== 'design'),
   );
@@ -179,7 +181,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
             {id === 'mcp' ? <>
               <h2 lang="en">{menuLabel}</h2>
               <div className="om-mcp-client-grid">
-                {mcpClients.map(client => <Button variant="plain" className="om-nav-item" key={client.id} onClick={() => { track('select_client', { ...where, client: client.id }); choose(() => onOpenPage('mcp', client.id)); }}>
+                {visibleMcpClients.map(client => <Button variant="plain" className="om-nav-item" key={client.id} onClick={() => { track('select_client', { ...where, client: client.id }); choose(() => onOpenPage('mcp', client.id)); }}>
                   <McpClientAvatar client={client} /><span>{t(client.name)}</span>
                 </Button>)}
               </div>
@@ -209,6 +211,12 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
         </div>;
   }
 
+  const isStudioCurrent = (studio: (typeof visibleStudios)[number]) => (
+    studio.surface === 'editor' ? motionActive
+      : (studio.id === 'design' && Boolean(designActive)) || (studio.id === 'cinema' && Boolean(cinemaActive))
+        || (studio.id === destination?.studio.id && !destination?.landing && !destination?.mediaTab) || studio.id === specialty?.id
+  );
+
   function item(index: number, inPanel = false) {
     if (index === 0) return <Button variant="plain" className="om-nav-item om-explore-link" aria-label={t('Explore')} title={t('Explore')}
       aria-current={currentPage === 'explore' ? 'page' : undefined} onPointerEnter={() => preloadWorkspacePage('explore')} onFocus={() => preloadWorkspacePage('explore')} onClick={() => { track('nav_explore', { navTarget: 'explore', inOverflow: inPanel }); choose(() => onOpenPage('explore')); }}>
@@ -220,9 +228,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
     </Button>;
     if (index < superAgentIndex) return splitItem(index, inPanel);
     const studio = visibleStudios[index - studioStart];
-    const isCurrent = studio.surface === 'editor' ? motionActive
-      : (studio.id === 'design' && Boolean(designActive)) || (studio.id === 'cinema' && Boolean(cinemaActive))
-        || (studio.id === destination?.studio.id && !destination?.landing && !destination?.mediaTab) || studio.id === specialty?.id;
+    const isCurrent = isStudioCurrent(studio);
     const badge = 'navBadge' in studio ? studio.navBadge : undefined;
     const badgeId = badge && studio.id !== '3d' ? navId + '-' + studio.id + (inPanel ? '-more' : '') : undefined;
     const preloadTarget = studio.surface === 'techniques' ? 'skills' : studio.id;
@@ -235,6 +241,13 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
 
   const indices = Array.from({ length: count }, (_, index) => index);
   const hidden = indices.slice(visibleCount);
+  const hasHiddenActive = hidden.some(index => {
+    if (index === 0) return currentPage === 'explore';
+    if (index === superAgentIndex) return currentPage === 'agent';
+    if (index < superAgentIndex) return Boolean(menuDestinations[index - splitStart]?.current);
+    const studio = visibleStudios[index - studioStart];
+    return Boolean(studio && isStudioCurrent(studio));
+  });
   return <nav ref={rail} className="om-creative-navigation" data-compact-actions={overflowActions ? true : undefined} aria-label={t('Creative studio')}>
     <div className="om-creative-strip" ref={strip}>
       {indices.map(index => <div key={index} data-nav-slot="" data-studio-start={index === studioStart || undefined}
@@ -253,7 +266,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
             }
             setMoreOpen(next);
           }} aria-label={t('More Studio')} className="om-selection-panel om-nav-more-panel"
-          trigger={<Button variant="plain" type="button" className="om-nav-item">{t('More Studio')}</Button>}>
+          trigger={<Button variant="plain" type="button" className="om-nav-item" data-active={hasHiddenActive ? 'true' : undefined}>{t('More Studio')}</Button>}>
           {moreOpen && (overflowActions || hidden.some(index => index < studioStart)) && <div className="om-nav-more-tools">
             {overflowActions?.(() => setMoreOpen(false))}
             {hidden.filter(index => index < studioStart).map(index => <div key={index}>{item(index, true)}</div>)}

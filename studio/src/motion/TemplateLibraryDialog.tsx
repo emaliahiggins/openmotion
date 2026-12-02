@@ -45,7 +45,7 @@ import * as tracking from './templateLibraryTracking';
 import type { DetailView, FilterAction, FilterGroup, Placement, Sort } from './templateLibraryTracking';
 import { hasDismissedLocalAgentHandoff, TemplateAiMediaPrepStrip, TemplateCopiedHandoffCard, TemplateHandoffSteps, TemplateOpenRecovery, type TemplateOpenProgress } from './TemplateHandoffInfo';
 import { useOptionalWorkspaceChrome } from './WorkspaceChromeContext';
-import { copyTextToClipboard } from '../utils/clipboard';
+import { copyTextToClipboard, copyTextWithMethod } from '../utils/clipboard';
 import { TemplateDetailReview, TemplateProductionNotes, TemplateGuideReview, TemplateReviewSpecs } from './TemplateDetailReview';
 import { templateHandoffEnabled, templateHandoffPrompt, preparedTemplateProjects, pendingTemplateProjects, rememberTemplateRequest, forgetTemplateRequest, TemplatePreparationBlockedError, findPreparedTemplate, type PreparedTemplateProject } from './templateHandoff';
 import { useAccountSummary } from './AccountSettings';
@@ -100,7 +100,6 @@ export function TemplateLibraryDialog(props: Props) {
   const cloudWeb = useCloudWebMode();
   const { account } = useAccountSummary({ eager: cloudWeb });
   const { detailOnly = false, initialTemplate } = props;
-  const [storiesPreview] = useState(() => new URLSearchParams(location.search).get('brandStoriesPreview') === '1');
   const [discoverySeed] = useState(() => Math.floor(Math.random() * 4294967296));
   const [brandStory, setBrandStory] = useState<{ series: BrandSeries; view: SeriesView } | null>(null);
   const [compareWithout, setCompareWithout] = useState('');
@@ -112,7 +111,7 @@ export function TemplateLibraryDialog(props: Props) {
   const instructionText = useRef<HTMLElement>(null), libraryShown = useRef(false);
   const [downloading, setDownloading] = useState(false);
   const [copiedHandoff, setCopiedHandoff] = useState(false);
-  const progressive = Boolean(props.inWorkspace && !detailOnly && !props.creators && !storiesPreview && props.collection !== 'black-friday');
+  const progressive = Boolean(props.inWorkspace && !detailOnly && !props.creators && props.collection !== 'top-100-brands' && props.collection !== 'black-friday');
   const { items: catalog, catalogVersion, complete, loading, error, warning, total, retry } = useTemplateLibraryCatalog(locale, props.open, progressive);
   const [limit, setLimit] = useState(libraryBatchSize);
   const [libraryQuery, setLibraryQuery] = useState(''), [sort, setSort] = useState<Sort>('recommended');
@@ -448,9 +447,9 @@ export function TemplateLibraryDialog(props: Props) {
   useTemplateImpressions(dialog, mountedKey, props.open && !preview && !brandStory, resultSet, cardSeen);
   const brandGroups = useMemo(() => groupBrandSeries(catalog), [catalog]);
   const visibleBrandGroups = useMemo(() => groupBrandSeries(visible), [visible]);
-  const insertions = useMemo(() => discoveryInsertions(visible, brandGroups, storiesPreview && !hasFilters, discoverySeed), [visible, brandGroups, storiesPreview, hasFilters, discoverySeed]);
-  const seriesCards = storiesPreview && brandsOnly
-    ? visibleBrandGroups.map((series, index) => ({ series, placement: 'top100' as const, position: index + 1, rank: index + 1 }))
+  const insertions = useMemo(() => discoveryInsertions(visible, brandGroups, complete && !hasFilters, discoverySeed), [visible, brandGroups, complete, hasFilters, discoverySeed]);
+  const seriesCards = brandsOnly
+    ? (complete ? visibleBrandGroups.map((series, index) => ({ series, placement: 'top100' as const, position: index + 1, rank: index + 1 })) : [])
     : [...insertions].map(([index, series], rank) => ({ series, placement: 'discovery' as const, position: index + rank + 1, rank: rank + 1 }));
   const seriesCardsLatest = useRef(seriesCards); seriesCardsLatest.current = seriesCards;
   const seriesSeen = (id: string) => {
@@ -463,7 +462,7 @@ export function TemplateLibraryDialog(props: Props) {
     reportSeriesCard(seriesContext(row.series, row.placement, row.position, row.rank, seriesListId, listContext()));
     return true;
   };
-  useTemplateImpressions(dialog, seriesCards.map(row => seriesId(row.series.name)).join(','), props.open && storiesPreview && !blackFriday && !preview && !brandStory, seriesListId, seriesSeen, 'data-series-id');
+  useTemplateImpressions(dialog, seriesCards.map(row => seriesId(row.series.name)).join(','), props.open && complete && !blackFriday && !preview && !brandStory, seriesListId, seriesSeen, 'data-series-id');
   const openBrand = (series: BrandSeries, element: HTMLButtonElement, placement: 'top100' | 'discovery') => {
     const row = seriesCards.find(row => row.series.name === series.name && row.placement === placement);
     if (!row) return;
@@ -622,7 +621,8 @@ export function TemplateLibraryDialog(props: Props) {
     const template = preview, view = detailView.current, attemptId = tracking.newTrackingId();
     if (template) tracking.reportUseClicked(template, submit ? 'recreate_submit' : 'recreate', view, attemptId);
     try {
-      if (!(await copyTextToClipboard(text))) throw new Error('Clipboard copy failed');
+      const method = await copyTextWithMethod(text);
+      if (!method) throw new Error('Clipboard copy failed');
       if (previewLatest.current?.id === template?.id && detailView.current?.id === view?.id) {
         setManualCopy('');
         if (!hasDismissedLocalAgentHandoff()) {
@@ -634,7 +634,7 @@ export function TemplateLibraryDialog(props: Props) {
           showToast(handoffPreview ? t(submit ? 'Contribution instruction copied. Paste into your Agent to prepare a reusable template and contribution PR.' : 'Copied. Paste into your Agent, add your materials and requirements, then send.') : 'Copied. Paste into your Agent.', 'info');
         }
       }
-      if (template) tracking.reportCopyResult(template, 'clipboard_written', attemptId, submit, view);
+      if (template) tracking.reportCopyResult(template, 'clipboard_written', attemptId, submit, view, method);
     } catch {
       if (previewLatest.current?.id === template?.id && detailView.current?.id === view?.id) { setManualCopy(text); setCopiedHandoff(false); setPromptExpanded(true); showToast(handoffPreview ? t('Copy failed. Select the instruction in this section to copy manually, or try again.') : 'Copy failed. Select and copy the instruction below.', 'error', 'feedback'); }
       if (template) tracking.reportCopyResult(template, 'manual_fallback_shown', attemptId, submit, view);
@@ -655,13 +655,13 @@ export function TemplateLibraryDialog(props: Props) {
     }
     let copyTimeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      const copied = await Promise.race([
-        copyTextToClipboard(text),
+      const method = await Promise.race([
+        copyTextWithMethod(text),
         new Promise<never>((_, reject) => { copyTimeout = setTimeout(() => reject(new Error('Clipboard permission timed out')), 8000); }),
       ]);
-      if (!copied) throw new Error('Clipboard copy failed');
+      if (!method) throw new Error('Clipboard copy failed');
       showToast(t(submit ? 'Contribution instruction copied. Paste into your Agent to prepare a reusable template and contribution PR.' : 'Copied. Paste into your Agent, add your materials and requirements, then send.'), 'info');
-      tracking.reportCopyResult(template, 'clipboard_written', attemptId, submit, view); return null;
+      tracking.reportCopyResult(template, 'clipboard_written', attemptId, submit, view, method); return null;
     } catch {
       showToast(t('Copy failed. Select the instruction below to copy manually, or try again.'), 'error', 'feedback');
       tracking.reportCopyResult(template, 'manual_fallback_shown', attemptId, submit, view); return text;
@@ -687,7 +687,7 @@ export function TemplateLibraryDialog(props: Props) {
     if (blackFriday || detailOnly) props.onBrowseTemplates?.();
     picked('filter_option', key, value, true);
     setSelected({ [key]: [value] }); setCompareWithout('');
-    if (storiesPreview) setBrandStory(null);
+    setBrandStory(null);
     setLibraryQuery(''); setEditableOnly(false); setBrandsOnly(false);
     if (!detailOnly) closeDetail();
   };
@@ -700,7 +700,7 @@ export function TemplateLibraryDialog(props: Props) {
   const credit = preview && templateCredit(preview);
   const resultCount = complete ? visible.length : hasFilters ? undefined : total;
   const countLabel = (count?: number) => count !== undefined ? t('{count} templates', { count }) : loading ? t('Loading templates…') : '';
-  const introCount = complete && storiesPreview && brandsOnly
+  const introCount = complete && brandsOnly
     ? t('{brands} brands · {works} works', { brands: visibleBrandGroups.length, works: visible.length }) : countLabel(resultCount);
   const searchPlaceholder = t(blackFriday ? 'Search templates…' : props.creators && !props.creator ? 'Search creators' : 'Search templates, creators, styles…');
   const searchLabel = t(props.creators && !props.creator ? 'Search creators' : 'Search templates');
@@ -758,6 +758,7 @@ export function TemplateLibraryDialog(props: Props) {
       selectedFilter={activeCampaignFilter} onFilterChange={selectCampaignFilter} searchField={searchField}
       emptyResults={<div data-search-recovery="">
         <TemplateSearchRecovery visible expanded query={campaignQuery} context={listContext()} reason="no_results"
+          onOpenSkill={props.onOpenSkill}
           onExpand={expandSearchRecovery} onActivity={searchRecoveryActivity} showToast={(message, kind) => showToast(message, kind, 'feedback')} />
       </div>}
       active={active} onPreview={openCard} onPriority={setPriority} onOpenSkill={props.onOpenSkill} onStartScenario={props.onStartScenario} />
@@ -765,8 +766,8 @@ export function TemplateLibraryDialog(props: Props) {
       error={t(error)} retry={retry} choose={chooseCreator} open={openCard} active={active} onPriority={setPriority} /> :
     <main className={styles.results} aria-busy={loading}>
       {missingTemplate && <div className={styles.empty} role="alert"><p>{t('This template is no longer available.')}</p><Button variant="plain" onClick={closeDetail}>{t('View all templates')}</Button></div>}
-      <div className={storiesPreview && brandsOnly ? storyStyles.brandGrid : styles.grid}>
-        {!showEmptyRecovery && <GalleryIntro eyebrow={storiesPreview && brandsOnly ? t('TOP 100 / Brand series') : t('Made to move.')} title={storiesPreview && brandsOnly ? t('Find ideas for your next launch.') : t('Find your next motion.')} description={storiesPreview && brandsOnly ? t('Browse by brand and follow their launches over time. Pick a video and make it your own.') : t('Explore the details. Find a direction. Make it your own.')} count={introCount} disabled={!visible.length || !complete} onSurprise={surprise} submitLabel={t('Submit template')} submitUrl={templateContributionUrl} onSubmit={() => tracking.reportDiscoveryClick('submit_video', listContext())}
+      <div className={brandsOnly ? storyStyles.brandGrid : styles.grid}>
+        {!showEmptyRecovery && <GalleryIntro eyebrow={brandsOnly ? t('TOP 100 / Brand series') : t('Made to move.')} title={brandsOnly ? t('Find ideas for your next launch.') : t('Find your next motion.')} description={brandsOnly ? t('Browse by brand and follow their launches over time. Pick a video and make it your own.') : t('Explore the details. Find a direction. Make it your own.')} count={introCount} disabled={!visible.length || !complete} onSurprise={surprise} submitLabel={t('Submit template')} submitUrl={templateContributionUrl} onSubmit={() => tracking.reportDiscoveryClick('submit_video', listContext())}
           afterActions={!query.trim() && <div className={`om-media-detail-actions ${styles.referenceEntry}`}>
             <span className={styles.referenceEntryLabel}>{t('Nothing suitable?')}</span>
             <Button variant="ghost" type="button" className="om-button h-auto" data-reference-entry="library_home" aria-haspopup="dialog" aria-label={t('Paste a video link to make your own')} onClick={event => {
@@ -778,8 +779,8 @@ export function TemplateLibraryDialog(props: Props) {
               <span>{t('Paste a video link to make your own')}</span><MotionIcon name="arrow-right" size={16} />
             </Button>
           </div>} />}
-        {loading && !catalog.length && Array.from({ length: 12 }, (_, index) => <div key={index} className={styles.skeletonCard} aria-hidden="true"><Skeleton style={{ aspectRatio: [1.35, 1.78, 1, 1.78][index % 4] }} /><div><Skeleton style={{ width: 28, height: 28, borderRadius: '50%' }} /><Skeleton style={{ width: '55%', height: 9 }} /></div></div>)}
-        {storiesPreview && brandsOnly ? visibleBrandGroups.map(series => <BrandSeriesCard key={series.name} series={series} onOpen={(group, element) => openBrand(group, element, 'top100')} />) : mountedItems.map((item, index) => <Fragment key={item.id}>{insertions.get(index) && <BrandSeriesCard series={insertions.get(index)!} discovery onOpen={(group, element) => openBrand(group, element, 'discovery')} />}<TemplateCard template={item} onSelect={openCard} active={active.has(item.id)} onPriority={setPriority} /></Fragment>)}
+        {((loading && !catalog.length) || (brandsOnly && !complete && !error)) && Array.from({ length: 12 }, (_, index) => <div key={index} className={styles.skeletonCard} aria-hidden="true"><Skeleton style={{ aspectRatio: [1.35, 1.78, 1, 1.78][index % 4] }} /><div><Skeleton style={{ width: 28, height: 28, borderRadius: '50%' }} /><Skeleton style={{ width: '55%', height: 9 }} /></div></div>)}
+        {brandsOnly ? (complete ? visibleBrandGroups.map(series => <BrandSeriesCard key={series.name} series={series} onOpen={(group, element) => openBrand(group, element, 'top100')} />) : null) : mountedItems.map((item, index) => <Fragment key={item.id}>{insertions.get(index) && <BrandSeriesCard series={insertions.get(index)!} discovery onOpen={(group, element) => openBrand(group, element, 'discovery')} />}<TemplateCard template={item} onSelect={openCard} active={active.has(item.id)} onPriority={setPriority} /></Fragment>)}
       </div>
       {hasMore && <div ref={sentinel} className="om-shelf-sentinel" aria-hidden="true" />}
       {loading && !catalog.length && <span className={styles.visuallyHidden} role="status">{t('Loading templates…')}</span>}
@@ -794,6 +795,7 @@ export function TemplateLibraryDialog(props: Props) {
       </div>}
       {props.open && <div data-search-recovery="" hidden={!showRecovery}>
         <TemplateSearchRecovery visible={showRecovery} query={query} context={listContext()} reason={!catalog.length ? 'catalog_empty' : showEmptyRecovery ? 'no_results' : 'unsuitable'} expanded={showEmptyRecovery || recoveryExpanded}
+          onOpenSkill={props.onOpenSkill}
           searchAction={showEmptyRecovery && (!catalog.length ? <Button variant="ghost" className="om-button h-auto" onClick={retry}>{t('Reload')}</Button>
             : suggestedRemoval ? <Button variant="ghost" className="om-button h-auto" onClick={() => {
               if (suggestedRemoval.key === 'editable') toggleEditable(false);
@@ -810,7 +812,7 @@ export function TemplateLibraryDialog(props: Props) {
     </main>}
     {props.open && referenceTrigger && <TemplateReferenceDialog trigger={referenceTrigger} onClose={() => setReferenceTrigger(null)}
       onActivity={listContext} showToast={(message, kind) => showToast(message, kind, 'feedback')} />}
-    {props.open && storiesPreview && brandStory && <BrandStoriesDialog key={brandStory.view.series_view_id} series={brandStory.series} trackingView={brandStory.view} covered={Boolean(preview)} onCopy={copyBrandInstruction} onDownload={item => downloadMotion(item)} onClose={closeBrand} onTemplate={(item, guide) => { show(item, 'catalog', true, brandStory.view); if (guide) setGuideOpen(true); }} onCompare={purpose => {
+    {props.open && brandStory && <BrandStoriesDialog key={brandStory.view.series_view_id} series={brandStory.series} trackingView={brandStory.view} covered={Boolean(preview)} onCopy={copyBrandInstruction} onDownload={item => downloadMotion(item)} onClose={closeBrand} onTemplate={(item, guide) => { show(item, 'catalog', true, brandStory.view); if (guide) setGuideOpen(true); }} onCompare={purpose => {
       const name = brandStory.series.name;
       closeBrand(); setBrandsOnly(false); setQuery(''); setEditableOnly(false); setSelected({ uses: [purpose] }); setCompareWithout(name);
     }} />}
