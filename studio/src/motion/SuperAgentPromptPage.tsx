@@ -9,10 +9,10 @@ import { RemixIcon } from '../icons/RemixIcons';
 import { AssetHoverVideo } from './AssetHoverVideo';
 import { McpClientAvatar } from './McpClientAvatar';
 import { McpHeroAmbientCanvas } from './McpHeroAmbientCanvas';
-import { GameAgentLaunchModal, type GameAgentLaunchTarget, type GameCardMeta } from './game/GameAgentLaunchModal';
+import { GameAgentLaunchModal, type GameAgentLaunchTarget } from './game/GameAgentLaunchModal';
+import { communityBriefFor, communityGames } from './game/gameCatalog';
 import { reportOpenGameMcpGuideClick } from './game/gameTracking';
 import { gameMcpClients, type GameMcpClientId } from './mcpClients';
-import papertrailsPoster from './game/community/papertrails.jpg';
 import './superAgentPromptPage.css';
 
 const FEATURED_LOCAL_AGENTS: readonly GameMcpClientId[] = [
@@ -24,46 +24,11 @@ const FEATURED_LOCAL_AGENTS: readonly GameMcpClientId[] = [
   'doubao',
 ];
 
-const FEATURED_SHOWCASE_GAME: GameCardMeta = {
-  id: 'community-papertrails',
-  source: 'community',
-  title: 'Papertrails',
-  description: 'Walk an endless pop-up papercraft world where trees, houses and hills fold up around you.',
-  genre: 'casual',
-  style: '3d',
-  setting: null,
-  multiplayer: false,
-  maxPlayers: 1,
-  orientation: 'landscape',
-  status: 'published',
-  cover: papertrailsPoster,
-  playUrl: 'https://xikhar.github.io/papertrails/',
-  plays: 0,
-  likes: 0,
-  dislikes: 0,
-  reaction: 0,
-  favorite: false,
-  remixOf: null,
-  controls: '',
-  external: {
-    url: 'https://xikhar.github.io/papertrails/',
-    author: '@xikhar',
-    postUrl: 'https://x.com/xikhar/status/2122682962647122403',
-    model: 'Claude Fable 5.2 + Opus 5.5',
-    embeddable: true,
-  },
-  createdAt: '2026-11-20T00:00:00.000Z',
-  updatedAt: '2026-11-20T00:00:00.000Z',
-  i18n: {
-    'zh-CN': {
-      title: '纸艺小径',
-      description: '在无尽的立体书纸艺世界里散步，树、房子、山丘从地面折叠升起。',
-    },
-  },
-};
-
+const FEATURED_SHOWCASE_ID = 'community-papertrails';
+const FEATURED_SHOWCASE_GAME = communityGames.find(game => game.id === FEATURED_SHOWCASE_ID) ?? communityGames[0];
 const FEATURED_VIDEO_URL = 'https://releases.open-design.ai/open-game/media/sha256/2a9cc79b32eec2971c8c14524209176045fcdd8983517eab62c34150cb587375.mp4';
 
+/** Publish targets supported by the current OpenGame porting guides (skills/openmotion-game/SKILL.md). */
 const PUBLISH_PLATFORM_MARKS: ReadonlyArray<{
   key: string;
   name: string;
@@ -72,10 +37,7 @@ const PUBLISH_PLATFORM_MARKS: ReadonlyArray<{
   badge: string;
 }> = [
   { key: 'wechat', name: 'WeChat Mini Game', translate: true, icon: 'wechat', badge: '微' },
-  { key: 'douyin', name: 'Douyin Mini Game', translate: true, icon: 'douyin', badge: '抖' },
-  { key: 'qq', name: 'QQ Mini Game', translate: true, badge: 'Q' },
-  { key: 'taptap', name: 'TapTap', translate: false, badge: 'Tap' },
-  { key: 'xiaohongshu', name: 'Xiaohongshu Mini Tool', translate: true, icon: 'xiaohongshu', badge: '书' },
+  { key: 'taptap', name: 'TapTap H5', translate: false, badge: 'Tap' },
 ];
 
 function useLoopingDemoPlayback() {
@@ -123,7 +85,9 @@ export function SuperAgentPromptPage({
     .map(id => gameMcpClients.find(client => client.id === id))
     .filter((client): client is (typeof gameMcpClients)[number] => Boolean(client));
 
-  const featuredTitle = FEATURED_SHOWCASE_GAME.i18n?.[locale]?.title ?? FEATURED_SHOWCASE_GAME.title;
+  const featuredTitle = FEATURED_SHOWCASE_GAME
+    ? (FEATURED_SHOWCASE_GAME.i18n?.[locale]?.title ?? FEATURED_SHOWCASE_GAME.title)
+    : '';
 
   const openConnectModal = (clientId: GameMcpClientId = 'codex') => {
     setSelectedClient(clientId);
@@ -132,10 +96,12 @@ export function SuperAgentPromptPage({
   };
 
   const openFeaturedRemixModal = () => {
+    if (!FEATURED_SHOWCASE_GAME) return;
     reportOpenGameMcpGuideClick('super_agent_prompt', selectedClient);
     setLaunchTarget({
       kind: 'community-remix',
       game: FEATURED_SHOWCASE_GAME,
+      structuredBrief: communityBriefFor(FEATURED_SHOWCASE_GAME),
     });
   };
 
@@ -237,65 +203,69 @@ export function SuperAgentPromptPage({
           </div>
         </div>
 
-        <aside className="om-superagent-visual-card" aria-label={t('Featured playable template')}>
-          <div className="om-superagent-visual-head">
-            <div className="om-superagent-featured-meta">
-              <strong className="om-superagent-featured-name">{featuredTitle}</strong>
-              {FEATURED_SHOWCASE_GAME.external?.author && (
-                <span className="om-superagent-featured-author">{FEATURED_SHOWCASE_GAME.external.author}</span>
+        {FEATURED_SHOWCASE_GAME && (
+          <aside className="om-superagent-visual-card" aria-label={t('Featured playable template')}>
+            <div className="om-superagent-visual-head">
+              <div className="om-superagent-featured-meta">
+                <strong className="om-superagent-featured-name">{featuredTitle}</strong>
+                {FEATURED_SHOWCASE_GAME.external?.author && (
+                  <span className="om-superagent-featured-author">{FEATURED_SHOWCASE_GAME.external.author}</span>
+                )}
+              </div>
+              <span className="om-superagent-live-tag">
+                <span className="om-superagent-live-dot" aria-hidden="true" />
+                <span>{t('Live gameplay')}</span>
+              </span>
+            </div>
+
+            <div className="om-superagent-demo-stage" ref={setStage}>
+              {FEATURED_SHOWCASE_GAME.cover && (
+                <img
+                  className="om-superagent-demo-poster"
+                  src={FEATURED_SHOWCASE_GAME.cover}
+                  alt={featuredTitle}
+                  draggable={false}
+                />
+              )}
+              {shouldPlay && FEATURED_SHOWCASE_GAME.id === FEATURED_SHOWCASE_ID && (
+                <AssetHoverVideo src={FEATURED_VIDEO_URL} />
               )}
             </div>
-            <span className="om-superagent-live-tag">
-              <span className="om-superagent-live-dot" aria-hidden="true" />
-              <span>{t('Live gameplay')}</span>
-            </span>
-          </div>
 
-          <div className="om-superagent-demo-stage" ref={setStage}>
-            <img
-              className="om-superagent-demo-poster"
-              src={papertrailsPoster}
-              alt={featuredTitle}
-              draggable={false}
-            />
-            {shouldPlay && FEATURED_VIDEO_URL && (
-              <AssetHoverVideo src={FEATURED_VIDEO_URL} />
-            )}
-          </div>
-
-          <div className="om-superagent-visual-footer">
-            <div className="om-superagent-footer-platforms">
-              <span className="om-superagent-stage-footer-label">{t('Publish to')}</span>
-              <div className="om-superagent-stage-platforms">
-                {PUBLISH_PLATFORM_MARKS.map(item => (
-                  <span
-                    key={item.key}
-                    className="om-superagent-stage-platform-dot"
-                    title={item.translate ? t(item.name) : item.name}
-                  >
-                    {item.icon ? (
-                      <img src={designSystemAsset(platformIcons[item.icon])} alt="" draggable={false} />
-                    ) : (
-                      <span>{item.badge}</span>
-                    )}
-                  </span>
-                ))}
+            <div className="om-superagent-visual-footer">
+              <div className="om-superagent-footer-platforms">
+                <span className="om-superagent-stage-footer-label">{t('Publish to')}</span>
+                <div className="om-superagent-stage-platforms">
+                  {PUBLISH_PLATFORM_MARKS.map(item => {
+                    const label = item.translate ? t(item.name) : item.name;
+                    return (
+                      <span key={item.key} className="om-superagent-platform-pill">
+                        {item.icon ? (
+                          <img src={designSystemAsset(platformIcons[item.icon])} alt="" draggable={false} />
+                        ) : (
+                          <span className="om-superagent-platform-badge" aria-hidden="true">{item.badge}</span>
+                        )}
+                        <span>{label}</span>
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
 
-            <Button
-              type="button"
-              variant="ghost"
-              className="om-button om-superagent-remix-btn h-auto"
-              data-primary
-              data-testid="superagent-featured-remix-btn"
-              onClick={openFeaturedRemixModal}
-            >
-              <RemixIcon name="sparkling-line" size={15} />
-              <span>{t('Remix this game')}</span>
-            </Button>
-          </div>
-        </aside>
+              <Button
+                type="button"
+                variant="ghost"
+                className="om-button om-superagent-remix-btn h-auto"
+                data-primary
+                data-testid="superagent-featured-remix-btn"
+                onClick={openFeaturedRemixModal}
+              >
+                <RemixIcon name="sparkling-line" size={15} />
+                <span>{t('Remix this game')}</span>
+              </Button>
+            </div>
+          </aside>
+        )}
       </section>
 
       {launchTarget && (

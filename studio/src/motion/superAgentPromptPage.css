@@ -355,29 +355,44 @@
 
 .om-superagent-stage-platforms {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--motion-space-6);
 }
 
-.om-superagent-stage-platform-dot {
-  width: 24px;
-  height: 24px;
+.om-superagent-platform-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--motion-space-6);
+  padding: var(--motion-space-4) var(--motion-space-8);
   border-radius: var(--motion-radius-md);
-  background: var(--motion-asset-logo-bg);
-  color: var(--motion-asset-logo-ink);
+  background: var(--motion-inset);
   border: 1px solid var(--motion-border-subtle);
-  display: inline-grid;
-  place-items: center;
-  font-size: var(--motion-text-step-10);
-  font-weight: var(--motion-weight-bold);
-  overflow: hidden;
+  color: var(--motion-text);
+  font-size: var(--motion-text-xs);
+  font-weight: var(--motion-weight-medium);
+  white-space: nowrap;
 }
 
-.om-superagent-stage-platform-dot img {
-  width: 16px;
-  height: 16px;
+.om-superagent-platform-pill img {
+  width: 14px;
+  height: 14px;
   object-fit: contain;
   display: block;
+  border-radius: var(--motion-radius-xs);
+  background: var(--motion-asset-logo-bg);
+}
+
+.om-superagent-platform-badge {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--motion-radius-xs);
+  background: var(--motion-asset-logo-bg);
+  color: var(--motion-asset-logo-ink);
+  display: inline-grid;
+  place-items: center;
+  font-size: var(--motion-text-step-9);
+  font-weight: var(--motion-weight-bold);
 }
 
 [data-motion-studio] .om-superagent-remix-btn {
@@ -397,11 +412,14 @@
 }
 
 /* Responsive Breakpoints */
-@container (max-width: 940px) {
+@media (max-width: 940px) {
   .om-superagent-prompt-page {
     align-content: start;
     padding: var(--motion-space-24);
   }
+}
+
+@container (max-width: 940px) {
   .om-superagent-stage {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--motion-space-24);
