@@ -31,10 +31,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount() {
+async function mount(locale: 'en' | 'zh-CN' = 'en') {
   await act(async () => {
     root!.render(
-      <I18nProvider initialLocale="en">
+      <I18nProvider initialLocale={locale}>
         <div data-motion-studio="">
           <GameStudio onExplore={vi.fn()} onOpenMcp={vi.fn()} />
         </div>
@@ -88,5 +88,13 @@ describe('Game Studio landing hero (ported from OpenGame)', () => {
     await mount();
     const featured = [...landing().querySelectorAll('.om-game-targets-featured [role="img"]')].map(item => item.getAttribute('aria-label'));
     expect(featured).toEqual(['WeChat Mini Game', 'Douyin Mini Game', 'QQ Mini Game', 'TapTap', 'Xiaohongshu Mini Tool']);
+  });
+
+  it('labels the docked playable-ad switch like the landing switch', async () => {
+    await mount('zh-CN');
+    const landingLabel = document.querySelector('.om-sa-game-mode-option[aria-checked="true"]')?.textContent;
+    const dockLabel = document.querySelector('.om-game-dock .om-game-switch')?.textContent;
+    expect(landingLabel).toBe('赚钱游戏');
+    expect(dockLabel).toBe(landingLabel);
   });
 });
