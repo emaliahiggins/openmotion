@@ -83,6 +83,40 @@ export function reportOpenGameRemixPromptCopy(params: {
   });
 }
 
+export function gameFields(game: Pick<GameCard, 'id' | 'source' | 'genre' | 'orientation' | 'multiplayer'>) {
+  return {
+    ...slugField('game_id', game.id),
+    game_source: game.source,
+    ...slugField('game_genre', game.genre),
+    game_orientation: game.orientation === 'portrait' ? 'portrait' as const : 'landscape' as const,
+    multiplayer: Boolean(game.multiplayer),
+  };
+}
+
+/** Curated collection banner shown in Game Studio's Discover templates view (once per page load). */
+export function reportGameCollectionBannerView(collectionId: string): void {
+  send('surface_view', {
+    page_name: 'creative_studio',
+    area: 'game_market',
+    element: 'banner',
+    studio_id: 'game',
+    ...slugField('collection_id', collectionId),
+    ...slugField('hub_id', collectionId),
+  });
+}
+
+/** Curated collection banner clicked in Game Studio's Discover templates view. */
+export function reportGameCollectionBannerClick(collectionId: string): void {
+  send('ui_click', {
+    page_name: 'creative_studio',
+    area: 'game_market',
+    element: 'open_collection',
+    studio_id: 'game',
+    ...slugField('collection_id', collectionId),
+    ...slugField('hub_id', collectionId),
+  });
+}
+
 // Leaderboards tab (ported from OpenGame's `reportLeaderboard*` reporters). OpenGame reports them as `surface_view` /
 // `ui_click` with `area: 'game_leaderboard'`; here they use the dedicated OpenGame events with the same element names.
 type Leaderboard = { id: NonNullable<Fields<'opengame_leaderboard_click'>['leaderboard_id']>; data: NonNullable<Fields<'opengame_leaderboard_click'>['leaderboard_data']> };

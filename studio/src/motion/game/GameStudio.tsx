@@ -49,9 +49,17 @@ import {
   styleLabels,
   type GameCardWithMeta,
 } from './gameCatalog';
-import { reportOpenGameMcpGuideClick } from './gameTracking';
+import {
+  reportGameCollectionBannerClick,
+  reportGameCollectionBannerView,
+  reportOpenGameMcpGuideClick,
+} from './gameTracking';
+import { FableCollectionSpotlight } from '../FableShowcasePrimitives';
+import { FABLE_5_2_HUB_ID } from '../model-hubs/fableCollection';
 import './gameStudio.css';
 import './gameComposer.css';
+
+const reportGameFableBannerView = () => reportGameCollectionBannerView(FABLE_5_2_HUB_ID);
 
 /** Composer option pickers, as in OpenGame's game composer top bar. */
 type ComposerMenu = 'game-genre' | 'game-style' | 'game-setting' | 'game-orientation';
@@ -68,14 +76,18 @@ const pending = (game: GameCard) => game.source === 'mine' && (game.status === '
  *   and cloud/local draft creation behind a single feature flag.
  */
 export function GameStudio({
+  requestedGameId,
   onOpenMcp,
   onOpenAccountTokens,
   onOpenSuperAgent,
+  onOpenModelHub,
 }: {
+  requestedGameId?: string | null;
   onExplore?: () => void;
   onOpenMcp: () => void;
   onOpenAccountTokens?: () => void;
   onOpenSuperAgent?: () => void;
+  onOpenModelHub?: (id: string) => void;
 }) {
   const { t, locale } = useI18n();
   const toast = useToast();
@@ -111,14 +123,17 @@ export function GameStudio({
   const [sort, setSort] = useState<MarketSort>('relevance');
   const [launchModal, setLaunchModal] = useState<GameAgentLaunchTarget | null>(null);
 
-  // ?game=<id> opens that game's detail page directly.
-  const [openId, setOpenIdState] = useState<string | null>(() => new URLSearchParams(location.search).get('game'));
+  // ?game=<id> or a requested game from Fable Hub opens that game's detail page directly.
+  const [openId, setOpenIdState] = useState<string | null>(() => requestedGameId ?? new URLSearchParams(location.search).get('game'));
   const setOpenId = (id: string | null) => {
     setOpenIdState(id);
     const url = new URL(location.href);
     if (id) url.searchParams.set('game', id); else url.searchParams.delete('game');
     history.replaceState(history.state, '', url);
   };
+  useEffect(() => {
+    if (requestedGameId) setOpenId(requestedGameId);
+  }, [requestedGameId]);
 
   const [scrolledUp, setScrolledUp] = useState(false);
   const [heroVisible, setHeroVisible] = useState(true);
@@ -541,6 +556,16 @@ export function GameStudio({
           scrollRoot={root}
         />
         {cloudHostedGames && offline && <p className="om-muted om-game-note">{t('Showing the built-in games. Your games appear once the local game service is running.')}</p>}
+        {onOpenModelHub && marketCategory === 'all' && !query.trim() && (
+          <FableCollectionSpotlight
+            variant="banner"
+            onImpression={reportGameFableBannerView}
+            onOpen={() => {
+              reportGameCollectionBannerClick(FABLE_5_2_HUB_ID);
+              onOpenModelHub(FABLE_5_2_HUB_ID);
+            }}
+          />
+        )}
         {marketCategory === 'leaderboard' ? (
           <GameLeaderboards
             games={published}

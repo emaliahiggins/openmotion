@@ -106,6 +106,14 @@ export function communityBriefFor(game: Pick<GameCard, 'id'>): unknown {
   return (communityBriefs as Record<string, unknown>)[game.id.replace(/^community-/, '')];
 }
 
+export function localizedGameTitle(game: Pick<GameCard, 'title' | 'i18n'>, locale: string): string {
+  return game.i18n?.[locale]?.title || game.title;
+}
+
+export function localizedGameDescription(game: Pick<GameCard, 'description' | 'i18n'>, locale: string): string {
+  return game.i18n?.[locale]?.description || game.description;
+}
+
 /** 做同款 for a community game: an original game built from a detailed brief (goal, controls, rules, art, assets, acceptance), never a copy. */
 export function communityRemixPrompt(game: GameCard) {
   const brief = communityBriefFor(game);
