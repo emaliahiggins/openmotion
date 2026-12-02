@@ -26,7 +26,18 @@ describe('searchGamesWithFallback', () => {
     const result = searchGamesWithFallback(strategy, allPublished, query, { locale: 'zh-CN', t: tZh, isFilteredCategory: true });
     const game = result.matches.find(candidate => candidate.id === id);
     expect(game).toMatchObject({ source: 'community', cover: expect.any(String), external: { author, embeddable: true } });
-    expect(communityBriefFor({ id })).toMatchObject({ goal: expect.any(String), acceptance: expect.any(Array) });
+    expect(communityBriefFor({ id })).toMatchObject({
+      goal: expect.stringMatching(/\S/),
+      controls: expect.stringMatching(/\S/),
+      camera: expect.stringMatching(/\S/),
+      rules: expect.stringMatching(/\S/),
+      art: expect.stringMatching(/\S/),
+      assets: expect.stringMatching(/\S/),
+      audio: expect.stringMatching(/\S/),
+      acceptance: expect.arrayContaining([expect.stringMatching(/\S/)]),
+      originality: expect.stringMatching(/\S/),
+      sourceNotes: expect.arrayContaining([expect.stringMatching(/\S/)]),
+    });
   });
 
   it('matches real user queries that previously produced zero results (Traditional Chinese, mini-game, TD, racing)', () => {
