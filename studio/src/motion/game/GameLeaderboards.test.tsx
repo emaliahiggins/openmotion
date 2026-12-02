@@ -12,10 +12,19 @@ import { loadReportingTransport } from '../reporting';
 import { trackMotion } from '../tracking';
 import { bundledGames, communityGames, isMarketGame } from './gameCatalog';
 import { GameLeaderboards, type OpportunitySelection } from './GameLeaderboards';
+import { bundledMarketTrendsSnapshot } from './gameMarketTrends';
 import { reportLeaderboardRegionChange } from './gameTracking';
 
 vi.mock('../tracking', () => ({ trackMotion: vi.fn(async () => 'queued') }));
-vi.mock('../../i18n/I18n', () => ({ useI18n: () => ({ t: (text: string) => text, locale: 'en' }) }));
+vi.mock('../../i18n/I18n', () => ({
+  useI18n: () => ({
+    t: (text: string, values?: Record<string, string | number>) =>
+      values
+        ? text.replace(/\{(\w+)\}/g, (match, key) => (key in values ? String(values[key]) : match))
+        : text,
+    locale: 'en',
+  }),
+}));
 
 const externalGame = (id: string, url: string): GameCard => ({
   id, title: id, description: '', genre: 'casual', style: null, setting: null, multiplayer: false, maxPlayers: 1,
@@ -224,4 +233,68 @@ it('shows one pointing-hand cue on a random top-3 CTA once scrolled into view an
   expect(guidedRow.getAttribute('data-top')).toBe('true');
   advance(5000);
   expect(document.querySelector('.om-game-board-guide-hand')).toBeNull();
+});
+
+it('keeps region select labels clean and renders the public-sample footnote below boards only when samples exist', async () => {
+  const trigger = document.querySelector<HTMLButtonElement>('.om-game-region-select')!;
+  expect(trigger).toBeTruthy();
+  expect(trigger.textContent?.trim()).toBe('All regions');
+  expect(trigger.textContent).not.toMatch(/\(\d/);
+
+  await act(async () => trigger.click());
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(options.map(option => option.textContent?.trim())).toEqual([
+    'All regions',
+    'China',
+    'United States',
+    'Japan & Korea',
+    'Global H5',
+  ]);
+  for (const option of options) {
+    expect(option.textContent).not.toMatch(/\(\d/);
+  }
+
+  const scroller = document.querySelector('.om-game-boards-scroll')!;
+  expect(document.querySelectorAll('.om-game-board-formula')).toHaveLength(0);
+  const globalFootnote = document.querySelector('.om-game-boards-footnote')!;
+  expect(globalFootnote).toBeTruthy();
+  expect(scroller.nextElementSibling).toBe(globalFootnote);
+  expect(globalFootnote.textContent).toBe('Based on public chart samples');
+
+  // Switch to China via the dropdown and verify clean trigger copy and footnote.
+  const chinaOption = options.find(option => option.textContent?.trim() === 'China')!;
+  await act(async () => chinaOption.click());
+  expect(trigger.textContent?.trim()).toBe('China');
+  expect(trigger.textContent).not.toContain('(394)');
+  expect(document.querySelector('.om-game-boards-footnote')?.textContent).toBe('Based on public chart samples');
+
+  // Zero samples for the active region omits the footnote entirely.
+  await act(async () => root.render(
+    <GameLeaderboards
+      key="zero-samples"
+      games={games()}
+      externalGames={externalGames}
+      getTitle={game => game.title}
+      onOpen={game => openedGames.push(game)}
+      trendsSnapshot={{
+        ...bundledMarketTrendsSnapshot,
+        regionSamples: { ...bundledMarketTrendsSnapshot.regionSamples, global: 0, cn: 0 },
+      }}
+    />,
+  ));
+  expect(document.querySelector('.om-game-boards-footnote')).toBeNull();
+
+  // Switching to a region with samples restores the footnote, and a zero-sample region hides it again.
+  const nextTrigger = document.querySelector<HTMLButtonElement>('.om-game-region-select')!;
+  await act(async () => nextTrigger.click());
+  const usOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+    .find(option => option.textContent?.trim() === 'United States')!;
+  await act(async () => usOption.click());
+  expect(document.querySelector('.om-game-boards-footnote')?.textContent).toBe('Based on public chart samples');
+
+  await act(async () => nextTrigger.click());
+  const zeroChinaOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+    .find(option => option.textContent?.trim() === 'China')!;
+  await act(async () => zeroChinaOption.click());
+  expect(document.querySelector('.om-game-boards-footnote')).toBeNull();
 });
