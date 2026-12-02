@@ -410,39 +410,5 @@
       "description": "卡通 3D 卡丁车，6 个动物车手，漂移、跳台、吃金币攒涡轮，支持单人和多人。"
     },
     "cover": "community/turbo-tails.jpg"
-  },
-  {
-    "id": "cinderwatch",
-    "title": "Cinderwatch",
-    "description": "An isometric tower defense game with an optional automated commander.",
-    "genre": "strategy",
-    "style": "3d",
-    "url": "https://kevintngo.github.io/cinderwatch/",
-    "author": "@kevin_t_ngo",
-    "postUrl": "https://x.com/kevin_t_ngo/status/2125119969109418333",
-    "model": "Unknown",
-    "likes": 2358,
-    "embeddable": true,
-    "zh": {
-      "title": "Cinderwatch 塔防",
-      "description": "等距视角塔防，可开启自动指挥。"
-    }
-  },
-  {
-    "id": "xiyou-x",
-    "title": "Xiyou X",
-    "description": "A Chinese ink-wash Journey to the West tower defense game with hero cards and multiple levels.",
-    "genre": "strategy",
-    "style": "anime",
-    "url": "https://nisen0808-web.github.io/xiyou-td-play/",
-    "author": "@PhyrexNi",
-    "postUrl": "https://x.com/PhyrexNi/status/2122602578978709908",
-    "model": "Unknown",
-    "likes": 59,
-    "embeddable": true,
-    "zh": {
-      "title": "西游水墨塔防",
-      "description": "融合传统水墨画风与英雄抽卡机制的多关卡西游题材塔防游戏。"
-    }
   }
 ]

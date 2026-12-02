@@ -88,16 +88,20 @@ function makeMcpHarness() {
   return { rpc, config };
 }
 
-test('default MCP discovery publishes only OpenMotion tool and resource names', async () => {
+test('default MCP discovery publishes only OpenMotion and OpenDesign Kernel v2 tool and resource names', async () => {
   const { rpc } = makeMcpHarness();
   const list = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
-  assert.ok(list.result.tools.every((tool: any) => tool.name.startsWith('openmotion_')));
+  // The OpenGame catalog is published under its Kernel v2 name; legacy motion_/openmotion_game_ names stay hidden.
+  assert.ok(list.result.tools.every((tool: any) => tool.name.startsWith('openmotion_') || tool.name === 'opendesign_catalog'));
+  assert.ok(list.result.tools.every((tool: any) => !tool.name.startsWith('openmotion_game_')));
 
   const resources = await rpc({ jsonrpc: '2.0', id: 2, method: 'resources/list' });
   assert.ok(
     resources.result.resources.every(
       (resource: any) =>
-        resource.uri.startsWith('openmotion://') || resource.uri === 'ui://openmotion/inline-video/v2/player.html',
+        resource.uri.startsWith('openmotion://')
+        || resource.uri.startsWith('opendesign://workflow/game/')
+        || resource.uri === 'ui://openmotion/inline-video/v2/player.html',
     ),
   );
 });

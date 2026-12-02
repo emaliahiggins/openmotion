@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import React, { act } from 'react';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n/I18n';
@@ -188,4 +189,91 @@ it('releases the covered video source while details play and restores only the s
   await render(false);
   expect(host.querySelector('video')?.getAttribute('src')).toBe('/first.mp4');
   expect(host.querySelectorAll('video[src]')).toHaveLength(1);
+});
+
+function zipSingleFile(name: string, content: string): ArrayBuffer {
+  const encoder = new TextEncoder();
+  const nameBytes = encoder.encode(name);
+  const raw = encoder.encode(content);
+  const payload = new Uint8Array(deflateRawSync(raw));
+  const checksum = crc32(raw) >>> 0;
+  const local = new Uint8Array(30 + nameBytes.length + payload.length);
+  const lv = new DataView(local.buffer);
+  lv.setUint32(0, 0x04034b50, true);
+  lv.setUint16(4, 20, true);
+  lv.setUint16(6, 0x0800, true);
+  lv.setUint16(8, 8, true);
+  lv.setUint32(14, checksum, true);
+  lv.setUint32(18, payload.length, true);
+  lv.setUint32(22, raw.length, true);
+  lv.setUint16(26, nameBytes.length, true);
+  local.set(nameBytes, 30);
+  local.set(payload, 30 + nameBytes.length);
+
+  const central = new Uint8Array(46 + nameBytes.length);
+  const cv = new DataView(central.buffer);
+  cv.setUint32(0, 0x02014b50, true);
+  cv.setUint16(4, 20, true);
+  cv.setUint16(6, 20, true);
+  cv.setUint16(8, 0x0800, true);
+  cv.setUint16(10, 8, true);
+  cv.setUint32(16, checksum, true);
+  cv.setUint32(20, payload.length, true);
+  cv.setUint32(24, raw.length, true);
+  cv.setUint16(28, nameBytes.length, true);
+  cv.setUint32(42, 0, true);
+  central.set(nameBytes, 46);
+
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, 1, true);
+  ev.setUint16(10, 1, true);
+  ev.setUint32(12, central.length, true);
+  ev.setUint32(16, local.length, true);
+
+  const archive = new Uint8Array(local.length + central.length + eocd.length);
+  archive.set(local, 0);
+  archive.set(central, local.length);
+  archive.set(eocd, local.length + central.length);
+  return archive.buffer;
+}
+
+it('extracts motion.md from CMS ZIP archives and falls back to the template description when ZIP has no motion.md', async () => {
+  const lovableSeries = groupBrandSeries([
+    {
+      ...entry('aesthetics', 'https://x.com/Lovable/status/2053874566460752191'),
+      brand: 'Lovable',
+      title: 'Aesthetics',
+      description: '前段用不同设计维度建立审美期待，后段用实际操作说明产生方式',
+      motionDocumentUrl: 'https://r.open-design.ai/files/aesthetics-package',
+    },
+  ])[0];
+
+  const markdown = '# Aesthetics\n\n先用作品建立审美期待，再用具体修改说明设计如何产生。\n\n## 内容替换\n换成你的产品案例与交互演示。\n\n```motion-board\n'
+    + JSON.stringify({ stages: [{ start: 0, end: 12, label: '审美建立' }, { start: 12, end: 53, label: '实操演示' }] })
+    + '\n```';
+  const validZip = zipSingleFile('motion.md', markdown);
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(validZip, { headers: { 'content-type': 'application/zip' } }));
+
+  await act(async () => {
+    root.render(<I18nProvider initialLocale="zh-CN"><BrandStoriesDialog {...props} series={lovableSeries} /></I18nProvider>);
+  });
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 30));
+  });
+  expect(host.textContent).toContain('先用作品建立审美期待，再用具体修改说明设计如何产生。');
+  expect(host.textContent).toContain('片段看点');
+  expect(host.textContent).toContain('审美建立');
+  expect(host.textContent).not.toContain('PK');
+
+  const brokenZip = zipSingleFile('assets/reference-1.jpg', 'binary-image-data');
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(brokenZip, { headers: { 'content-type': 'application/zip' } }));
+  act(() => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(<I18nProvider initialLocale="zh-CN"><BrandStoriesDialog {...props} series={lovableSeries} /></I18nProvider>));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(host.textContent).toContain('前段用不同设计维度建立审美期待，后段用实际操作说明产生方式');
+  expect(host.textContent).not.toContain('PK');
+  expect(host.textContent).not.toContain('reference-1.jpg');
 });

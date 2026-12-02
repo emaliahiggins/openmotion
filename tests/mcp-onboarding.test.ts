@@ -25,7 +25,7 @@ import { findScenario, scenarioAgentPrompt, scenarioRecipeTools } from '../share
 
 test('MCP onboarding covers every public domain tool (24 registered) and scenarios only compose real tools', () => {
   const described = mcpCapabilities.flatMap(capability => [...capability.tools]);
-  assert.equal(phase1Tools.length, 24);
+  assert.equal(phase1Tools.length, 23);
   assert.deepEqual([...new Set(described)].sort(), phase1Tools.map(tool => tool.name).sort());
   for (const capability of mcpCapabilities) assert.equal(new Set(capability.tools).size, capability.tools.length);
 });

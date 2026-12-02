@@ -48,11 +48,11 @@ describe('21-Section Game Dev Skill & Dual-Mode Workflow', () => {
     const resources = workflowResources();
     const gameUris = resources
       .map((item) => item.uri)
-      .filter((uri) => uri.startsWith('openmotion://workflow/game/'));
+      .filter((uri) => uri.startsWith('opendesign://workflow/game/'));
     assert.equal(gameUris.length, 21);
 
     for (const section of EXPECTED_21_GAME_SECTIONS) {
-      const uri = `openmotion://workflow/game/${section}`;
+      const uri = `opendesign://workflow/game/${section}`;
       assert.ok(gameUris.includes(uri), `Missing MCP workflow resource: ${uri}`);
       const direct = await getWorkflow(section, 'game');
       assert.ok(direct.content.trim().length > 50, `Empty section content: game/${section}`);
@@ -77,9 +77,9 @@ describe('21-Section Game Dev Skill & Dual-Mode Workflow', () => {
   it('enforces dual-mode switching, dogfooding fast path, Stage 1 asset rules, and local porting specs', async () => {
     const start = (await getWorkflow('start', 'game')).content;
     assert.match(start, /Execution Mode \(Auto-Detect From `tools\/list`/);
-    assert.match(start, /openmotion_game_catalog/);
-    assert.match(start, /openmotion_game_asset_search/);
-    assert.match(start, /list_templates.*get_template.*list_kits.*get_kit/);
+    assert.match(start, /opendesign_catalog/);
+    assert.match(start, /models_3d/);
+    assert.match(start, /kind: "templates" \| "kits"/);
     assert.match(start, /Stage 1 — Cloud MCP Supply \+ Local Workspace/);
     assert.match(start, /Stage 2 — Cloud-Hosted Shelf \/ Sandbox/);
     assert.match(start, /10s Official Template Copy Instant Play/);
@@ -99,16 +99,16 @@ describe('21-Section Game Dev Skill & Dual-Mode Workflow', () => {
 
     const flow = (await getWorkflow('flow', 'game')).content;
     assert.match(flow, /Stage 1 Local Workspace vs Stage 2 Hosted Workspace/);
-    assert.match(flow, /openmotion_game_catalog/);
-    assert.match(flow, /openmotion_game_asset_search/);
+    assert.match(flow, /opendesign_catalog/);
+    assert.match(flow, /models_3d/);
 
     const audio = (await getWorkflow('audio', 'game')).content;
     assert.match(audio, /Stage 1 \(local workspace\)/);
     assert.match(audio, /\.\/assets\/audio\//);
 
     const anim3d = (await getWorkflow('animation', 'game')).content;
-    assert.match(anim3d, /openmotion_game_asset_search/);
-    assert.match(anim3d, /openmotion_game_catalog/);
+    assert.match(anim3d, /models_3d/);
+    assert.match(anim3d, /opendesign_catalog/);
     assert.match(anim3d, /Official free character kits/);
 
     const sprites = (await getWorkflow('sprites', 'game')).content;
@@ -116,7 +116,7 @@ describe('21-Section Game Dev Skill & Dual-Mode Workflow', () => {
     assert.match(sprites, /Canvas alpha cutout/);
 
     const sourcing = (await getWorkflow('sourcing', 'game')).content;
-    assert.match(sourcing, /openmotion_game_asset_search/);
+    assert.match(sourcing, /models_3d/);
     assert.match(sourcing, /polyhaven/);
     assert.match(sourcing, /kenney/);
 
@@ -134,7 +134,7 @@ describe('21-Section Game Dev Skill & Dual-Mode Workflow', () => {
     const entrySkill = await readFile(path.join(REPO_ROOT, 'skills/openmotion/SKILL.md'), 'utf8');
     assert.match(entrySkill, /OpenGame/);
     assert.match(entrySkill, /openmotion-game/);
-    assert.match(entrySkill, /openmotion:\/\/workflow\/game\/start/);
+    assert.match(entrySkill, /opendesign:\/\/workflow\/game\/start/);
   });
 });
 
@@ -160,7 +160,7 @@ describe('MCP Onboarding / Install Guide (OpenGame + OpenMotion, Zero Hardcoded 
     // Auto-branching & game task video onboarding bypass
     assert.match(rendered, /Connected vs disconnected auto-branching/);
     assert.match(rendered, /auto-skip `\/api\/onboarding\/prepare` and the three video starter template onboarding cards/i);
-    assert.match(rendered, /openmotion:\/\/workflow\/game\/start/);
+    assert.match(rendered, /opendesign:\/\/workflow\/game\/start/);
 
     // Client coverage & Plane ticket fixes (OPEND-5850, OPEND-5865, OPEND-5856)
     assert.match(rendered, /Codex/);

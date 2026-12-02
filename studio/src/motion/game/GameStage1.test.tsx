@@ -9,7 +9,6 @@ import { buildCloudIntegrationInfo } from '../../../../shared/integration';
 import { CLOUD_ALLOWED_STUDIO_EVENTS } from '../../../../shared/tracking-runtime-config';
 import { validProperties } from '../../../../tracking/core.ts';
 import { studioEvents } from '../../../../tracking/events.ts';
-import { gameStyles } from '../../../../shared/game-contract';
 import { I18nProvider } from '../../i18n/I18n';
 import { setCloudFeatureOverridesForTest } from '../../utils/cloudFeatures';
 import { setCachedCloudDisklessMode } from '../../utils/cloudRuntime';
@@ -51,7 +50,7 @@ const cloudInfo = buildCloudIntegrationInfo({
   authMode: 'oidc',
   oauth2Enabled: true,
   patEnabled: true,
-  tools: ['openmotion_game_catalog', 'openmotion_game_asset_search'],
+  tools: ['opendesign_catalog'],
 });
 
 const sampleOfficialTemplate: GameCardWithMeta = {
@@ -183,7 +182,7 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
       locale: 'en',
     });
     expect(text).toContain('stack-tower');
-    expect(text).toContain('openmotion_game_catalog');
+    expect(text).toContain('opendesign_catalog(kind="templates", action="get"');
     expect(text).toContain('https://preview.example.test/motion-api/games/stack-tower');
     expect(text).toContain('mechanical archive extraction');
     expect(text).toContain('NEVER skip downloading/extracting');
@@ -219,7 +218,7 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
     expect(text).toContain('IndieCreator');
     expect(text).toContain('严禁抓取、反编译、复制或复用原外部网页的任何源码');
     expect(text).toContain('Make it 9:16 portrait');
-    expect(text).toContain('openmotion://workflow/game/start');
+    expect(text).toContain('opendesign://workflow/game/start');
   });
 
   it('builds New Game and Connect prompts using dynamic origin without hardcoded production domain', () => {
@@ -246,7 +245,7 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
       locale: 'en',
     });
     expect(newGame).toContain('Playable Ad');
-    expect(newGame).toContain('openmotion://workflow/game/start');
+    expect(newGame).toContain('opendesign://workflow/game/start');
   });
 });
 
@@ -608,46 +607,10 @@ describe('OpenGame Stage 1 — Ultra-Lightweight SuperAgent Prompt Page', () => 
 });
 
 describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
-  it('allows all 3 Wednesday OpenGame events and the 2 Leaderboards events in Cloud runtime and validates closed schemas with zero PII', () => {
+  it('allows all 3 Wednesday OpenGame events in Cloud runtime and validates closed schemas with zero PII', () => {
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_mcp_guide_click')).toBe(true);
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_mcp_connect_copy')).toBe(true);
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_remix_prompt_copy')).toBe(true);
-    expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_leaderboard_view')).toBe(true);
-    expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_leaderboard_click')).toBe(true);
-
-    expect(validProperties(studioEvents, 'opengame_leaderboard_view', {
-      product_surface: 'opengame',
-      studio_id: 'game',
-      element: 'leaderboard',
-      leaderboard_id: 'market_trends',
-      leaderboard_data: 'live',
-    })).toBe(true);
-    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
-      product_surface: 'opengame',
-      studio_id: 'game',
-      element: 'open_game',
-      leaderboard_id: 'social',
-      leaderboard_data: 'live',
-      position: 2,
-      game_id: 'community-saltline',
-      game_source: 'community',
-      game_genre: 'shooter',
-      game_orientation: 'landscape',
-    })).toBe(true);
-    // Leaderboard clicks never carry titles or prompts.
-    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
-      product_surface: 'opengame',
-      studio_id: 'game',
-      element: 'try_prompt',
-      filter_value: 'stone-gacha',
-      prompt: 'MUST BE REJECTED',
-    })).toBe(false);
-    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
-      product_surface: 'opengame',
-      studio_id: 'game',
-      element: 'open_game',
-      game_id: 'Saltline: a shooter',
-    })).toBe(false);
 
     expect(validProperties(studioEvents, 'opengame_mcp_guide_click', {
       product_surface: 'opengame',
@@ -759,7 +722,6 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
     style.textContent = [
       readFileSync(resolve(repoRoot, 'packages/design-system/tokens.css'), 'utf8'),
       readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameStudio.css'), 'utf8'),
-      readFileSync(resolve(repoRoot, 'studio/src/motion/game/gameComposer.css'), 'utf8'),
     ].join('\n');
     document.head.append(style);
     try {
@@ -796,37 +758,23 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
 
       const paperRoot = document.querySelector<HTMLElement>('[data-theme="paper"]')!;
       const paperVars = getComputedStyle(paperRoot);
-      // The composer pickers are OpenGame's popover art grids; check the Art style grid on the paper theme.
-      const stylePill = () => document.querySelector<HTMLButtonElement>('.om-game-hero .om-sa-composer-top-pill[data-menu="game-style"]')!;
-      const artOptions = () => [...document.querySelectorAll<HTMLButtonElement>('.om-sa-mode-popover button.om-sa-game-art-option')];
-      expect(stylePill().textContent).toBe('Art style');
-      // The popover portals out of the studio subtree, as in the app where the theme sits on <html>.
-      document.documentElement.setAttribute('data-motion-ui', '');
-      document.documentElement.setAttribute('data-motion-studio', '');
-      document.documentElement.setAttribute('data-theme', 'paper');
-      await act(async () => stylePill().click());
-      expect(artOptions()).toHaveLength(gameStyles.length);
-      const unselectedBtn = artOptions().find(btn => btn.getAttribute('aria-pressed') === 'false')!;
+      const genreButtons = [...document.querySelectorAll<HTMLButtonElement>('.om-game-hero button.om-game-option')];
+      expect(genreButtons).toHaveLength(6);
+      const unselectedBtn = genreButtons.find(btn => btn.getAttribute('aria-pressed') === 'false')!;
       expect(unselectedBtn).toBeDefined();
-      const restStyle = getComputedStyle(unselectedBtn);
-      expect(restStyle.color).toBe(paperVars.getPropertyValue('--motion-muted').trim());
+      const labelSpan = unselectedBtn.querySelector<HTMLSpanElement>(':scope > span:last-child')!;
+      const restStyle = getComputedStyle(labelSpan);
+      expect(restStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-panel').trim());
+      expect(restStyle.color).toBe(paperVars.getPropertyValue('--motion-strong').trim());
+      expect(restStyle.color).not.toBe('#ffffff');
       expect(restStyle.color).not.toBe('rgb(255, 255, 255)');
 
-      const pickedLabel = unselectedBtn.textContent!;
       await act(async () => unselectedBtn.click());
-      // Picking a style closes the menu and names the pill after it; reopen it to inspect the pressed option.
-      expect(stylePill().textContent).toBe(pickedLabel);
-      expect(stylePill().hasAttribute('data-active')).toBe(true);
-      await act(async () => stylePill().click());
-      const pressedBtn = artOptions().find(btn => btn.textContent === pickedLabel)!;
-      expect(pressedBtn.getAttribute('aria-pressed')).toBe('true');
-      const pressedStyle = getComputedStyle(pressedBtn);
+      expect(unselectedBtn.getAttribute('aria-pressed')).toBe('true');
+      const pressedStyle = getComputedStyle(labelSpan);
       expect(pressedStyle.backgroundColor).toBe(paperVars.getPropertyValue('--motion-accent-soft').trim());
-      expect(pressedStyle.color).toBe(paperVars.getPropertyValue('--motion-accent').trim());
+      expect(pressedStyle.borderColor).toBe(paperVars.getPropertyValue('--motion-accent').trim());
     } finally {
-      document.documentElement.removeAttribute('data-motion-ui');
-      document.documentElement.removeAttribute('data-motion-studio');
-      document.documentElement.removeAttribute('data-theme');
       style.remove();
     }
   });

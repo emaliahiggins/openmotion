@@ -7,8 +7,10 @@ import { inlineVideoUri } from '../../shared/inline-video.ts';
 import {
   cloudPhase1Tools,
   finalVideoTool,
+  legacyGameCatalogTools,
   validateInput,
 } from '../../shared/phase1-tools.ts';
+import { readWorkflowResource, workflowResources } from '../../shared/workflow.ts';
 import { cloudProjectArchiveImportInstructions } from '../../shared/project-archive.ts';
 import { legacyToolName, publicToolName, publicToolResult } from '../../shared/public-names.mjs';
 import { ToolInputError } from '../../shared/tool-input-error.ts';
@@ -240,7 +242,7 @@ export class McpToolDispatcher {
   private readonly config: AppConfig;
   private readonly ports: McpDomainPorts;
   private readonly cloudTracking?: CloudTrackingHandle;
-  private readonly phase1ByName: Map<string, ReturnType<typeof cloudPhase1Tools>[number]>;
+  private readonly phase1ByName: Map<string, { name: string; inputSchema: unknown }>;
 
   constructor(
     config: AppConfig,
@@ -250,7 +252,10 @@ export class McpToolDispatcher {
     this.config = config;
     this.ports = ports;
     this.cloudTracking = options?.cloudTracking;
-    this.phase1ByName = new Map(cloudPhase1Tools(config.APP_PUBLIC_ORIGIN).map(tool => [tool.name, tool]));
+    // Listed tools plus hidden compatibility aliases (dispatchable, never in tools/list).
+    this.phase1ByName = new Map<string, { name: string; inputSchema: unknown }>(
+      [...cloudPhase1Tools(config.APP_PUBLIC_ORIGIN), ...legacyGameCatalogTools].map(tool => [tool.name, tool]),
+    );
   }
 
   async dispatch(
@@ -362,7 +367,7 @@ export class McpToolDispatcher {
         };
       }
 
-      // 2. Domain tools (all 22 registered `openmotion_*` names).
+      // 2. Domain tools (registered public names plus hidden compatibility aliases).
       const definition = this.phase1ByName.get(name);
       if (!definition) {
         throw new CloudError('NOT_FOUND', `MCP_TOOL_NOT_EXPOSED: ${rawToolName}`, {
@@ -477,6 +482,101 @@ export class McpToolDispatcher {
       }
       return formatErrorResult(error);
     }
+  }
+
+  /**
+   * OpenDesign Kernel v2 `opendesign_catalog` for the game studio. Delegates to the same game
+   * catalog and asset search services as the hidden `openmotion_game_*` compatibility aliases.
+   */
+  private async dispatchOpendesignCatalog(
+    auth: AuthContext,
+    args: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const kind = String(args.kind);
+    const action = String(args.action);
+    const studio = args.studio === undefined ? 'game' : String(args.studio);
+    const invalid = (message: string): never => {
+      throw new CloudError('INVALID_ARGUMENT', message, { status: 400, applied: false });
+    };
+    if (studio !== 'game') {
+      requireToolScopes(auth, ['projects:read']);
+      invalid(
+        `opendesign_catalog studio="${studio}" is not served by Cloud P1. Use openmotion_list_templates / openmotion_list_skills for video and openmotion_design_catalog for design.`,
+      );
+    }
+    const id = typeof args.id === 'string' ? args.id.trim() : '';
+
+    if (kind === 'models_2d' || kind === 'models_3d') {
+      requireToolScopes(auth, ['assets:read']);
+      if (action === 'get') {
+        invalid('opendesign_catalog kind=models_2d|models_3d supports action=list or search; results already carry verified sourceUrl, downloadUrl and license metadata.');
+      }
+      if (typeof args.limit === 'number' && args.limit > 48) invalid('Asset search limit accepts at most 48.');
+      if (!this.ports.gameAssetSearch) {
+        throw new CloudError('SERVICE_UNAVAILABLE', 'Game asset search service is not wired', { status: 503, applied: false });
+      }
+      const result = await this.ports.gameAssetSearch.searchAssets(auth, {
+        dimension: kind === 'models_2d' ? '2d' : '3d',
+        query: args.query,
+        kind: args.category,
+        provider: args.provider,
+        limit: args.limit,
+        offset: args.offset,
+        cursor: args.cursor,
+      });
+      return { kind, studio, ...result };
+    }
+
+    requireToolScopes(auth, ['projects:read']);
+
+    if (kind === 'workflows') {
+      const prefix = 'opendesign://workflow/';
+      if (action !== 'get') {
+        const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+        const workflows = workflowResources()
+          .filter(resource => resource.uri.startsWith(prefix + 'game/'))
+          .filter(resource => !query || resource.name.toLowerCase().includes(query));
+        return { kind, studio, total: workflows.length, workflows };
+      }
+      if (!id) invalid('id is required for kind=workflows action=get (for example "game/start").');
+      const section = id.includes('/') ? id : `game/${id}`;
+      if (!section.startsWith('game/')) invalid('Cloud P1 serves game workflow guides only (id "game/<section>").');
+      const resource = await readWorkflowResource(prefix + section).catch(() => {
+        throw new CloudError('NOT_FOUND', `Unknown game workflow section: ${section}`, { status: 404, applied: false });
+      });
+      return { kind, studio, ...resource };
+    }
+
+    if (!this.ports.gameCatalog) {
+      throw new CloudError('SERVICE_UNAVAILABLE', 'Game catalog service is not wired', { status: 503, applied: false });
+    }
+
+    if (kind === 'templates') {
+      if (action === 'get') {
+        if (!id) invalid('id is required for kind=templates action=get.');
+        const result = await this.ports.gameCatalog.handleCatalog(auth, { action: 'get_template', id });
+        return { kind, studio, ...result };
+      }
+      const { kind: _kind, action: _action, studio: _studio, id: _id, category: _category, provider: _provider, referencePath: _path, cursor: _cursor, ...filters } = args;
+      const result = await this.ports.gameCatalog.handleCatalog(auth, { ...filters, action: 'list_templates' });
+      return { kind, studio, ...result };
+    }
+
+    if (kind === 'kits') {
+      if (action === 'get') {
+        if (!id) invalid('id is required for kind=kits action=get (arcade-2d, coop-3d, characters or vendor).');
+        const result = await this.ports.gameCatalog.handleCatalog(auth, {
+          action: 'get_kit',
+          kitId: id,
+          ...(typeof args.referencePath === 'string' ? { path: args.referencePath } : {}),
+        });
+        return { kind, studio, ...result };
+      }
+      const result = await this.ports.gameCatalog.handleCatalog(auth, { action: 'list_kits' });
+      return { kind, studio, ...result };
+    }
+
+    return invalid(`Unsupported opendesign_catalog kind '${kind}'.`);
   }
 
   private async dispatchDomainTool(
@@ -610,6 +710,9 @@ export class McpToolDispatcher {
         }
         return this.ports.catalog.getSkill(auth, args);
       }
+
+      case 'opendesign_catalog':
+        return this.dispatchOpendesignCatalog(auth, args);
 
       case 'openmotion_game_catalog': {
         requireToolScopes(auth, ['projects:read']);

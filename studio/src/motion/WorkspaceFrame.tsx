@@ -156,7 +156,7 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
     if (isLegacyWorkspaceHref(location.search, page, location.pathname)) {
       writeWorkspaceHistory(workspacePageHref(location.href, { studio: page.studio }), true);
     } else if (/^\/game\/?$/.test(location.pathname) && page.specialty?.id === 'game') {
-      writeWorkspaceHistory(workspacePageHref(location.href, {}), true);
+      writeWorkspaceHistory(workspacePageHref(location.href, { specialty: page.specialty }), true);
     }
   }, [page]);
   const navigatePage = useCallback((patch: Partial<WorkspacePage>, replace = false, mode?: 'from-page' | 'keep') => {
