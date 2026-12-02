@@ -37,14 +37,24 @@ export function isCloudEmptyCatalog(
 export function CloudEmptyModelsNotice({
   consoleUrl,
   boxed = false,
+  mediaIncluded = false,
+  syncing = false,
+  onSyncModels,
   onOpenSubscription,
 }: {
   consoleUrl?: string;
   boxed?: boolean;
+  mediaIncluded?: boolean;
+  syncing?: boolean;
+  onSyncModels?: () => void;
   onOpenSubscription: () => void;
 }) {
   const { t } = useI18n();
-  const message = t('Your OpenDesign workspace currently has no available image, video or audio models. Upgrade to Plus to unlock multimodal generation, then sync models.');
+  const message = t(
+    mediaIncluded
+      ? 'No media models available yet. Check your OpenDesign plan or sync models in Settings.'
+      : 'Your OpenDesign workspace currently has no available image, video or audio models. Upgrade to Plus to unlock multimodal generation, then sync models.',
+  );
   const openUpgrade = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.detail === 0 && event.button === 0) {
       event.currentTarget.href = buildSubscriptionUrl(consoleUrl, 'openmotion_manage_subscription');
@@ -54,22 +64,31 @@ export function CloudEmptyModelsNotice({
     tracking.reportSettingsClick('provider_detail', 'view_plans', entryId ? { entry_id: entryId } : {});
   };
   const actions = <>
-    <a
-      className="om-button"
-      data-primary
-      href={buildSubscriptionUrl(consoleUrl, 'openmotion_manage_subscription')}
-      target="_blank"
-      rel="noreferrer"
-      onPointerDown={event => {
-        event.currentTarget.href = buildSubscriptionUrl(consoleUrl, 'openmotion_manage_subscription');
-      }}
-      onClick={openUpgrade}
-      onAuxClick={event => { if (event.button === 1) openUpgrade(event); }}
-    >
-      <RemixIcon name="sparkling-line" size={15} />
-      {t('Upgrade to Plus')}
-      <RemixIcon name="external-link-line" size={14} />
-    </a>
+    {mediaIncluded ? (
+      onSyncModels && (
+        <Button type="button" variant="ghost" className="om-button h-auto" data-primary disabled={syncing} onClick={onSyncModels}>
+          <RemixIcon name={syncing ? 'loader-4-line' : 'refresh-line'} size={15} className={syncing ? 'animate-spin motion-reduce:animate-none' : undefined} />
+          {t('Sync models')}
+        </Button>
+      )
+    ) : (
+      <a
+        className="om-button"
+        data-primary
+        href={buildSubscriptionUrl(consoleUrl, 'openmotion_manage_subscription')}
+        target="_blank"
+        rel="noreferrer"
+        onPointerDown={event => {
+          event.currentTarget.href = buildSubscriptionUrl(consoleUrl, 'openmotion_manage_subscription');
+        }}
+        onClick={openUpgrade}
+        onAuxClick={event => { if (event.button === 1) openUpgrade(event); }}
+      >
+        <RemixIcon name="sparkling-line" size={15} />
+        {t('Upgrade to Plus')}
+        <RemixIcon name="external-link-line" size={14} />
+      </a>
+    )}
     <Button type="button" variant="ghost" className="om-button h-auto" onClick={onOpenSubscription}>
       {t('Check account & plan')}
     </Button>

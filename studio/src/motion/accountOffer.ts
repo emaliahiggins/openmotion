@@ -1,3 +1,10 @@
+import {
+  DEFAULT_OPENDESIGN_CONSOLE_URL,
+  DEFAULT_OPENDESIGN_ORIGIN,
+  deriveOpenDesignConsoleUrlFromOrigin,
+  deriveOpenDesignPricingOrigin,
+} from '../../../shared/opendesign-urls';
+
 /** What the account page promises about multimodal generation, and the optional campaign shown beside it. */
 export const MULTIMODAL_CAPABILITIES = [
   { icon: 'image-line', label: 'Images' },
@@ -20,7 +27,52 @@ export const ACCOUNT_OFFER: AccountOffer | null = {
   startsAt: '2026-11-19T00:00:00Z',
 };
 
-export const DEFAULT_CONSOLE_URL = 'https://open-design.ai';
+export const DEFAULT_CONSOLE_URL = DEFAULT_OPENDESIGN_ORIGIN;
+
+function readRuntimeMetaUrl(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const content = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content?.trim();
+  if (!content || /[\x00-\x1f\x7f]/.test(content)) return null;
+  try {
+    const parsed = new URL(content);
+    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password) {
+      return null;
+    }
+    return content;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Default OpenDesign console URL for the current deployment:
+ * 1. Runtime `<meta name="openmotion-console-url">` injected by the Cloud API server.
+ * 2. Derived from `window.location.origin` (e.g. `openmotion.<domain>` -> `https://open-design.<domain>/cloud`).
+ * 3. Production fallback `https://open-design.ai/cloud`.
+ */
+export function resolveDefaultConsoleUrl(): string {
+  const fromMeta = readRuntimeMetaUrl('openmotion-console-url');
+  if (fromMeta) return fromMeta;
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return deriveOpenDesignConsoleUrlFromOrigin(window.location.origin);
+  }
+  return DEFAULT_OPENDESIGN_CONSOLE_URL;
+}
+
+/**
+ * Default OpenDesign pricing origin for the current deployment:
+ * 1. Runtime `<meta name="openmotion-pricing-url">` origin.
+ * 2. Runtime `<meta name="openmotion-console-url">` origin.
+ * 3. Derived from `window.location.origin`.
+ * 4. Production fallback `https://open-design.ai`.
+ */
+export function resolveDefaultPricingOrigin(): string {
+  return deriveOpenDesignPricingOrigin({
+    pricingUrl: readRuntimeMetaUrl('openmotion-pricing-url'),
+    consoleUrl: readRuntimeMetaUrl('openmotion-console-url'),
+    currentOrigin: typeof window !== 'undefined' ? window.location?.origin : undefined,
+  });
+}
 
 export function buildSubscriptionUrl(
   consoleUrl?: string | null,
@@ -59,7 +111,9 @@ export function buildSubscriptionUrl(
     }
     return handoff.href;
   }
-  const url = new URL((consoleUrl || DEFAULT_CONSOLE_URL).replace(/\/+$/, '') + '/dashboard');
+  const resolvedBase = (consoleUrl || resolveDefaultConsoleUrl()).replace(/\/+$/, '');
+  const dashboardUrl = resolvedBase.endsWith('/dashboard') ? resolvedBase : `${resolvedBase}/dashboard`;
+  const url = new URL(dashboardUrl);
   url.search = params.toString();
   return url.href;
 }

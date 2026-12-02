@@ -34,6 +34,7 @@ const MAX_JSON_BYTES = 16 * 1024 * 1024;
 const MAX_METADATA_BYTES = 2_000_000;
 const MODEL_CACHE_TTL_SEC = 300;
 const DEFAULT_MAX_REF_IMAGE_BYTES = 20 * 1024 * 1024;
+const DEFAULT_BILLING_SNAPSHOT_TIMEOUT_MS = 1_500;
 
 export interface ModelCatalogCache {
   get(key: string): Promise<string | null>;
@@ -60,6 +61,8 @@ export interface OpenDesignGatewayOptions {
   s2sApiKey?: string;
   asrUrl?: string;
   billingSyncEnabled?: boolean;
+  /** Maximum wait for the best-effort `/billing/snapshot` quota fetch (defaults to 1500ms). */
+  billingSnapshotTimeoutMs?: number;
   maxRefImageBytes?: number;
   workspaceHeaderName?: string;
   userHeaderName?: string;
@@ -163,6 +166,59 @@ function normalizePlanTier(
   return { plan: tier, mediaEntitlement: 'unknown' };
 }
 
+const DESIGN_PLAN_TIME_REGEX =
+  /^((\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-((0[13578]|1[02])-(0[1-9]|[12]\d|3[01])|(0[469]|11)-(0[1-9]|[12]\d|30)|(02)-(0[1-9]|1\d|2[0-8])))T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+export function designPlanQuota(
+  snapshot: unknown,
+  workspaceId: string,
+): GatewayBillingSummary['quota'] {
+  if (
+    !isRecord(snapshot) ||
+    snapshot.schemaVersion !== 1 ||
+    snapshot.workspaceId !== workspaceId ||
+    !Array.isArray(snapshot.designPlanWindows)
+  ) {
+    return undefined;
+  }
+  const seen = new Set<string>();
+  let tightest: GatewayBillingSummary['quota'];
+  for (const win of snapshot.designPlanWindows) {
+    if (
+      !isRecord(win) ||
+      (win.kind !== '5h' && win.kind !== '7d') ||
+      seen.has(win.kind) ||
+      typeof win.remainingCredits !== 'string' ||
+      !/^(0|[1-9]\d*)$/.test(win.remainingCredits) ||
+      typeof win.limitCredits !== 'string' ||
+      !/^(0|[1-9]\d*)$/.test(win.limitCredits) ||
+      win.limitCredits === '0' ||
+      ![win.windowStart, win.resetsAt].every(
+        (time) => time === null || (typeof time === 'string' && DESIGN_PLAN_TIME_REGEX.test(time)),
+      )
+    ) {
+      return undefined;
+    }
+    const remaining = BigInt(win.remainingCredits);
+    const limit = BigInt(win.limitCredits);
+    if (remaining > limit) return undefined;
+    seen.add(win.kind);
+    const remainingPercent = Number((remaining * 100n + limit / 2n) / limit);
+    if (!tightest || remainingPercent < tightest.remainingPercent) {
+      tightest = {
+        kind: win.kind,
+        remainingPercent,
+        resetsAt: win.resetsAt as string | null,
+      };
+    }
+  }
+  return tightest;
+}
+
 function bufferToStream(buf: Buffer): ReadableStream<Uint8Array> {
   return Readable.toWeb(Readable.from([buf])) as ReadableStream<Uint8Array>;
 }
@@ -180,6 +236,7 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
   private readonly internalToken: string;
   private readonly asrUrl?: string;
   private readonly billingSyncEnabled: boolean;
+  private readonly billingSnapshotTimeoutMs: number;
   private readonly maxRefImageBytes: number;
   private readonly workspaceHeaderName: string;
   private readonly userHeaderName: string;
@@ -194,6 +251,8 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
     this.internalToken = options.internalToken ?? options.s2sApiKey ?? '';
     this.asrUrl = options.asrUrl?.replace(/\/$/, '');
     this.billingSyncEnabled = options.billingSyncEnabled ?? false;
+    this.billingSnapshotTimeoutMs =
+      options.billingSnapshotTimeoutMs ?? DEFAULT_BILLING_SNAPSHOT_TIMEOUT_MS;
     this.maxRefImageBytes = options.maxRefImageBytes ?? DEFAULT_MAX_REF_IMAGE_BYTES;
     this.workspaceHeaderName = options.workspaceHeaderName ?? 'x-vela-workspace-id';
     this.userHeaderName = options.userHeaderName ?? 'X-OpenDesign-User-Id';
@@ -800,7 +859,7 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
 
   async getBillingSummary(
     ctx: GatewayCallContext,
-    _options?: { refresh?: boolean },
+    options?: { refresh?: boolean; includeQuota?: boolean },
   ): Promise<GatewayBillingSummary> {
     if (!this.billingSyncEnabled) {
       return {
@@ -811,17 +870,37 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
     }
 
     const signal = ctx.signal ?? new AbortController().signal;
+    const includeQuota = options?.includeQuota === true;
+    const snapshotPath = ctx.externalWorkspaceId
+      ? `/api/v1/workspaces/${encodeURIComponent(ctx.externalWorkspaceId)}/billing/snapshot`
+      : null;
     const path = ctx.appUserId
-      ? `/api/internal/billing/summary/${encodeURIComponent(ctx.appUserId)}`
-      : ctx.externalWorkspaceId
-        ? `/api/v1/workspaces/${encodeURIComponent(ctx.externalWorkspaceId)}/billing/snapshot`
-        : '/api/v1/billing/summary';
+      ? `/api/internal/billing/summary/${encodeURIComponent(ctx.appUserId)}${
+          ctx.externalWorkspaceId
+            ? `?workspaceId=${encodeURIComponent(ctx.externalWorkspaceId)}`
+            : ''
+        }`
+      : snapshotPath ?? '/api/v1/billing/summary';
     try {
-      const body = await this.requestJson(`${this.apiUrl}${path}`, {
+      const headers = this.buildHeaders(ctx);
+      const summaryPromise = this.requestJson(`${this.apiUrl}${path}`, {
         method: 'GET',
-        headers: this.buildHeaders(ctx),
+        headers,
         signal,
       });
+      const snapshotPromise =
+        includeQuota && snapshotPath && path !== snapshotPath
+          ? this.requestJson(
+              `${this.apiUrl}${snapshotPath}`,
+              {
+                method: 'GET',
+                headers,
+                signal,
+              },
+              this.billingSnapshotTimeoutMs,
+            ).catch(() => null)
+          : Promise.resolve(null);
+      const [body, snapshotBody] = await Promise.all([summaryPromise, snapshotPromise]);
       const rawBalance =
         body.totalAvailableCreditsUsd ??
         body.balanceUsd ??
@@ -837,11 +916,17 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
         hasKnownBalance: balanceStr !== null,
         subscriptionEntitlementStatus: body.subscriptionEntitlementStatus,
       });
+      const quotaSource = path === snapshotPath ? body : snapshotBody;
+      const quota =
+        ctx.externalWorkspaceId && quotaSource
+          ? designPlanQuota(quotaSource, ctx.externalWorkspaceId)
+          : undefined;
       return {
         plan: tier.plan,
         mediaEntitlement: tier.mediaEntitlement,
         hasBalance: Number.isFinite(numericBalance) ? numericBalance > 0 : undefined,
         balanceUsd: balanceStr,
+        ...(quota ? { quota } : {}),
       };
     } catch (error) {
       const errorStatus = error instanceof GatewayError ? error.status : undefined;

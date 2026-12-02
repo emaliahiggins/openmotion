@@ -3,6 +3,7 @@ import { buildCloudIntegrationInfo } from '../../shared/integration.ts';
 import { cloudPhase1Tools } from '../../shared/phase1-tools.ts';
 import { isUuid } from '../../shared/project-validation.ts';
 import { VERSION } from '../../shared/version.ts';
+import { amrIdentityCacheKey } from '../auth/amr-identity.ts';
 import { getAuthContext, type AuthEnv } from '../auth/middleware.ts';
 import { buildOAuth21Config } from '../auth/oauth21.ts';
 import { sessionCacheKey } from '../auth/session.ts';
@@ -10,6 +11,7 @@ import type { AuthKeyValueCache, AuthStore } from '../auth/store.ts';
 import { isCloudError } from '../contracts/errors.ts';
 import type { AppConfig } from '../infra/config.ts';
 import { gatewayCallContextFromAuth, type PlatformModelGateway } from '../services/model-gateway.ts';
+import { modelCatalogCacheKey } from '../services/opendesign-adapter.ts';
 
 export interface AccountRoutesDeps {
   config: AppConfig;
@@ -39,7 +41,7 @@ export function createAccountRoutes(deps: AccountRoutesDeps): Hono<AuthEnv> {
         deps.authStore.findWorkspaceById(auth.workspaceId),
         deps.authStore.listUserWorkspaces(auth.userId),
         deps.gateway.getBillingSummary
-          ? deps.gateway.getBillingSummary(gatewayCtx, { refresh })
+          ? deps.gateway.getBillingSummary(gatewayCtx, { refresh, includeQuota: true })
           : Promise.resolve(null),
         deps.gateway.listMediaModels(gatewayCtx, { refresh }).catch(() => null),
       ]);
@@ -131,8 +133,32 @@ export function createAccountRoutes(deps: AccountRoutesDeps): Hono<AuthEnv> {
 
     await deps.authStore.updateSessionWorkspace(auth.sessionId, workspaceId);
     const sessionTokenHash = c.get('sessionTokenHash');
-    if (deps.cache && sessionTokenHash) {
-      await deps.cache.del(sessionCacheKey(sessionTokenHash));
+    if (deps.cache) {
+      const targetExternalWorkspaceId = membership.workspace.externalWorkspaceId ?? null;
+      const keysToEvict = new Set<string>();
+      if (sessionTokenHash) {
+        keysToEvict.add(sessionCacheKey(sessionTokenHash));
+      }
+      if (auth.authUserId) {
+        keysToEvict.add(amrIdentityCacheKey(auth.authUserId, auth.externalWorkspaceId));
+        keysToEvict.add(amrIdentityCacheKey(auth.authUserId, targetExternalWorkspaceId));
+      }
+      keysToEvict.add(
+        modelCatalogCacheKey({
+          externalWorkspaceId: auth.externalWorkspaceId,
+          appUserId: auth.appUserId,
+          amrWorkspaceMemberId: auth.amrWorkspaceMemberId,
+          externalUserId: auth.authUserId,
+        }),
+      );
+      keysToEvict.add(
+        modelCatalogCacheKey({
+          externalWorkspaceId: targetExternalWorkspaceId,
+          appUserId: auth.appUserId,
+          externalUserId: auth.authUserId,
+        }),
+      );
+      await Promise.all([...keysToEvict].map((key) => deps.cache!.del(key)));
     }
 
     return c.json({

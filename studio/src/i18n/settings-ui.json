@@ -531,7 +531,10 @@
     "Upgrade to Plus (subscription offer)": "立即升级",
     "Upgrade": "升级",
     "Top up": "充值",
-    "Go to console": "前往控制台"
+    "Go to console": "前往控制台",
+    "Remaining": "剩余",
+    "{plan} plan": "{plan} 套餐",
+    "Plan quota": "套餐额度"
   },
   "ja": {
     "owner": "所有者",
@@ -831,7 +834,13 @@
     "Upgrade to Plus (subscription offer)": "Plus にアップグレード",
     "Upgrade": "アップグレード",
     "Top up": "チャージ",
-    "Go to console": "コンソールへ"
+    "Go to console": "コンソールへ",
+    "Remaining": "残り",
+    "Available balance": "利用可能残高",
+    "Subscription & usage": "サブスクリプションと使用量",
+    "Free plan": "無料プラン",
+    "{plan} plan": "{plan} プラン",
+    "Plan quota": "プラン枠"
   },
   "ko": {
     "owner": "소유자",
@@ -1026,7 +1035,13 @@
     "Upgrade to Plus (subscription offer)": "Plus로 업그레이드",
     "Upgrade": "업그레이드",
     "Top up": "충전",
-    "Go to console": "콘솔로 이동"
+    "Go to console": "콘솔로 이동",
+    "Remaining": "남음",
+    "Available balance": "사용 가능 잔액",
+    "Subscription & usage": "구독 및 사용량",
+    "Free plan": "무료 플랜",
+    "{plan} plan": "{plan} 플랜",
+    "Plan quota": "플랜 사용량"
   },
   "de": {
     "owner": "Inhaber",
@@ -1221,7 +1236,13 @@
     "Upgrade to Plus (subscription offer)": "Auf Plus upgraden",
     "Upgrade": "Upgrade",
     "Top up": "Aufladen",
-    "Go to console": "Zur Konsole"
+    "Go to console": "Zur Konsole",
+    "Remaining": "Verbleibend",
+    "Available balance": "Verfügbares Guthaben",
+    "Subscription & usage": "Abo & Nutzung",
+    "Free plan": "Kostenloser Plan",
+    "{plan} plan": "{plan}-Plan",
+    "Plan quota": "Plankontingent"
   },
   "fr": {
     "owner": "Propriétaire",
@@ -1416,7 +1437,13 @@
     "Upgrade to Plus (subscription offer)": "Passer à Plus",
     "Upgrade": "Améliorer",
     "Top up": "Recharger",
-    "Go to console": "Accéder à la console"
+    "Go to console": "Accéder à la console",
+    "Remaining": "Restant",
+    "Available balance": "Solde disponible",
+    "Subscription & usage": "Abonnement et utilisation",
+    "Free plan": "Forfait gratuit",
+    "{plan} plan": "Forfait {plan}",
+    "Plan quota": "Quota du forfait"
   },
   "ru": {
     "owner": "Владелец",
@@ -1611,7 +1638,13 @@
     "Upgrade to Plus (subscription offer)": "Перейти на Plus",
     "Upgrade": "Улучшить тариф",
     "Top up": "Пополнить",
-    "Go to console": "Перейти в консоль"
+    "Go to console": "Перейти в консоль",
+    "Remaining": "Осталось",
+    "Available balance": "Доступный баланс",
+    "Subscription & usage": "Подписка и использование",
+    "Free plan": "Бесплатный тариф",
+    "{plan} plan": "Тариф {plan}",
+    "Plan quota": "Лимит тарифа"
   },
   "es": {
     "owner": "Propietario",
@@ -1806,7 +1839,13 @@
     "Upgrade to Plus (subscription offer)": "Mejorar a Plus",
     "Upgrade": "Mejorar plan",
     "Top up": "Recargar",
-    "Go to console": "Ir a la consola"
+    "Go to console": "Ir a la consola",
+    "Remaining": "Restante",
+    "Available balance": "Saldo disponible",
+    "Subscription & usage": "Suscripción y uso",
+    "Free plan": "Plan gratuito",
+    "{plan} plan": "Plan {plan}",
+    "Plan quota": "Cuota del plan"
   },
   "pt-BR": {
     "owner": "Proprietário",
@@ -2001,7 +2040,13 @@
     "Upgrade to Plus (subscription offer)": "Fazer upgrade para o Plus",
     "Upgrade": "Fazer upgrade",
     "Top up": "Recarregar",
-    "Go to console": "Ir para o console"
+    "Go to console": "Ir para o console",
+    "Remaining": "Restante",
+    "Available balance": "Saldo disponível",
+    "Subscription & usage": "Assinatura e uso",
+    "Free plan": "Plano gratuito",
+    "{plan} plan": "Plano {plan}",
+    "Plan quota": "Cota do plano"
   },
   "it": {
     "owner": "Proprietario",
@@ -2196,7 +2241,13 @@
     "Upgrade to Plus (subscription offer)": "Passa a Plus",
     "Upgrade": "Fai l’upgrade",
     "Top up": "Ricarica",
-    "Go to console": "Vai alla console"
+    "Go to console": "Vai alla console",
+    "Remaining": "Rimanente",
+    "Available balance": "Saldo disponibile",
+    "Subscription & usage": "Abbonamento e utilizzo",
+    "Free plan": "Piano gratuito",
+    "{plan} plan": "Piano {plan}",
+    "Plan quota": "Quota del piano"
   },
   "tr": {
     "owner": "Sahip",
@@ -2391,6 +2442,12 @@
     "Upgrade to Plus (subscription offer)": "Plus'a yükselt",
     "Upgrade": "Yükselt",
     "Top up": "Bakiye yükle",
-    "Go to console": "Konsola git"
+    "Go to console": "Konsola git",
+    "Remaining": "Kalan",
+    "Available balance": "Kullanılabilir bakiye",
+    "Subscription & usage": "Abonelik ve kullanım",
+    "Free plan": "Ücretsiz plan",
+    "{plan} plan": "{plan} planı",
+    "Plan quota": "Plan kotası"
   }
 }

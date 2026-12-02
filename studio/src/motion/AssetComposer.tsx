@@ -369,7 +369,19 @@ export function AssetComposer({ active, studio, draft, setDraft, promptAppliedTo
         : !gateway
           ? <Skeleton className="om-asset-model-skeleton" />
           : cloudEmptyCatalog
-            ? (hostedPlanUpgrade ? null : <CloudEmptyModelsNotice consoleUrl={gateway.status.consoleUrl} boxed={imageWorkspace} onOpenSubscription={openSubscription} />)
+            ? (hostedPlanUpgrade ? null : (
+              <CloudEmptyModelsNotice
+                consoleUrl={gateway.status.consoleUrl}
+                boxed={imageWorkspace}
+                mediaIncluded={Boolean(
+                  account?.mediaEntitlement === 'included'
+                  || gateway.status.providers.some(provider => provider.id === 'opendesign' && provider.mediaEntitlement === 'included'),
+                )}
+                syncing={syncing}
+                onSyncModels={() => void syncModels()}
+                onOpenSubscription={openSubscription}
+              />
+            ))
             : cloudFeatureUnavailable
               ? cloudFeatureUnavailableNotice
               : openDesignMissing ? openDesignSetup : manageProvidersNotice}

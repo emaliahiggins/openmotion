@@ -35,6 +35,7 @@ async function open(
   locale: Locale = 'en',
   section: 'account' | 'subscription' = 'account',
   tokens: PersonalAccessTokenRecord[] = [],
+  options?: { openSubscription?: () => void },
 ) {
   hooks.summary = { consoleUrl: 'https://open-design.ai/cloud', ...account };
   hooks.tokens = tokens;
@@ -75,7 +76,7 @@ async function open(
   const container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root!.render(<I18nProvider initialLocale={locale}><AccountSettings subscription={section === 'subscription'} openProviders={() => {}} /></I18nProvider>));
+  await act(async () => root!.render(<I18nProvider initialLocale={locale}><AccountSettings subscription={section === 'subscription'} openProviders={() => {}} openSubscription={options?.openSubscription} /></I18nProvider>));
   return container;
 }
 
@@ -227,8 +228,13 @@ it('replaces the workspace token list and one-time secret without replaying late
   expect(panel.querySelector('[data-pat-created]')).toBeNull();
 });
 
+it('hides the Workspaces card and workspace badges for single-workspace accounts', async () => {
+  const page = await open({ ...cookieAccount, workspaces: [studioA] });
+  expect(page.querySelector('section[aria-label="Workspaces"]')).toBeNull();
+  expect(page.querySelector('.om-account-summary')?.textContent).not.toContain('Studio A');
+});
+
 it.each([
-  ['session_cookie', [studioA]],
   ['pat', [studioB, studioA]],
   ['oauth_bearer', [studioB, studioA]],
   ['oidc_jwt', [studioB, studioA]],
@@ -295,8 +301,8 @@ it('explains that account models still work when the plan and balance cannot be 
 });
 
 it('passes a fresh subscription entry on ordinary and middle clicks without account credentials', async () => {
-  const page = await open({ state: 'signed-in', user: { email: 'ada@example.test' }, plan: 'plus', balance: '12.00' });
-  const link = [...page.querySelectorAll<HTMLAnchorElement>('a')].find(a => a.textContent?.includes('Manage subscription'))!;
+  const page = await open({ state: 'signed-in', user: { email: 'ada@example.test' }, plan: 'plus', balance: '12.00' }, 'en', 'subscription');
+  const link = page.querySelector<HTMLAnchorElement>('.om-plan-usage-console')!;
   link.addEventListener('click', event => event.preventDefault());
   link.addEventListener('auxclick', event => event.preventDefault());
   const ids = new Set<string>();
@@ -319,12 +325,12 @@ it('passes a fresh subscription entry on ordinary and middle clicks without acco
     expect(Date.parse(at)).toBeLessThanOrEqual(Date.now());
     ids.add(params.get('od_entry_id')!);
     // The click reports the id of the address it opens, so the click joins the Pricing visit and payment.
-    expect(hooks.settingsClick).toHaveBeenLastCalledWith('account', 'manage_subscription', expect.objectContaining({ entry_id: params.get('od_entry_id') }));
+    expect(hooks.settingsClick).toHaveBeenLastCalledWith('account', 'open_console', expect.objectContaining({ entry_id: params.get('od_entry_id') }));
   }
   expect(ids.size).toBe(3);
   await act(async () => { link.click(); });
   expect(ids.has(new URL(link.href).searchParams.get('od_entry_id')!)).toBe(false);
-  expect(hooks.settingsClick).toHaveBeenLastCalledWith('account', 'manage_subscription', expect.objectContaining({ entry_id: new URL(link.href).searchParams.get('od_entry_id') }));
+  expect(hooks.settingsClick).toHaveBeenLastCalledWith('account', 'open_console', expect.objectContaining({ entry_id: new URL(link.href).searchParams.get('od_entry_id') }));
   expect(link.target).toBe('_blank'); expect(link.rel).toBe('noreferrer');
 });
 
@@ -381,14 +387,52 @@ it.each(['account', 'subscription'] as const)('shows the Black Friday sign-in an
   expect(upgradeLink.textContent).toContain('立即升级');
   expect(new URL(upgradeLink.href).searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
 
-  // Signed-in accounts also render the console-aligned PlanUsagePanel with Go to console and Top up links.
   const usageCard = freePage.querySelector('.om-plan-usage');
-  expect(usageCard).not.toBeNull();
-  expect(usageCard?.textContent).toContain('免费版');
-  expect(usageCard?.textContent).toContain('$0.20');
-  expect(usageCard?.textContent).toContain('前往控制台');
-  expect(usageCard?.textContent).toContain('充值');
-  expect(usageCard?.querySelector('.om-plan-usage-upgrade')).toBeNull();
+  if (section === 'subscription') {
+    expect(usageCard).not.toBeNull();
+    expect(usageCard?.textContent).toContain('免费版');
+    expect(usageCard?.textContent).toContain('$0.20');
+    expect(usageCard?.textContent).toContain('前往控制台');
+    expect(usageCard?.textContent).toContain('充值');
+    expect(usageCard?.querySelector('.om-plan-usage-upgrade')).toBeNull();
+  } else {
+    // Account tab surfaces compact plan & balance in the top summary card without duplicating PlanUsagePanel.
+    expect(usageCard).toBeNull();
+    expect(freePage.querySelector('[data-account-plan]')?.textContent).toBe('免费版');
+    expect(freePage.querySelector('[data-account-balance]')?.textContent).toContain('$0.20');
+  }
+});
+
+it('prioritizes upgrade banner and plan/balance summary above PAT on Account without duplicating Subscription & usage', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(BLACK_FRIDAY_STARTS_AT + 60_000);
+  const openSubscription = vi.fn();
+  const page = await open(
+    {
+      ...cookieAccount,
+      billing: { plan: 'free', mediaEntitlement: 'not-included', balanceUsd: 12.5 },
+    },
+    'zh-CN',
+    'account',
+    [],
+    { openSubscription },
+  );
+  const sections = [...page.querySelectorAll(':scope > .om-settings-page > section')];
+  const upgradeIndex = sections.findIndex(el => el.getAttribute('data-guide') === 'upgrade');
+  const summaryIndex = sections.findIndex(el => el.classList.contains('om-account-summary'));
+  const workspacesIndex = sections.findIndex(el => el.getAttribute('aria-label') === '工作空间');
+  const tokensIndex = sections.findIndex(el => el.id === 'account-tokens');
+  expect(upgradeIndex).toBe(0);
+  expect(summaryIndex).toBe(1);
+  expect(workspacesIndex).toBeGreaterThan(summaryIndex);
+  expect(tokensIndex).toBeGreaterThan(workspacesIndex);
+  expect(page.querySelector('.om-plan-usage')).toBeNull();
+  expect(page.querySelector('[data-account-plan]')?.textContent).toBe('免费版');
+  expect(page.querySelector('[data-account-balance]')?.textContent).toContain('$12.50');
+  const subButton = findButton(page, '订阅与用量');
+  expect(subButton).toBeDefined();
+  await act(async () => subButton!.click());
+  expect(openSubscription).toHaveBeenCalledTimes(1);
 });
 
 it('offers Free and Go accounts an upgrade through the registered entry source, and shows console Upgrade for Plus/Pro only', async () => {
@@ -402,7 +446,7 @@ it('offers Free and Go accounts an upgrade through the registered entry source, 
     expect(new URL(upgrade.href).searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
     expect(upgrade.textContent).toContain('Upgrade to Plus');
     expect(new URL(manage.href).searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
-    expect(page.querySelector('.om-account-summary h2')?.textContent).toBe('Connected to OpenDesign');
+    expect(page.querySelector('.om-account-summary')).toBeNull();
     act(() => root!.unmount());
     document.body.innerHTML = '';
   }
@@ -411,6 +455,8 @@ it('offers Free and Go accounts an upgrade through the registered entry source, 
   expect(paid.querySelector('[data-desktop-billing-hint="true"]')).toBeNull();
   expect(paid.querySelector('.om-plan-usage .om-plan-usage-upgrade')?.textContent).toContain('Upgrade');
   expect(paid.querySelector('.om-plan-usage')?.textContent).toContain('$12.00');
+  // Avoid redundant standalone "Manage subscription" button when PlanUsagePanel is already shown.
+  expect([...paid.querySelectorAll('a')].some(a => a.textContent?.includes('Manage subscription'))).toBe(false);
 
   act(() => root!.unmount());
   document.body.innerHTML = '';
@@ -471,7 +517,7 @@ it('shows the upgrade guide and honest billing notice when billing is unavailabl
       modelGateway: { provider: 'opendesign', mode: 'opendesign', availableModelCount: 0 },
     },
     'zh-CN',
-    'account',
+    'subscription',
   );
   const guide = page.querySelector('[data-guide="upgrade"]');
   expect(guide).not.toBeNull();
@@ -500,7 +546,7 @@ it('routes upgrade links through /auth/upgrade-handoff with attribution in OIDC 
     },
   };
   try {
-    const page = await open(
+    const subscriptionPage = await open(
       {
         authenticated: true,
         authMode: 'oidc',
@@ -511,8 +557,8 @@ it('routes upgrade links through /auth/upgrade-handoff with attribution in OIDC 
       'en',
       'subscription',
     );
-    const upgrade = page.querySelector<HTMLAnchorElement>('[data-guide="upgrade"] a')!;
-    const manage = [...page.querySelectorAll<HTMLAnchorElement>('a')].find(item => item.textContent?.includes('Manage subscription'))!;
+    const upgrade = subscriptionPage.querySelector<HTMLAnchorElement>('[data-guide="upgrade"] a')!;
+    const consoleLink = subscriptionPage.querySelector<HTMLAnchorElement>('.om-plan-usage-console')!;
     const upgradeUrl = new URL(upgrade.href);
     expect(upgradeUrl.pathname).toBe('/auth/upgrade-handoff');
     expect(upgradeUrl.searchParams.get('targetPath')).toBe('/dashboard');
@@ -522,14 +568,29 @@ it('routes upgrade links through /auth/upgrade-handoff with attribution in OIDC 
     expect(upgradeUrl.searchParams.get('od_entry_id')).toBeTruthy();
     expect(upgradeUrl.searchParams.get('od_entry_at')).toBeTruthy();
 
-    const manageUrl = new URL(manage.href);
-    expect(manageUrl.pathname).toBe('/auth/upgrade-handoff');
-    expect(manageUrl.searchParams.get('targetPath')).toBe('/dashboard');
-    expect(manageUrl.searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
+    const consoleUrl = new URL(consoleLink.href);
+    expect(consoleUrl.pathname).toBe('/auth/upgrade-handoff');
+    expect(consoleUrl.searchParams.get('targetPath')).toBe('/dashboard');
+    expect(consoleUrl.searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
+
+    act(() => root!.unmount());
+    document.body.innerHTML = '';
+
+    const accountPage = await open(
+      {
+        authenticated: true,
+        authMode: 'oidc',
+        authMethod: 'session_cookie',
+        user: { id: 'u1', appUserId: 'usr_app_1', email: 'ada@example.test', displayName: 'Ada' },
+        billing: { plan: 'free', mediaEntitlement: 'not-included', balanceUsd: 0 },
+      },
+      'en',
+      'account',
+    );
 
     // Failed logout does NOT write suppression flag
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: false }), { status: 500 })));
-    await act(async () => findButton(page, 'Sign out')!.click());
+    await act(async () => findButton(accountPage, 'Sign out')!.click());
     expect(sessionStorage.getItem('od_onetap_suppressed_once')).toBeNull();
     expect(disableAutoSelect).not.toHaveBeenCalled();
 
@@ -538,7 +599,7 @@ it('routes upgrade links through /auth/upgrade-handoff with attribution in OIDC 
       hooks.summary = { authenticated: false, authMode: 'oidc', consoleUrl: 'https://open-design.ai/cloud' };
       return Response.json({ ok: true });
     }));
-    await act(async () => findButton(page, 'Sign out')!.click());
+    await act(async () => findButton(accountPage, 'Sign out')!.click());
     expect(sessionStorage.getItem('od_onetap_suppressed_once')).toBe('1');
     expect(disableAutoSelect).toHaveBeenCalledTimes(1);
   } finally {
@@ -582,12 +643,12 @@ it('falls back to direct console dashboard links when server reports upgradeHand
     'subscription',
   );
   const upgrade = page.querySelector<HTMLAnchorElement>('[data-guide="upgrade"] a')!;
-  const manage = [...page.querySelectorAll<HTMLAnchorElement>('a')].find(item => item.textContent?.includes('Manage subscription'))!;
+  const consoleLink = page.querySelector<HTMLAnchorElement>('.om-plan-usage-console')!;
   const upgradeUrl = new URL(upgrade.href);
   expect(upgradeUrl.origin + upgradeUrl.pathname).toBe('https://open-design.ai/cloud/dashboard');
   expect(upgradeUrl.searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
-  const manageUrl = new URL(manage.href);
-  expect(manageUrl.origin + manageUrl.pathname).toBe('https://open-design.ai/cloud/dashboard');
+  const consoleUrl = new URL(consoleLink.href);
+  expect(consoleUrl.origin + consoleUrl.pathname).toBe('https://open-design.ai/cloud/dashboard');
 });
 
 it('attaches the browser tracking device_id to buildLoginUrl for OIDC sign-in attribution', () => {
@@ -614,4 +675,61 @@ it('omits device_id and avoids persisting one when Do Not Track is enabled', () 
   expect(url.searchParams.get('hook_id')).toBe('bf_banner');
   expect(url.searchParams.get('device_id')).toBeNull();
   expect(window.localStorage.getItem('openmotion:tracking:device_id')).toBeNull();
+});
+
+it('hides the upgrade guide immediately when switching from a Free workspace to a Plus workspace without firing redundant un-refreshed summary reads', async () => {
+  const freeWs = { id: 'ws-free', slug: 'free-space', name: 'Free Space', role: 'owner' as const };
+  const plusWs = { id: 'ws-plus', slug: 'plus-space', name: 'Plus Space', role: 'owner' as const };
+  const freeAccount = {
+    authenticated: true,
+    authMode: 'oidc' as const,
+    authMethod: 'session_cookie' as const,
+    user: { id: 'u-switch', email: 'mason@example.test', displayName: 'Mason' },
+    activeWorkspace: freeWs,
+    workspaces: [freeWs, plusWs],
+    billing: { plan: 'free', mediaEntitlement: 'not-included' as const, balanceUsd: 0 },
+    modelGateway: { provider: 'opendesign', mode: 'opendesign' as const, availableModelCount: 0 },
+  };
+  const page = await open(freeAccount, 'zh-CN', 'account');
+  expect(page.querySelector('[data-guide="upgrade"]')).not.toBeNull();
+
+  const trigger = page.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="切换工作空间"]')!;
+  const options = await workspaceOptions(trigger);
+  const plusOption = options.find(opt => opt.textContent?.includes('Plus Space'))!;
+  hooks.request.mockClear();
+
+  hooks.summary = {
+    ...freeAccount,
+    activeWorkspace: plusWs,
+    billing: { plan: 'plus', mediaEntitlement: 'included', balanceUsd: 223.41 },
+    modelGateway: { provider: 'opendesign', mode: 'opendesign', availableModelCount: 4 },
+  };
+  await act(async () => plusOption.click());
+
+  expect(hooks.request.mock.calls.filter(([path]) => path.startsWith('account/summary'))).toEqual([
+    ['account/summary?refresh=true'],
+  ]);
+  expect(notifyProvidersChanged).toHaveBeenCalledOnce();
+  expect(page.querySelector('[data-guide="upgrade"]')).toBeNull();
+  expect(page.textContent).toContain('Plus');
+  expect(page.textContent).toContain('$223.41');
+});
+
+it('does not show the Upgrade to Plus guide when the active workspace already has Plus media entitlement even if zero models are currently returned', async () => {
+  const page = await open(
+    {
+      authenticated: true,
+      authMode: 'oidc',
+      authMethod: 'session_cookie',
+      user: { id: 'u-plus', email: 'mason@example.test', displayName: 'Mason' },
+      billing: { plan: 'plus', mediaEntitlement: 'included', balanceUsd: 223.41 },
+      modelGateway: { provider: 'opendesign', mode: 'opendesign', availableModelCount: 0 },
+    },
+    'zh-CN',
+    'account',
+  );
+  expect(page.querySelector('[data-guide="upgrade"]')).toBeNull();
+  expect(page.textContent).not.toContain('当前暂无可用媒体模型');
+  expect(page.textContent).toContain('Plus');
+  expect(page.textContent).toContain('$223.41');
 });

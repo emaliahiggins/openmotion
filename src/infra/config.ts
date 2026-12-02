@@ -8,6 +8,7 @@ import {
   parseTracertSpmA,
 } from '../../shared/tracking-runtime-config.ts';
 import { assertDistinctCookielessPlayOrigin } from '../../shared/game-static-play.ts';
+import { deriveOpenDesignConsoleUrlFromOrigin } from '../../shared/opendesign-urls.ts';
 
 const booleanEnv = z.preprocess((value) => {
   if (typeof value === 'boolean') return value;
@@ -112,7 +113,8 @@ const rawConfigSchema = z.object({
   OPENDESIGN_API_URL: z.string().url().default('https://amr-api.open-design.ai'),
   OPENDESIGN_LINK_URL: z.string().url().default('https://amr-link.open-design.ai'),
   // OpenDesign web console that account/plan links open; non-production environments point at their own console.
-  OPENDESIGN_CONSOLE_URL: z.string().url().default('https://open-design.ai/cloud'),
+  // When omitted, derived from APP_PUBLIC_ORIGIN (falling back to https://open-design.ai/cloud).
+  OPENDESIGN_CONSOLE_URL: optionalUrl,
   OPENDESIGN_PRICING_URL: optionalUrl,
   OPENDESIGN_ONE_TAP_INTERNAL_URL: optionalUrl,
   OPENDESIGN_ONE_TAP_INTERNAL_TOKEN: optionalNonEmptyString,
@@ -141,7 +143,9 @@ const rawConfigSchema = z.object({
   OPENMOTION_TRACERT_ENDPOINT: optionalNonEmptyString,
 });
 
-export type AppConfig = z.infer<typeof rawConfigSchema>;
+export type AppConfig = Omit<z.infer<typeof rawConfigSchema>, 'OPENDESIGN_CONSOLE_URL'> & {
+  OPENDESIGN_CONSOLE_URL: string;
+};
 
 export function parseConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = rawConfigSchema.safeParse(env);
@@ -152,7 +156,12 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`INVALID_CONFIG: ${details}`);
   }
 
-  const config = parsed.data;
+  const config: AppConfig = {
+    ...parsed.data,
+    OPENDESIGN_CONSOLE_URL:
+      parsed.data.OPENDESIGN_CONSOLE_URL ??
+      deriveOpenDesignConsoleUrlFromOrigin(parsed.data.APP_PUBLIC_ORIGIN),
+  };
 
   // Hard production safety latch: never allow dev auth bypass in production unless explicitly overridden.
   if (config.NODE_ENV === 'production' && config.AUTH_MODE === 'dev' && !config.ALLOW_INSECURE_DEV_AUTH) {

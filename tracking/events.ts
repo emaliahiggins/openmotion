@@ -213,7 +213,7 @@ export const omEvents = {
       'community_tab', 'creators', 'media_filter', 'open_scene', 'open_skill', 'open_template', 'try_prompt', 'open_studio', 'slide_select', 'slide_toggle', 'slide_action',
       'load_more', 'view_all_templates', 'models_toggle', 'skill_category', 'open_brand_kit', 'open_assets', 'open_providers', 'open_mcp', 'open_skills',
       'back_to_explore', 'open_editor', 'scene_tab', 'open_in_studio', 'connect_key', 'manage_connection', 'view_plans',
-      'claim_offer', 'close_banner', 'open_pricing', 'copy_prompt',
+      'claim_offer', 'close_banner', 'open_pricing', 'open_balance', 'copy_prompt',
       'open_skill_fallback', 'toggle_options', 'toggle_instruction',
       'open_game', 'remix_game'],
     // The chosen value of a control with a small fixed set of choices; never free text.

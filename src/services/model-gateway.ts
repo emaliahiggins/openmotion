@@ -89,6 +89,11 @@ export interface GatewayBillingSummary {
   readonly mediaEntitlement: 'included' | 'not-included' | 'unknown';
   readonly hasBalance?: boolean;
   readonly balanceUsd?: string | null;
+  readonly quota?: {
+    readonly kind: '5h' | '7d';
+    readonly remainingPercent: number;
+    readonly resetsAt: string | null;
+  };
   readonly unavailable?: boolean;
   readonly errorStatus?: number;
 }
@@ -125,7 +130,7 @@ export interface PlatformModelGateway {
   ): Promise<ReadableStream<Uint8Array>>;
   getBillingSummary?(
     ctx: GatewayCallContext,
-    options?: { refresh?: boolean },
+    options?: { refresh?: boolean; includeQuota?: boolean },
   ): Promise<GatewayBillingSummary>;
   transcribeAudio?(
     ctx: GatewayCallContext,

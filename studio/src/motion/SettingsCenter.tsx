@@ -143,7 +143,12 @@ export function SettingsCenter({
               onProviderChange={onProviderChange}
             />
           ) : effectiveSection === 'account' || effectiveSection === 'subscription' ? (
-            <AccountSettings key={effectiveSection} subscription={effectiveSection === 'subscription'} openProviders={openProviders} />
+            <AccountSettings
+              key={effectiveSection}
+              subscription={effectiveSection === 'subscription'}
+              openProviders={openProviders}
+              openSubscription={() => onSection('subscription')}
+            />
           ) : effectiveSection === 'models' ? (
             <DefaultModels openProviders={openProviders} openAccount={() => onSection('subscription')} openSignIn={() => onSection('account')} />
           ) : effectiveSection === 'appearance' ? (

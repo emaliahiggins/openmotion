@@ -29,6 +29,7 @@ function ensureGatewayInvalidationListener(): void {
   if (gatewayListenerRegistered || typeof window === 'undefined') return;
   gatewayListenerRegistered = true;
   window.addEventListener('motion:gateway-changed', invalidateGatewayCache);
+  window.addEventListener('motion:account-changed', invalidateGatewayCache);
 }
 
 export async function gatewayRequest<T>(
@@ -109,20 +110,26 @@ function normalizeStatus(raw: Partial<GatewayStatus> | null | undefined): Gatewa
   };
 }
 
-export async function loadGateway(): Promise<{ status: GatewayStatus; models: Model[]; mode?: 'opendesign' | 'mock' }> {
+export async function loadGateway(options?: { refresh?: boolean }): Promise<{ status: GatewayStatus; models: Model[]; mode?: 'opendesign' | 'mock' }> {
   ensureGatewayInvalidationListener();
-  if (cacheEnabled && cachedGateway && cachedGateway.expiresAt > Date.now()) {
-    return cachedGateway.value;
+  const refresh = Boolean(options?.refresh);
+  if (refresh) {
+    invalidateGatewayCache();
+  } else {
+    if (cacheEnabled && cachedGateway && cachedGateway.expiresAt > Date.now()) {
+      return cachedGateway.value;
+    }
+    if (inflightGateway) return inflightGateway;
   }
-  if (inflightGateway) return inflightGateway;
+  const suffix = refresh ? '?refresh=true' : '';
   const generation = cacheGeneration;
   const run = Promise.all([
-    gatewayRequest<Partial<GatewayStatus>>('models/status')
+    gatewayRequest<Partial<GatewayStatus>>(`models/status${suffix}`)
       .then(res => (Array.isArray(res?.providers) ? res : gatewayRequest<Partial<GatewayStatus>>('models/capabilities').catch(() => res)))
       .catch(() => gatewayRequest<Partial<GatewayStatus>>('models/capabilities')),
-    gatewayRequest<{ models?: Model[]; mode?: 'opendesign' | 'mock' }>('models/catalog')
-      .then(async res => (Array.isArray(res?.models) ? res : { models: await loadModels(), mode: res?.mode }))
-      .catch(async () => ({ models: await loadModels(), mode: undefined })),
+    gatewayRequest<{ models?: Model[]; mode?: 'opendesign' | 'mock' }>(`models/catalog${suffix}`)
+      .then(async res => (Array.isArray(res?.models) ? res : { models: await loadModels(refresh ? { refresh: true } : undefined), mode: res?.mode }))
+      .catch(async () => ({ models: await loadModels(refresh ? { refresh: true } : undefined), mode: undefined })),
   ]).then(([rawStatus, catalog]) => {
     const result = {
       status: normalizeStatus(rawStatus),
