@@ -167,7 +167,9 @@
     "Desktop & widescreen browser play": "桌面端与宽屏网页游玩",
     "Mobile & one-thumb vertical play": "手机端与单手竖屏游玩",
     "Visual novel": "视觉小说",
-    "Game studio options": "游戏工作室选项"
+    "Game studio options": "游戏工作室选项",
+    "Strategy": "策略塔防",
+    "A tower defense game where you place turrets to stop enemy waves": "一款布置炮塔阻挡敌人波次进攻的塔防游戏"
   },
   "ja": {
     "3D": "3D",
@@ -337,7 +339,9 @@
     "Desktop & widescreen browser play": "デスクトップ・ワイド画面向け",
     "Mobile & one-thumb vertical play": "モバイル・片手縦持ち向け",
     "Visual novel": "ビジュアルノベル",
-    "Game studio options": "ゲームスタジオ設定"
+    "Game studio options": "ゲームスタジオ設定",
+    "Strategy": "ストラテジー",
+    "A tower defense game where you place turrets to stop enemy waves": "タレットを配置して敵のウェーブを食い止めるタワーディフェンスゲーム"
   },
   "ko": {
     "3D": "3D",
@@ -507,7 +511,9 @@
     "Desktop & widescreen browser play": "데스크톱 및 와이드 브라우저 플레이",
     "Mobile & one-thumb vertical play": "모바일 및 한 손 세로 플레이",
     "Visual novel": "비주얼 노벨",
-    "Game studio options": "게임 스튜디오 옵션"
+    "Game studio options": "게임 스튜디오 옵션",
+    "Strategy": "전략·타워 디펜스",
+    "A tower defense game where you place turrets to stop enemy waves": "포탑을 배치해 밀려오는 적의 웨이브를 막는 타워 디펜스 게임"
   },
   "de": {
     "3D": "3D",
@@ -677,7 +683,9 @@
     "Desktop & widescreen browser play": "Desktop- & Breitbild-Browser",
     "Mobile & one-thumb vertical play": "Mobil & Einhand-Hochformat",
     "Visual novel": "Visual Novel",
-    "Game studio options": "Game-Studio-Optionen"
+    "Game studio options": "Game-Studio-Optionen",
+    "Strategy": "Strategie",
+    "A tower defense game where you place turrets to stop enemy waves": "Ein Tower-Defense-Spiel, in dem du Geschütztürme platzierst, um Gegnerwellen aufzuhalten"
   },
   "fr": {
     "3D": "3D",
@@ -847,7 +855,9 @@
     "Desktop & widescreen browser play": "Jeu sur ordinateur et écran large",
     "Mobile & one-thumb vertical play": "Jeu mobile vertical à une main",
     "Visual novel": "Visual novel",
-    "Game studio options": "Options Game Studio"
+    "Game studio options": "Options Game Studio",
+    "Strategy": "Stratégie",
+    "A tower defense game where you place turrets to stop enemy waves": "Un jeu de tower defense où vous placez des tourelles pour stopper des vagues d’ennemis"
   },
   "ru": {
     "3D": "3D",
@@ -1017,7 +1027,9 @@
     "Desktop & widescreen browser play": "Для ПК и широкоэкранного браузера",
     "Mobile & one-thumb vertical play": "Для телефона и игры одной рукой",
     "Visual novel": "Визуальная новелла",
-    "Game studio options": "Настройки Game Studio"
+    "Game studio options": "Настройки Game Studio",
+    "Strategy": "Стратегия",
+    "A tower defense game where you place turrets to stop enemy waves": "Игра в жанре Tower Defense, где вы ставите турели, чтобы остановить волны врагов"
   },
   "es": {
     "3D": "3D",
@@ -1187,7 +1199,9 @@
     "Desktop & widescreen browser play": "Juego en escritorio y pantalla ancha",
     "Mobile & one-thumb vertical play": "Juego móvil vertical con una mano",
     "Visual novel": "Novela visual",
-    "Game studio options": "Opciones de Game Studio"
+    "Game studio options": "Opciones de Game Studio",
+    "Strategy": "Estrategia",
+    "A tower defense game where you place turrets to stop enemy waves": "Un juego de defensa de torres donde colocas torretas para detener oleadas de enemigos"
   },
   "pt-BR": {
     "3D": "3D",
@@ -1357,7 +1371,9 @@
     "Desktop & widescreen browser play": "Jogo em desktop e tela widescreen",
     "Mobile & one-thumb vertical play": "Jogo vertical para celular com uma mão",
     "Visual novel": "Romance visual",
-    "Game studio options": "Opções do Game Studio"
+    "Game studio options": "Opções do Game Studio",
+    "Strategy": "Estratégia",
+    "A tower defense game where you place turrets to stop enemy waves": "Um jogo de tower defense em que você posiciona torres para deter ondas de inimigos"
   },
   "it": {
     "3D": "3D",
@@ -1527,7 +1543,9 @@
     "Desktop & widescreen browser play": "Gioco su desktop e browser widescreen",
     "Mobile & one-thumb vertical play": "Gioco mobile verticale con una mano",
     "Visual novel": "Visual novel",
-    "Game studio options": "Opzioni Game Studio"
+    "Game studio options": "Opzioni Game Studio",
+    "Strategy": "Strategia",
+    "A tower defense game where you place turrets to stop enemy waves": "Un gioco tower defense in cui posizioni torrette per fermare ondate di nemici"
   },
   "tr": {
     "3D": "3D",
@@ -1697,6 +1715,8 @@
     "Desktop & widescreen browser play": "Masaüstü ve geniş ekran tarayıcı oyunu",
     "Mobile & one-thumb vertical play": "Mobil ve tek elle dikey oyun",
     "Visual novel": "Görsel roman",
-    "Game studio options": "Oyun Stüdyosu seçenekleri"
+    "Game studio options": "Oyun Stüdyosu seçenekleri",
+    "Strategy": "Strateji",
+    "A tower defense game where you place turrets to stop enemy waves": "Düşman dalgalarını durdurmak için taretler yerleştirdiğin bir kule savunma oyunu"
   }
 }

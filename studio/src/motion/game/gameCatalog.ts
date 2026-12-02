@@ -27,7 +27,7 @@ export function isTopEarningGame(game: Pick<GameCardWithMeta, 'tags' | 'topEarni
   return game.topEarning === true || isTopEarningGameTags(game.tags);
 }
 
-export const genreLabels: Record<GameGenre, string> = { shooter: 'Shooter', platformer: 'Platformer', story: 'Visual novel', casual: 'Casual', racing: 'Racing', horror: 'Horror' };
+export const genreLabels: Record<GameGenre, string> = { shooter: 'Shooter', platformer: 'Platformer', story: 'Visual novel', casual: 'Casual', racing: 'Racing', horror: 'Horror', strategy: 'Strategy' };
 export const styleLabels: Record<GameStyle, string> = { pixel: 'Pixel art', minimal: 'Minimalist', ascii: 'ASCII art', voxel: 'Voxel', anime: 'Anime', '3d': '3D' };
 export const settingLabels: Record<GameSetting, string> = { medieval: 'Medieval', cyberpunk: 'Cyberpunk', retro: 'Retro', modern: 'Modern', space: 'Outer space', fantasy: 'Fantasy' };
 /** Example briefs shown as the input placeholder for each genre. */
@@ -39,6 +39,7 @@ export const genrePlaceholders: Record<GameGenre | 'none', string> = {
   casual: 'A one-tap game you can play with one thumb',
   racing: 'A night-time street race with drifting',
   horror: 'A dark maze where something follows your torch',
+  strategy: 'A tower defense game where you place turrets to stop enemy waves',
 };
 
 /** The brief sent to the Agent: chosen options first, then the user's words. */
