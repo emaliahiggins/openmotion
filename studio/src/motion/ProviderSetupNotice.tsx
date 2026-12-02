@@ -4,7 +4,6 @@ import type { GatewayStatus, Model, ProviderState } from '../../../shared/gatewa
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { buildSubscriptionUrl, subscriptionEntryId } from './accountOffer';
-import { upgradeDestination } from './campaignAttribution';
 import { markExternalCheckoutPending } from './entitlementModalBus';
 import * as tracking from './pageTracking';
 
@@ -52,7 +51,7 @@ export function CloudEmptyModelsNotice({
     }
     const entryId = subscriptionEntryId(event.currentTarget.href);
     markExternalCheckoutPending('studio_free_gate', entryId);
-    tracking.reportSettingsClick('provider_detail', 'view_plans', { ...(entryId ? { entry_id: entryId } : {}), destination: upgradeDestination(event.currentTarget.href) });
+    tracking.reportSettingsClick('provider_detail', 'view_plans', entryId ? { entry_id: entryId } : {});
   };
   const actions = <>
     <a

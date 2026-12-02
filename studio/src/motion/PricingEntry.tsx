@@ -2,7 +2,7 @@ import { useId, useState, type MouseEvent } from 'react';
 import { useI18n } from '../i18n/I18n';
 import { isDesktopApp, openBillingAndRefreshOnFocus } from '../utils/platformHost';
 import { useAccountSummary } from './AccountSettings';
-import { BLACK_FRIDAY_CAMPAIGN, campaignPricingHref, campaignUpgradeHref, newCampaignEntryId, pricingLinkTargetProps, upgradeDestination, useBlackFridayActive } from './campaignAttribution';
+import { BLACK_FRIDAY_CAMPAIGN, campaignPricingHref, newCampaignEntryId, pricingLinkTargetProps, useBlackFridayActive } from './campaignAttribution';
 import { markExternalCheckoutPending } from './entitlementModalBus';
 import type { CreativePage } from './exploreTracking';
 import { trackMotion } from './tracking';
@@ -36,10 +36,7 @@ export function PricingEntry({ trackingPage }: { trackingPage: CreativePage }) {
     account?.state === 'signed-in'
       ? { requireAuth: true, expectedAppUserId: account.appUserId ?? null }
       : undefined;
-  // A signed-in account opens the plans dialog directly; a guest goes to public Pricing.
-  const resolveHref = (id: string) =>
-    campaignUpgradeHref('openmotion_header_pricing', id, account, () => resolvePricingHref(locale, id, useUpgradeHandoff, signedInBinding));
-  const href = resolveHref(entryId);
+  const href = resolvePricingHref(locale, entryId, useUpgradeHandoff, signedInBinding);
   // Outside the campaign window the entry stays as plain Pricing: no badge, campaign label or campaign fields.
   const campaign = useBlackFridayActive();
   const aria = campaign ? t('Pricing · Black Friday up to 50% off') : 'Pricing';
@@ -48,10 +45,10 @@ export function PricingEntry({ trackingPage }: { trackingPage: CreativePage }) {
     markExternalCheckoutPending('header_pricing', entryId);
     // A guest sees prices first and has to sign in to buy; keep the upgrade step for when they sign in here.
     if (account?.state === 'signed-out') rememberUpgradeIntent('header_pricing');
-    // Stamp the click time on the address the browser is about to open, then replace the id for the next click.
-    const targetUrl = resolveHref(entryId);
     void trackMotion('ui_click', { page_name: trackingPage, area: 'header', element: 'open_pricing', ...(campaign ? { campaign_id: BLACK_FRIDAY_CAMPAIGN } : {}), entry_id: entryId, hook_id: 'header_pricing',
-      destination: upgradeDestination(targetUrl), interaction_method: event.detail === 0 ? 'keyboard' : 'pointer' });
+      interaction_method: event.detail === 0 ? 'keyboard' : 'pointer' });
+    // Stamp the click time on the address the browser is about to open, then replace the id for the next click.
+    const targetUrl = resolvePricingHref(locale, entryId, useUpgradeHandoff, signedInBinding);
     event.currentTarget.href = targetUrl;
     window.setTimeout(() => setEntryId(newCampaignEntryId()), 0);
     if (isDesktopApp() && (event.button === 0 || event.button === 1)) {
