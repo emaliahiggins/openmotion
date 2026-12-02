@@ -924,4 +924,255 @@ describe('Hono Routes: /motion-api/models/* & /motion-api/account/*', () => {
     assert.equal(fallback.quota, undefined);
     assert.equal(fallback.unavailable, undefined);
   });
+
+  it('evicts session, AMR identity, and model catalog caches on Free -> Plus workspace switch so media models immediately reflect Plus entitlement', async () => {
+    const { AmrIdentityClient, amrIdentityCacheKey } = await import('../../src/auth/amr-identity.ts');
+    const { InMemoryAuthCache } = await import('../../src/auth/store.ts');
+    const { modelCatalogCacheKey } = await import('../../src/services/opendesign-adapter.ts');
+
+    const config = makeGatewayConfig({
+      AUTH_MODE: 'oidc',
+      OPENDESIGN_CONSOLE_URL: 'https://console.example.test',
+    });
+    const authStore = new InMemoryAuthStore();
+    const cache = new InMemoryAuthCache();
+
+    const freeMembership = await authStore.projectAmrUserAndWorkspace({
+      oidcSub: 'auth-user-switch',
+      appUserId: 'app-user-switch',
+      email: 'mason@example.test',
+      displayName: 'Mason',
+      externalWorkspaceId: 'ext-ws-free',
+      workspaceName: 'Free Space',
+      role: 'owner',
+    });
+    const plusMembership = await authStore.projectAmrUserAndWorkspace({
+      oidcSub: 'auth-user-switch',
+      appUserId: 'app-user-switch',
+      email: 'mason@example.test',
+      displayName: 'Mason',
+      externalWorkspaceId: 'ext-ws-plus',
+      workspaceName: 'Plus Space',
+      role: 'owner',
+    });
+
+    const session = await createBrowserSession(authStore, {
+      userId: freeMembership.user.id,
+      workspaceId: freeMembership.workspace.id,
+    });
+
+    // Seed stale cached entries for the target Plus workspace (e.g. from before an upgrade).
+    await cache.set(
+      amrIdentityCacheKey('auth-user-switch', 'ext-ws-plus'),
+      JSON.stringify({
+        active: true,
+        status: 'active',
+        authUserId: 'auth-user-switch',
+        appUserId: 'app-user-switch',
+        email: 'mason@example.test',
+        name: 'Mason',
+        image: null,
+        workspace: {
+          workspaceId: 'ext-ws-plus',
+          workspaceName: 'Plus Space',
+          workspaceType: 'team',
+          workspaceMemberId: 'stale-mem-plus',
+          role: 'member',
+          lifecycleState: 'active',
+          effectiveWriteAccess: 'writable',
+        },
+      }),
+      60,
+    );
+    await cache.set(
+      modelCatalogCacheKey({
+        externalWorkspaceId: 'ext-ws-plus',
+        appUserId: 'app-user-switch',
+        externalUserId: 'auth-user-switch',
+      }),
+      JSON.stringify([
+        {
+          id: 'opendesign:stale-go-only',
+          provider: 'opendesign',
+          modelId: 'stale-go-only',
+          label: 'Stale Go Only',
+          modality: 'image',
+          mode: 'text-to-image',
+          source: 'live',
+        },
+      ]),
+      300,
+    );
+
+    const seenIdentityLookups: string[] = [];
+    const amrIdentity = new AmrIdentityClient({
+      apiUrl: 'https://amr-api.open-design.ai',
+      internalToken: 'test-token',
+      cache,
+      fetcher: async (input) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        const requestedWs = url.searchParams.get('workspaceId') ?? 'ext-ws-free';
+        seenIdentityLookups.push(requestedWs);
+        const isPlus = requestedWs === 'ext-ws-plus';
+        return new Response(
+          JSON.stringify({
+            active: true,
+            status: 'active',
+            authUserId: 'auth-user-switch',
+            appUserId: 'app-user-switch',
+            email: 'mason@example.test',
+            name: 'Mason',
+            image: null,
+            workspace: {
+              workspaceId: isPlus ? 'ext-ws-plus' : 'ext-ws-free',
+              workspaceName: isPlus ? 'Plus Space' : 'Free Space',
+              workspaceType: isPlus ? 'team' : 'personal',
+              workspaceMemberId: isPlus ? 'fresh-mem-plus' : 'mem-free',
+              role: 'owner',
+              lifecycleState: 'active',
+              effectiveWriteAccess: 'writable',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+    });
+
+    const seenMediaRequests: Array<{ workspaceId: string | null; memberId: string | null }> = [];
+    const seenBillingUrls: string[] = [];
+    const gateway = new OpenDesignModelGateway({
+      apiUrl: 'https://amr-api.open-design.ai',
+      linkUrl: 'https://amr-link.open-design.ai',
+      internalToken: 'test-token',
+      billingSyncEnabled: true,
+      cache,
+      fetcher: async (url, init) => {
+        const urlStr = typeof url === 'string' ? url : url instanceof URL ? url.href : url.url;
+        const parsed = new URL(urlStr);
+        const hdrs = new Headers(init?.headers);
+        if (parsed.pathname === '/api/v1/media/models') {
+          const wsId = hdrs.get('x-workspace-team-id');
+          const memId = hdrs.get('x-workspace-member-id');
+          seenMediaRequests.push({ workspaceId: wsId, memberId: memId });
+          const models =
+            wsId === 'ext-ws-plus' && memId === 'fresh-mem-plus'
+              ? [
+                  { model: 'gpt-image-2', kind: 'image', label: 'GPT Image 2.0' },
+                  { model: 'wan-2.7', kind: 'video', label: 'Wan 2.7' },
+                ]
+              : [];
+          return new Response(JSON.stringify({ models }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (parsed.pathname.startsWith('/api/internal/billing/summary/')) {
+          seenBillingUrls.push(urlStr);
+          const wsId = parsed.searchParams.get('workspaceId') ?? hdrs.get('x-vela-workspace-id');
+          const isPlus = wsId === 'ext-ws-plus';
+          return new Response(
+            JSON.stringify({
+              membershipTier: isPlus ? 'plus' : null,
+              subscriptionEntitlementStatus: isPlus ? 'active' : null,
+              totalAvailableCreditsUsd: isPlus ? '223.41' : '0.00',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ error: 'unexpected_url' }), { status: 404 });
+      },
+    });
+
+    const app = new Hono<AuthEnv>();
+    app.use('/motion-api/*', createAuthMiddleware({ config, store: authStore, cache, amrIdentity }));
+    app.route(
+      '/motion-api/models',
+      createModelRoutes({ gateway, authStore, consoleUrl: config.OPENDESIGN_CONSOLE_URL }),
+    );
+    app.route('/motion-api/account', createAccountRoutes({ config, authStore, gateway, cache }));
+
+    const cookieHeaders = { Cookie: `${SESSION_COOKIE_NAME}=${session.token}` };
+
+    // 1. Before switch: Free workspace shows free plan and 0 live models.
+    const freeSummaryRes = await app.request('/motion-api/account/summary', { headers: cookieHeaders });
+    assert.equal(freeSummaryRes.status, 200);
+    const freeSummary = (await freeSummaryRes.json()) as {
+      billing: { plan: string; mediaEntitlement: string };
+      modelGateway: { availableModelCount?: number };
+    };
+    assert.equal(freeSummary.billing.plan, 'free');
+    assert.equal(freeSummary.billing.mediaEntitlement, 'not-included');
+    assert.equal(freeSummary.modelGateway.availableModelCount, 0);
+
+    // 2. Switch workspace from Free -> Plus.
+    const switchRes = await app.request('/motion-api/account/workspaces/switch', {
+      method: 'POST',
+      headers: {
+        ...cookieHeaders,
+        'Content-Type': 'application/json',
+        Origin: config.APP_PUBLIC_ORIGIN,
+      },
+      body: JSON.stringify({ workspaceId: plusMembership.workspace.id }),
+    });
+    assert.equal(switchRes.status, 200);
+
+    // Target workspace's stale AMR identity and model catalog cache entries must be evicted.
+    assert.equal(await cache.get(amrIdentityCacheKey('auth-user-switch', 'ext-ws-plus')), null);
+    assert.equal(
+      await cache.get(
+        modelCatalogCacheKey({
+          externalWorkspaceId: 'ext-ws-plus',
+          appUserId: 'app-user-switch',
+          externalUserId: 'auth-user-switch',
+        }),
+      ),
+      null,
+    );
+
+    // 3. Immediately after switch: summary, catalog, and status?refresh=true all reflect fresh Plus workspace identity & models.
+    const plusSummaryRes = await app.request('/motion-api/account/summary?refresh=true', {
+      headers: cookieHeaders,
+    });
+    assert.equal(plusSummaryRes.status, 200);
+    const plusSummary = (await plusSummaryRes.json()) as {
+      activeWorkspace: { id: string; externalWorkspaceId: string | null };
+      billing: { plan: string; mediaEntitlement: string; balanceUsd?: string | null };
+      modelGateway: { availableModelCount?: number };
+    };
+    assert.equal(plusSummary.activeWorkspace.id, plusMembership.workspace.id);
+    assert.equal(plusSummary.activeWorkspace.externalWorkspaceId, 'ext-ws-plus');
+    assert.equal(plusSummary.billing.plan, 'plus');
+    assert.equal(plusSummary.billing.mediaEntitlement, 'included');
+    assert.equal(plusSummary.billing.balanceUsd, '223.41');
+    assert.equal(plusSummary.modelGateway.availableModelCount, 2);
+
+    const plusCatalogRes = await app.request('/motion-api/models/catalog?refresh=true', {
+      headers: cookieHeaders,
+    });
+    assert.equal(plusCatalogRes.status, 200);
+    const plusCatalog = (await plusCatalogRes.json()) as { models: Array<{ id: string }> };
+    assert.deepEqual(
+      plusCatalog.models.map((m) => m.id),
+      ['opendesign:gpt-image-2', 'opendesign:wan-2.7'],
+    );
+
+    const plusStatusRes = await app.request('/motion-api/models/status?refresh=true', {
+      headers: cookieHeaders,
+    });
+    assert.equal(plusStatusRes.status, 200);
+    const plusStatus = (await plusStatusRes.json()) as {
+      providers: Array<{ available: boolean; plan?: string; mediaEntitlement?: string }>;
+    };
+    assert.equal(plusStatus.providers[0].available, true);
+    assert.equal(plusStatus.providers[0].plan, 'plus');
+    assert.equal(plusStatus.providers[0].mediaEntitlement, 'included');
+
+    assert.ok(seenIdentityLookups.includes('ext-ws-plus'));
+    assert.ok(
+      seenMediaRequests.some(
+        (req) => req.workspaceId === 'ext-ws-plus' && req.memberId === 'fresh-mem-plus',
+      ),
+    );
+    assert.ok(seenBillingUrls.some((u) => u.includes('workspaceId=ext-ws-plus')));
+  });
 });

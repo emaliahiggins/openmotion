@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DirectoryModel, ModelKind, ProviderConnection, ProviderDirectory } from '../../../shared/provider-directory';
 import type { GatewayStatus, Model } from '../../../shared/gateway';
 import { gatewayRequest, type CloudApiError } from './gatewayClient';
@@ -97,19 +97,26 @@ export function useProviderDirectory() {
   const [error, setError] = useState(false);
   const [authRequired, setAuthRequired] = useState(false);
   const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision(value => value + 1), []);
+  const forceRefresh = useRef(false);
+  const refresh = useCallback(() => {
+    forceRefresh.current = true;
+    setRevision(value => value + 1);
+  }, []);
   useEffect(() => {
     let active = true;
     setError(false);
     setAuthRequired(false);
+    const shouldRefresh = forceRefresh.current;
+    forceRefresh.current = false;
+    const suffix = shouldRefresh ? '?refresh=true' : '';
     void (async () => {
       try {
         const [catalog, status] = await Promise.all([
-          gatewayRequest<CloudCatalogResponse>('models/catalog').catch(async (err: CloudApiError) => {
-            if (err.status === 404) return gatewayRequest<CloudCatalogResponse>('models');
+          gatewayRequest<CloudCatalogResponse>(`models/catalog${suffix}`).catch(async (err: CloudApiError) => {
+            if (err.status === 404) return gatewayRequest<CloudCatalogResponse>(`models${suffix}`);
             throw err;
           }),
-          gatewayRequest<GatewayStatus>('models/status').catch(() => null),
+          gatewayRequest<GatewayStatus>(`models/status${suffix}`).catch(() => null),
         ]);
         const normalized = normalizeDirectory(catalog, status);
         if (active) setData(normalized);

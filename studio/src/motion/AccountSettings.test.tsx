@@ -676,3 +676,60 @@ it('omits device_id and avoids persisting one when Do Not Track is enabled', () 
   expect(url.searchParams.get('device_id')).toBeNull();
   expect(window.localStorage.getItem('openmotion:tracking:device_id')).toBeNull();
 });
+
+it('hides the upgrade guide immediately when switching from a Free workspace to a Plus workspace without firing redundant un-refreshed summary reads', async () => {
+  const freeWs = { id: 'ws-free', slug: 'free-space', name: 'Free Space', role: 'owner' as const };
+  const plusWs = { id: 'ws-plus', slug: 'plus-space', name: 'Plus Space', role: 'owner' as const };
+  const freeAccount = {
+    authenticated: true,
+    authMode: 'oidc' as const,
+    authMethod: 'session_cookie' as const,
+    user: { id: 'u-switch', email: 'mason@example.test', displayName: 'Mason' },
+    activeWorkspace: freeWs,
+    workspaces: [freeWs, plusWs],
+    billing: { plan: 'free', mediaEntitlement: 'not-included' as const, balanceUsd: 0 },
+    modelGateway: { provider: 'opendesign', mode: 'opendesign' as const, availableModelCount: 0 },
+  };
+  const page = await open(freeAccount, 'zh-CN', 'account');
+  expect(page.querySelector('[data-guide="upgrade"]')).not.toBeNull();
+
+  const trigger = page.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="切换工作空间"]')!;
+  const options = await workspaceOptions(trigger);
+  const plusOption = options.find(opt => opt.textContent?.includes('Plus Space'))!;
+  hooks.request.mockClear();
+
+  hooks.summary = {
+    ...freeAccount,
+    activeWorkspace: plusWs,
+    billing: { plan: 'plus', mediaEntitlement: 'included', balanceUsd: 223.41 },
+    modelGateway: { provider: 'opendesign', mode: 'opendesign', availableModelCount: 4 },
+  };
+  await act(async () => plusOption.click());
+
+  expect(hooks.request.mock.calls.filter(([path]) => path.startsWith('account/summary'))).toEqual([
+    ['account/summary?refresh=true'],
+  ]);
+  expect(notifyProvidersChanged).toHaveBeenCalledOnce();
+  expect(page.querySelector('[data-guide="upgrade"]')).toBeNull();
+  expect(page.textContent).toContain('Plus');
+  expect(page.textContent).toContain('$223.41');
+});
+
+it('does not show the Upgrade to Plus guide when the active workspace already has Plus media entitlement even if zero models are currently returned', async () => {
+  const page = await open(
+    {
+      authenticated: true,
+      authMode: 'oidc',
+      authMethod: 'session_cookie',
+      user: { id: 'u-plus', email: 'mason@example.test', displayName: 'Mason' },
+      billing: { plan: 'plus', mediaEntitlement: 'included', balanceUsd: 223.41 },
+      modelGateway: { provider: 'opendesign', mode: 'opendesign', availableModelCount: 0 },
+    },
+    'zh-CN',
+    'account',
+  );
+  expect(page.querySelector('[data-guide="upgrade"]')).toBeNull();
+  expect(page.textContent).not.toContain('当前暂无可用媒体模型');
+  expect(page.textContent).toContain('Plus');
+  expect(page.textContent).toContain('$223.41');
+});

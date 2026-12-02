@@ -868,7 +868,11 @@ export class OpenDesignModelGateway implements PlatformModelGateway {
       ? `/api/v1/workspaces/${encodeURIComponent(ctx.externalWorkspaceId)}/billing/snapshot`
       : null;
     const path = ctx.appUserId
-      ? `/api/internal/billing/summary/${encodeURIComponent(ctx.appUserId)}`
+      ? `/api/internal/billing/summary/${encodeURIComponent(ctx.appUserId)}${
+          ctx.externalWorkspaceId
+            ? `?workspaceId=${encodeURIComponent(ctx.externalWorkspaceId)}`
+            : ''
+        }`
       : snapshotPath ?? '/api/v1/billing/summary';
     try {
       const headers = this.buildHeaders(ctx);

@@ -298,7 +298,7 @@ export function useAccountSummary(options?: { eager?: boolean }) {
     updateAccount(value);
     setError(false);
   }, [updateAccount]);
-  const refresh = useCallback(async (billing = false) => {
+  const refresh = useCallback(async (billing = false, options?: { notifyAccountChanged?: boolean }): Promise<void> => {
     const current = ++request.current;
     try {
       const raw = await gatewayRequest<CloudSummaryApiResponse>('account/summary' + (billing ? '?refresh=true' : ''));
@@ -316,8 +316,8 @@ export function useAccountSummary(options?: { eager?: boolean }) {
             : null,
         );
         updateAccount(normalized);
-        if (scopeChanged) {
-          window.dispatchEvent(new Event('motion:account-changed'));
+        if (scopeChanged || options?.notifyAccountChanged) {
+          window.dispatchEvent(new CustomEvent('motion:account-changed', { detail: { accountSynced: true } }));
         }
         setError(false);
       }
@@ -335,7 +335,10 @@ export function useAccountSummary(options?: { eager?: boolean }) {
   }, [updateAccount]);
   useEffect(() => {
     if (eager) void refresh();
-    const update = () => void refresh();
+    const update = (event: Event) => {
+      if (event instanceof CustomEvent && (event.detail as { accountSynced?: boolean } | null)?.accountSynced) return;
+      void refresh();
+    };
     window.addEventListener('motion:account-changed', update);
     return () => {
       request.current++;
@@ -650,9 +653,8 @@ export function AccountSettings({
     try {
       await gatewayRequest('account/workspaces/switch', 'POST', { workspaceId });
       clearPrivateSwrCache();
-      await state.refresh(true);
+      await state.refresh(true, { notifyAccountChanged: true });
       notifyProvidersChanged();
-      window.dispatchEvent(new Event('motion:account-changed'));
       toast.showToast(t('Workspace switched'), 'info');
     } catch (error) {
       toast.showToast(error instanceof Error ? error.message : t('Could not switch workspace'), 'error');
@@ -686,8 +688,9 @@ export function AccountSettings({
   const campaign = useBlackFridayActive();
   const plan = signedIn && !account?.billingUnavailable ? account?.plan?.trim().toLowerCase() : undefined;
   const freeOrGoPlan = plan === 'free' || plan === 'go';
+  const mediaIncluded = signedIn && !account?.billingUnavailable && account?.mediaEntitlement === 'included';
   const noAvailableModels = signedIn && !isDevMode && account?.modelGateway?.availableModelCount === 0;
-  const upgradeGuide = freeOrGoPlan || noAvailableModels;
+  const upgradeGuide = freeOrGoPlan || (noAvailableModels && !mediaIncluded);
   const showBlackFridayUpgradeCard = campaign && freeOrGoPlan;
   const desktopBillingHint = isDesktopApp() && (
     <p className="om-muted" data-desktop-billing-hint="true">
