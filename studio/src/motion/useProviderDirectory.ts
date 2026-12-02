@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DirectoryModel, ModelKind, ProviderConnection, ProviderDirectory } from '../../../shared/provider-directory';
 import type { GatewayStatus, Model } from '../../../shared/gateway';
 import { gatewayRequest, type CloudApiError } from './gatewayClient';
+import { resolveDefaultConsoleUrl } from './accountOffer';
 
 export type CloudProviderDirectory = ProviderDirectory & {
   gatewayMode?: 'opendesign' | 'mock';
@@ -61,7 +62,7 @@ function normalizeDirectory(
     baseUrl: '',
     kinds: ['image', 'video', 'audio'],
     category: 'multimodal',
-    website: 'https://open-design.ai/cloud',
+    website: status?.consoleUrl || resolveDefaultConsoleUrl(),
     configured: gatewayProvider?.configured ?? true,
     enabled: gatewayProvider?.enabled ?? true,
     available: gatewayProvider?.available ?? models.length > 0,

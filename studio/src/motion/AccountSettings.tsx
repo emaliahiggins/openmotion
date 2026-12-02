@@ -17,7 +17,7 @@ import { gatewayRequest, type CloudApiError } from './gatewayClient';
 import { notifyProvidersChanged } from './useProviderDirectory';
 import { clearPrivateSwrCache, setPrivateSwrIdentity } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
-import { activeAccountOffer, buildSubscriptionUrl, DEFAULT_CONSOLE_URL, MULTIMODAL_CAPABILITIES, subscriptionEntryId } from './accountOffer';
+import { activeAccountOffer, buildSubscriptionUrl, MULTIMODAL_CAPABILITIES, resolveDefaultConsoleUrl, subscriptionEntryId } from './accountOffer';
 import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive, useBlackFridayActive } from './campaignAttribution';
 import { suppressOneTapAfterConfirmedLogout } from './googleOneTap';
 import { ModelAvatar, SettingsError, SettingsLoading } from './settingsPrimitives';
@@ -135,7 +135,7 @@ function normalizeBalance(value: string | number | null | undefined): string | n
 }
 
 function normalizeAccountSummary(raw: CloudSummaryApiResponse): CloudAccountSummary {
-  const consoleUrl = raw.consoleUrl || DEFAULT_CONSOLE_URL;
+  const consoleUrl = raw.consoleUrl || resolveDefaultConsoleUrl();
   if (raw.state) {
     return {
       state: raw.state,
@@ -326,7 +326,7 @@ export function useAccountSummary(options?: { eager?: boolean }) {
       const apiErr = err as CloudApiError;
       if (apiErr.status === 401) {
         setPrivateSwrIdentity(null);
-        updateAccount({ state: 'signed-out', consoleUrl: DEFAULT_CONSOLE_URL, authMode: 'oidc' });
+        updateAccount({ state: 'signed-out', consoleUrl: resolveDefaultConsoleUrl(), authMode: 'oidc' });
         setError(false);
         return;
       }
@@ -620,7 +620,7 @@ export function AccountSettings({
       markAuthenticatedSession(false);
       clearPrivateSwrCache();
       resetMotionTrackingIdentity();
-      state.setAccount({ state: 'signed-out', consoleUrl: account?.consoleUrl || DEFAULT_CONSOLE_URL, authMode: account?.authMode ?? 'oidc' });
+      state.setAccount({ state: 'signed-out', consoleUrl: account?.consoleUrl || resolveDefaultConsoleUrl(), authMode: account?.authMode ?? 'oidc' });
       notifyProvidersChanged();
       window.dispatchEvent(new Event('motion:account-changed'));
       toast.showToast(t('Signed out'), 'info');

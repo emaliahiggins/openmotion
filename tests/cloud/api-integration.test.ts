@@ -4700,9 +4700,28 @@ describe('Cloud API Entrypoint — OpenDesign Console URL', () => {
     };
     assert.equal(await readConsoleUrl({}), 'https://open-design.ai/cloud');
     assert.equal(
+      await readConsoleUrl({ APP_PUBLIC_ORIGIN: 'https://openmotion.example.net' }),
+      'https://open-design.example.net/cloud',
+    );
+    assert.equal(
       await readConsoleUrl({ OPENDESIGN_CONSOLE_URL: 'https://console.example.test/cloud' }),
       'https://console.example.test/cloud',
     );
+  });
+
+  it('injects openmotion-console-url and openmotion-pricing-url meta tags into Studio HTML', async () => {
+    const { app } = createApiFixture({
+      config: {
+        AUTH_MODE: 'dev',
+        APP_PUBLIC_ORIGIN: 'https://openmotion.example.net',
+        OPENDESIGN_PRICING_URL: 'https://open-design.example.net/pricing',
+      },
+    });
+    const res = await app.request('/settings/account');
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.match(html, /<meta name="openmotion-console-url" content="https:\/\/open-design\.example\.net\/cloud">/);
+    assert.match(html, /<meta name="openmotion-pricing-url" content="https:\/\/open-design\.example\.net\/pricing">/);
   });
 
   it('serializes remoteTerminal on media jobs so terminal failures are distinguishable from resumable jobs', async () => {

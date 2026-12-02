@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isDesktopApp } from '../utils/platformHost';
+import { deriveOpenDesignPricingOrigin } from '../../../shared/opendesign-urls';
+import { resolveDefaultPricingOrigin } from './accountOffer';
 import type { ExploreFilters } from './workspacePageRouting';
 
 /**
@@ -130,8 +132,18 @@ export function newCampaignEntryId() {
   return crypto.randomUUID();
 }
 
-export function campaignPricingUrl(locale: string, source: CampaignEntrySource, entryId: string, at = new Date(), campaign = blackFridayActive(at.getTime())) {
-  const url = new URL(locale.startsWith('zh') ? 'https://open-design.ai/zh/pricing/' : 'https://open-design.ai/pricing/');
+export function campaignPricingUrl(
+  locale: string,
+  source: CampaignEntrySource,
+  entryId: string,
+  at = new Date(),
+  campaign = blackFridayActive(at.getTime()),
+  pricingBaseUrl?: string | null,
+) {
+  const baseOrigin = pricingBaseUrl
+    ? deriveOpenDesignPricingOrigin({ pricingUrl: pricingBaseUrl })
+    : resolveDefaultPricingOrigin();
+  const url = new URL(locale.startsWith('zh') ? '/zh/pricing/' : '/pricing/', baseOrigin);
   url.search = new URLSearchParams({
     od_origin: 'openmotion', od_entry_source: REGISTERED_ENTRY_SOURCE, od_entry_id: entryId, od_entry_at: at.toISOString(),
     utm_source: 'openmotion', utm_medium: utmMedium[source], ...(campaign ? { utm_campaign: BLACK_FRIDAY_CAMPAIGN } : {}),
