@@ -1431,6 +1431,7 @@ function createMcpDomainPorts(deps: {
   mediaJobs: MediaJobPort & {
     handleMediaAction(auth: AuthContext, args: Record<string, unknown>): Promise<Record<string, unknown>>;
   };
+  cloudTracking?: CloudTrackingHandle;
 }): McpDomainPorts {
   let editCli: Promise<{ url: string; sha256: string } | undefined> | undefined;
   function localEditCli() {
@@ -1600,7 +1601,7 @@ function createMcpDomainPorts(deps: {
         const sessionId = typeof args.sessionId === 'string' && isUuid(args.sessionId) ? args.sessionId : undefined;
 
         const result = await createOrCloneProject(
-          { workspace: deps.workspace, catalog: deps.catalog },
+          { workspace: deps.workspace, catalog: deps.catalog, cloudTracking: deps.cloudTracking },
           auth,
           {
             title,
@@ -2415,6 +2416,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       importAssets,
       gateway,
       mediaJobs,
+      cloudTracking,
     }),
     { cloudTracking },
   );
@@ -3269,9 +3271,10 @@ export function createApiApp(deps: CreateApiAppDeps): {
       catalog,
       exports: exportsService,
       authStore,
+      cloudTracking,
     }),
   );
-  app.route('/', createSessionsRouter({ workspace, catalog, exports: exportsService }));
+  app.route('/', createSessionsRouter({ workspace, catalog, exports: exportsService, cloudTracking }));
   app.route('/', createArchivesRouter({ archives }));
   app.route('/motion-api/assets', createAssetRoutes({ assetService: assets }));
   app.route('/motion-api', createExportRoutes({ exportService: exportsService }));

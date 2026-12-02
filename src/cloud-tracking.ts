@@ -189,6 +189,17 @@ export interface CloudTrackingHandle {
     errorCode?: string | null;
     userId?: string | null;
   }): void;
+  trackMcpToolStarted(params: {
+    canonicalToolName: string;
+    publicToolName?: string;
+    args?: unknown;
+    callId?: string;
+    operationId?: string | null;
+    accepted: boolean;
+    userId?: string | null;
+    clientInfo?: unknown;
+    callerSurface?: 'external_mcp' | 'studio_super_agent' | 'studio_asset_chat' | 'studio_ui';
+  }): void;
   trackMcpToolFinished(params: {
     canonicalToolName: string;
     publicToolName?: string;
@@ -203,6 +214,16 @@ export interface CloudTrackingHandle {
     userId?: string | null;
     clientInfo?: unknown;
     callerSurface?: 'external_mcp' | 'studio_super_agent' | 'studio_asset_chat' | 'studio_ui';
+  }): void;
+  trackProjectCreateResult(params: {
+    outcome: 'success' | 'failure';
+    projectId?: string | null;
+    operationId?: string | null;
+    creationRoute?: 'natural_language' | 'template' | 'reference_video' | 'existing_project';
+    effectStatus?: 'applied' | 'not_applied' | 'unknown';
+    replayed?: boolean;
+    error?: unknown;
+    userId?: string | null;
   }): void;
   flush(options?: { timeoutMs?: number }): Promise<TracertFlushResult | null>;
   shutdown(options?: { timeoutMs?: number }): Promise<void>;
@@ -238,7 +259,9 @@ function disabledCloudTracking(reason: 'environment' | null): CloudTrackingHandl
     trackTaskAccepted: () => {},
     trackTaskTerminal: () => {},
     trackExportResult: () => {},
+    trackMcpToolStarted: () => {},
     trackMcpToolFinished: () => {},
+    trackProjectCreateResult: () => {},
     flush: async () => null,
     shutdown: async () => {},
   };
@@ -929,6 +952,40 @@ export function createCloudTracking(
         },
       });
     },
+    trackMcpToolStarted({
+      canonicalToolName,
+      publicToolName,
+      args,
+      callId,
+      operationId,
+      accepted,
+      userId,
+      clientInfo,
+      callerSurface,
+    }) {
+      if (!MCP_TOOL_NAME_SET.has(canonicalToolName)) return;
+      const safeCallId = callId && uuid.test(callId) ? callId : crypto.randomUUID();
+      const safeOpId = operationId && uuid.test(operationId) ? operationId : undefined;
+      const inputDimensions = toolInputFields(publicToolName ?? canonicalToolName, args);
+      const hostContext = clientInfo !== undefined ? identifyHost(clientInfo, {}) : undefined;
+
+      emitServerEvent({
+        event: 'mcp_tool_started',
+        entrypoint: 'mcp',
+        userId,
+        anonymousId: safeCallId,
+        tracertEntrypoint: 'mcp',
+        ...(hostContext ? { hostContext } : {}),
+        properties: {
+          tool_name: canonicalToolName,
+          ...inputDimensions,
+          ...(callerSurface ? { caller_surface: callerSurface } : {}),
+          call_id: safeCallId,
+          ...(safeOpId ? { operation_id: safeOpId } : {}),
+          accepted,
+        },
+      });
+    },
     trackMcpToolFinished({
       canonicalToolName,
       publicToolName,
@@ -968,6 +1025,37 @@ export function createCloudTracking(
           outcome,
           duration_ms: clampDurationMs(durationMs),
           ...(replayed !== undefined ? { replayed } : {}),
+          ...failureDimensions,
+        },
+      });
+    },
+    trackProjectCreateResult({
+      outcome,
+      projectId,
+      operationId,
+      creationRoute,
+      effectStatus,
+      replayed,
+      error,
+      userId,
+    }) {
+      if (replayed) return;
+      const safeProjectId = projectId && uuid.test(projectId) ? projectId : undefined;
+      const safeOpId = operationId && uuid.test(operationId) ? operationId : undefined;
+      const failureDimensions = outcome === 'failure' ? toolFailureFields(error) : {};
+
+      emitServerEvent({
+        event: 'project_create_result',
+        entrypoint: 'mcp',
+        userId,
+        anonymousId: safeProjectId ?? safeOpId,
+        tracertEntrypoint: 'api',
+        properties: {
+          outcome,
+          ...(safeProjectId ? { project_id: safeProjectId } : {}),
+          ...(safeOpId ? { operation_id: safeOpId } : {}),
+          ...(creationRoute ? { creation_route: creationRoute } : {}),
+          effect_status: effectStatus ?? (outcome === 'success' ? 'applied' : 'unknown'),
           ...failureDimensions,
         },
       });

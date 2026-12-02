@@ -274,6 +274,21 @@ export class McpToolDispatcher {
         : {};
     let accepted = false;
 
+    const emitToolStarted = (): void => {
+      if (!this.cloudTracking || ctx.skipMcpToolTracking) return;
+      this.cloudTracking.trackMcpToolStarted({
+        canonicalToolName: legacyToolName(name),
+        publicToolName: name,
+        args: argsObj,
+        callId,
+        operationId: typeof argsObj.requestId === 'string' ? argsObj.requestId : undefined,
+        accepted: true,
+        userId: ctx.auth.appUserId ?? ctx.auth.userId,
+        clientInfo: ctx.clientInfo,
+        callerSurface: ctx.callerSurface ?? 'external_mcp',
+      });
+    };
+
     const emitToolFinished = (
       outcome: 'success' | 'failure',
       extra?: { replayed?: boolean; error?: unknown },
@@ -308,6 +323,7 @@ export class McpToolDispatcher {
         requireToolScopes(ctx.auth, ['projects:read']);
         validateInput(ctx.templatePresentation.tool.inputSchema, argsObj);
         accepted = true;
+        emitToolStarted();
         const value = ctx.renderTemplateRecommendations(
           ctx.templatePresentation,
           argsObj as { templateIds: string[]; onboarding?: boolean; language?: string },
@@ -340,6 +356,7 @@ export class McpToolDispatcher {
         requireToolScopes(ctx.auth, ['projects:read']);
         validateInput(finalVideoTool.inputSchema, argsObj);
         accepted = true;
+        emitToolStarted();
         if (!this.ports.projects) {
           throw new CloudError('SERVICE_UNAVAILABLE', 'Project service is not wired', {
             status: 503,
@@ -433,6 +450,7 @@ export class McpToolDispatcher {
       // Validate input against the cloud phase-one schema.
       validateInput(definition.inputSchema, argsObj);
       accepted = true;
+      emitToolStarted();
 
       const result = await this.dispatchDomainTool(name, argsObj, ctx);
 

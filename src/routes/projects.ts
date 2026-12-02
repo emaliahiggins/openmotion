@@ -5,6 +5,7 @@ import { formatRedirectHostLabel } from '../auth/oauth21.ts';
 import type { AuthStore } from '../auth/store.ts';
 import type { AuthContext, PatScope, WorkspaceRole } from '../contracts/auth.ts';
 import { CloudError, isCloudError } from '../contracts/errors.ts';
+import type { CloudTrackingHandle } from '../cloud-tracking.ts';
 import type { ProjectType } from '../db/schema/projects.ts';
 import type { AssetNamesService } from '../services/asset-names-service.ts';
 import type { CatalogPort } from '../services/catalog-service.ts';
@@ -38,6 +39,7 @@ export interface ProjectsRouterDeps {
   readonly catalog?: Pick<CatalogPort, 'cloneTemplateToProject'>;
   readonly exports?: Pick<ExportService, 'listProjectExports'>;
   readonly authStore?: AuthStore;
+  readonly cloudTracking?: Pick<CloudTrackingHandle, 'trackProjectCreateResult'>;
   readonly resolveAuth?: (c: Context<{ Variables: ProductRouteVariables }>) => AuthContext | Promise<AuthContext>;
 }
 
@@ -117,7 +119,7 @@ export function createProjectsRouter(deps: ProjectsRouterDeps): Hono<{ Variables
     };
 
     const result = await createOrCloneProject(
-      { workspace: deps.workspace, catalog: deps.catalog },
+      { workspace: deps.workspace, catalog: deps.catalog, cloudTracking: deps.cloudTracking },
       auth,
       {
         title: body.title,

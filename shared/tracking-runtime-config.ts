@@ -36,6 +36,7 @@ export const CLOUD_ALLOWED_STUDIO_EVENTS: ReadonlySet<string> = new Set([
   'skill_search_result',
   'skill_instruction_copy_result',
   'mcp_copy_result',
+  'webmcp_tool_finished',
   // OpenGame Stage 1 dedicated Wednesday analytics events (PRD S10) & #supply dashboard alignment
   'opengame_mcp_guide_click',
   'opengame_mcp_connect_copy',

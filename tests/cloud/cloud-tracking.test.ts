@@ -1114,9 +1114,10 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     });
     assert.equal(accepted, 3);
     // Budget raised from 45 for the three OpenGame Stage 1 action events (PRD S10),
-    // to 48 for the two OpenGame Leaderboards events, and to 50 for the two #supply alignment events
-    // (game_search_result, game_action_result).
-    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 50);
+    // to 48 for the two OpenGame Leaderboards events, to 50 for the two #supply alignment events
+    // (game_search_result, game_action_result), and to 51 for webmcp_tool_finished.
+    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 51);
+    assert.equal(CLOUD_ALLOWED_STUDIO_EVENTS.has('webmcp_tool_finished'), true);
     assert.equal(CLOUD_BLOCKED_SURFACE_AREAS.has('template_card'), true);
   });
 
@@ -1358,5 +1359,121 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
       assert.equal(ev.properties.locale, 'en-US');
       assert.equal(ev.properties.client_type, 'web');
     }
+  });
+
+  it('allows webmcp_tool_finished and emits paired mcp_tool_started + project_create_result (skipping replays)', async () => {
+    const sent: Array<{ batch: Array<{ event: string; properties: Record<string, unknown> }> }> = [];
+    const tracker = createCloudTracking(
+      '0.0.1-test',
+      {
+        OPENMOTION_TRACKING_ENABLED: '1',
+        OPENMOTION_POSTHOG_TOKEN: 'phc_test_token_1234567890',
+        OPENMOTION_POSTHOG_HOST: 'https://us.i.posthog.com',
+        OPENMOTION_TRACKING_ENV: 'test',
+        OPENMOTION_TRACKING_TEST_RUN_ID: crypto.randomUUID(),
+      },
+      {
+        posthogFetch: async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body ?? '{}')));
+          return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+        },
+      },
+    );
+
+    const webmcpCallId = crypto.randomUUID();
+    const accepted = tracker.acceptBrowserBatch({
+      events: [
+        makePacket('webmcp_tool_finished', {
+          tool_name: 'openmotion_assets_use',
+          transport: 'webmcp',
+          call_id: webmcpCallId,
+          outcome: 'success',
+          duration_ms: 42,
+        }),
+      ],
+    });
+    assert.equal(accepted, 1);
+
+    const mcpCallId = crypto.randomUUID();
+    tracker.trackMcpToolStarted({
+      canonicalToolName: 'opendesign_catalog',
+      publicToolName: 'opendesign_catalog',
+      args: { kind: 'templates', studio: 'game', action: 'list' },
+      callId: mcpCallId,
+      accepted: true,
+      userId: 'usr_123',
+      clientInfo: { name: 'cursor', version: '1.0.0' },
+      callerSurface: 'external_mcp',
+    });
+    tracker.trackMcpToolFinished({
+      canonicalToolName: 'opendesign_catalog',
+      publicToolName: 'opendesign_catalog',
+      args: { kind: 'templates', studio: 'game', action: 'list' },
+      callId: mcpCallId,
+      accepted: true,
+      outcome: 'success',
+      durationMs: 35,
+      userId: 'usr_123',
+      clientInfo: { name: 'cursor', version: '1.0.0' },
+      callerSurface: 'external_mcp',
+    });
+
+    const projectId = crypto.randomUUID();
+    const opId = crypto.randomUUID();
+    tracker.trackProjectCreateResult({
+      outcome: 'success',
+      projectId,
+      operationId: opId,
+      creationRoute: 'template',
+      effectStatus: 'applied',
+      replayed: false,
+      userId: 'usr_123',
+    });
+    // Replayed operations must not emit a duplicate domain completion.
+    tracker.trackProjectCreateResult({
+      outcome: 'success',
+      projectId,
+      operationId: opId,
+      creationRoute: 'template',
+      effectStatus: 'applied',
+      replayed: true,
+      userId: 'usr_123',
+    });
+    tracker.trackProjectCreateResult({
+      outcome: 'failure',
+      operationId: crypto.randomUUID(),
+      creationRoute: 'natural_language',
+      effectStatus: 'not_applied',
+      error: { code: 'INVALID_ARGUMENT', status: 400 },
+      userId: 'usr_123',
+    });
+
+    await tracker.flush({ timeoutMs: 2000 });
+    await tracker.shutdown({ timeoutMs: 1000 });
+
+    const events = sent.flatMap((b) => b.batch);
+    const webmcp = events.find((e) => e.event === 'webmcp_tool_finished');
+    assert.ok(webmcp);
+    assert.equal(webmcp.properties.call_id, webmcpCallId);
+
+    const started = events.find((e) => e.event === 'mcp_tool_started');
+    const finished = events.find((e) => e.event === 'mcp_tool_finished');
+    assert.ok(started);
+    assert.ok(finished);
+    assert.equal(started.properties.call_id, mcpCallId);
+    assert.equal(finished.properties.call_id, mcpCallId);
+    assert.equal(started.properties.tool_name, 'opendesign_catalog');
+    assert.equal(started.properties.caller_surface, 'external_mcp');
+    assert.equal(started.properties.host_agent, 'cursor');
+
+    const creates = events.filter((e) => e.event === 'project_create_result');
+    assert.equal(creates.length, 2);
+    assert.equal(creates[0].properties.outcome, 'success');
+    assert.equal(creates[0].properties.project_id, projectId);
+    assert.equal(creates[0].properties.creation_route, 'template');
+    assert.equal(creates[0].properties.effect_status, 'applied');
+    assert.equal(creates[1].properties.outcome, 'failure');
+    assert.equal(creates[1].properties.effect_status, 'not_applied');
+    assert.equal(creates[1].properties.error_code, 'INVALID_ARGUMENT');
   });
 });

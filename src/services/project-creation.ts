@@ -1,5 +1,6 @@
 import type { AuthContext } from '../contracts/auth.ts';
 import { CloudError, isCloudError } from '../contracts/errors.ts';
+import type { CloudTrackingHandle } from '../cloud-tracking.ts';
 import type { ProjectType } from '../db/schema/projects.ts';
 import type { CatalogPort, CloneTemplateResult } from './catalog-service.ts';
 import type { CreatedProjectResult, WorkspaceService } from './workspace-service.ts';
@@ -7,6 +8,7 @@ import type { CreatedProjectResult, WorkspaceService } from './workspace-service
 export interface ProjectCreationDeps {
   readonly workspace: Pick<WorkspaceService, 'createProject'>;
   readonly catalog?: Pick<CatalogPort, 'cloneTemplateToProject'>;
+  readonly cloudTracking?: Pick<CloudTrackingHandle, 'trackProjectCreateResult'>;
 }
 
 export interface CreateOrCloneProjectInput {
@@ -44,6 +46,18 @@ const INHERITED_TEMPLATE_FALLBACK_CODES = new Set([
   'NOT_FOUND',
 ]);
 
+const VALID_CREATION_ROUTES = new Set(['natural_language', 'template', 'reference_video'] as const);
+
+function resolveCreationRoute(
+  projectType: ProjectType | undefined,
+  templateId: string | undefined,
+): 'natural_language' | 'template' | 'reference_video' | undefined {
+  if (projectType && VALID_CREATION_ROUTES.has(projectType as 'natural_language' | 'template' | 'reference_video')) {
+    return projectType as 'natural_language' | 'template' | 'reference_video';
+  }
+  return templateId ? 'template' : undefined;
+}
+
 /**
  * Shared project-creation capability backing `POST /motion-api/projects`,
  * `POST /motion-api/sessions/:id/artifacts`, and MCP `openmotion_create_project`.
@@ -55,83 +69,112 @@ export async function createOrCloneProject(
 ): Promise<CreateOrCloneProjectResult> {
   const templateId =
     typeof input.templateId === 'string' && input.templateId.trim() ? input.templateId.trim() : undefined;
+  const userId = auth.appUserId ?? auth.userId;
 
-  if (input.projectType === 'template' && !templateId) {
-    throw new CloudError('INVALID_ARGUMENT', 'templateId is required when projectType=template', {
-      status: 400,
-      applied: false,
+  const trackResult = (result: CreateOrCloneProjectResult): CreateOrCloneProjectResult => {
+    deps.cloudTracking?.trackProjectCreateResult({
+      outcome: 'success',
+      projectId: result.projectId,
+      operationId: input.requestId,
+      creationRoute: resolveCreationRoute(
+        input.projectType,
+        result.kind === 'cloned' ? (result.templateId ?? templateId) : undefined,
+      ),
+      effectStatus: 'applied',
+      replayed: result.replayed,
+      userId,
     });
-  }
+    return result;
+  };
 
-  if (input.projectType === 'template' && !deps.catalog) {
-    throw new CloudError('SERVICE_UNAVAILABLE', 'The template catalog is unavailable', { status: 503, applied: false });
-  }
-
-  let fallbackTemplateId = templateId;
-  if (templateId && deps.catalog) {
-    try {
-      const cloned = await deps.catalog.cloneTemplateToProject(auth, {
-        templateId,
-        title: input.title,
-        sessionId: input.sessionId,
-        requirements: input.requirements ?? input.initialPrompt,
-        namingLanguage: input.namingLanguage,
-        requestId: input.requestId,
-        locale: input.locale,
-        activateWorkspace: input.selectActive !== false,
+  try {
+    if (input.projectType === 'template' && !templateId) {
+      throw new CloudError('INVALID_ARGUMENT', 'templateId is required when projectType=template', {
+        status: 400,
+        applied: false,
       });
-      return {
-        kind: 'cloned',
-        projectId: cloned.projectId,
-        sessionId: cloned.sessionId,
-        title: cloned.title,
-        templateId: cloned.templateId,
-        revision: cloned.revision,
-        versionId: cloned.versionId,
-        versionNumber: cloned.versionNumber,
-        replayed: cloned.replayed === true,
-        payload: cloned,
-      };
-    } catch (error) {
-      const code = isCloudError(error) ? error.code : undefined;
-      const canFallback =
-        input.projectType !== 'template' &&
-        (code === 'TEMPLATE_NOT_COPYABLE' ||
-          (input.templateInherited === true && code !== undefined && INHERITED_TEMPLATE_FALLBACK_CODES.has(code)));
-      if (!canFallback) {
-        throw error;
-      }
-      if (input.templateInherited === true && code !== 'TEMPLATE_NOT_COPYABLE') {
-        fallbackTemplateId = undefined;
+    }
+
+    if (input.projectType === 'template' && !deps.catalog) {
+      throw new CloudError('SERVICE_UNAVAILABLE', 'The template catalog is unavailable', { status: 503, applied: false });
+    }
+
+    let fallbackTemplateId = templateId;
+    if (templateId && deps.catalog) {
+      try {
+        const cloned = await deps.catalog.cloneTemplateToProject(auth, {
+          templateId,
+          title: input.title,
+          sessionId: input.sessionId,
+          requirements: input.requirements ?? input.initialPrompt,
+          namingLanguage: input.namingLanguage,
+          requestId: input.requestId,
+          locale: input.locale,
+          activateWorkspace: input.selectActive !== false,
+        });
+        return trackResult({
+          kind: 'cloned',
+          projectId: cloned.projectId,
+          sessionId: cloned.sessionId,
+          title: cloned.title,
+          templateId: cloned.templateId,
+          revision: cloned.revision,
+          versionId: cloned.versionId,
+          versionNumber: cloned.versionNumber,
+          replayed: cloned.replayed === true,
+          payload: cloned,
+        });
+      } catch (error) {
+        const code = isCloudError(error) ? error.code : undefined;
+        const canFallback =
+          input.projectType !== 'template' &&
+          (code === 'TEMPLATE_NOT_COPYABLE' ||
+            (input.templateInherited === true && code !== undefined && INHERITED_TEMPLATE_FALLBACK_CODES.has(code)));
+        if (!canFallback) {
+          throw error;
+        }
+        if (input.templateInherited === true && code !== 'TEMPLATE_NOT_COPYABLE') {
+          fallbackTemplateId = undefined;
+        }
       }
     }
+
+    const created = await deps.workspace.createProject(auth, {
+      title: input.title,
+      templateId: fallbackTemplateId,
+      projectType: input.projectType,
+      requirements: input.requirements,
+      namingLanguage: input.namingLanguage,
+      sessionId: input.sessionId,
+      requestId: input.requestId,
+      initialPrompt: input.initialPrompt,
+      sourceMeta: input.sourceMeta,
+      selectActive: input.selectActive,
+    });
+
+    return trackResult({
+      kind: 'created',
+      projectId: created.projectId,
+      sessionId: created.sessionId,
+      title: created.title,
+      ...(fallbackTemplateId ? { templateId: fallbackTemplateId } : {}),
+      revision: created.revision,
+      versionId: created.versionId,
+      versionNumber: created.versionNumber,
+      replayed: created.replayed,
+      payload: created,
+    });
+  } catch (error) {
+    deps.cloudTracking?.trackProjectCreateResult({
+      outcome: 'failure',
+      operationId: input.requestId,
+      creationRoute: resolveCreationRoute(input.projectType, templateId),
+      effectStatus: isCloudError(error) && error.applied === false ? 'not_applied' : 'unknown',
+      error,
+      userId,
+    });
+    throw error;
   }
-
-  const created = await deps.workspace.createProject(auth, {
-    title: input.title,
-    templateId: fallbackTemplateId,
-    projectType: input.projectType,
-    requirements: input.requirements,
-    namingLanguage: input.namingLanguage,
-    sessionId: input.sessionId,
-    requestId: input.requestId,
-    initialPrompt: input.initialPrompt,
-    sourceMeta: input.sourceMeta,
-    selectActive: input.selectActive,
-  });
-
-  return {
-    kind: 'created',
-    projectId: created.projectId,
-    sessionId: created.sessionId,
-    title: created.title,
-    ...(fallbackTemplateId ? { templateId: fallbackTemplateId } : {}),
-    revision: created.revision,
-    versionId: created.versionId,
-    versionNumber: created.versionNumber,
-    replayed: created.replayed,
-    payload: created,
-  };
 }
 
 export function formatProjectCreationHttpResponse(result: CreateOrCloneProjectResult): {
