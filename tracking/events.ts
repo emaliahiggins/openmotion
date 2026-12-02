@@ -410,7 +410,7 @@ export const omEvents = {
     product_surface: ['opengame'],
     studio_id: ['game'],
     action: ['play', 'copy_instruction', 'share_link', 'like', 'favorite'],
-    outcome: ['success', 'failure', 'fallback_manual'],
+    outcome: ['success', 'failure', 'fallback_manual', 'unknown'],
     game_id: 'code',
     game_source: ['template', 'community', 'external', 'mine'],
     game_genre: 'slug',

@@ -159,7 +159,7 @@ export function reportGameSearchResult(rawQuery: string, resultCount: number): v
 /** Game action result (play, copy_instruction, share_link, like, favorite) for `#supply` template engagement. */
 export function reportGameActionResult(params: {
   action: 'play' | 'copy_instruction' | 'share_link' | 'like' | 'favorite';
-  outcome: 'success' | 'failure' | 'fallback_manual';
+  outcome: 'success' | 'failure' | 'fallback_manual' | 'unknown';
   game?: GameTrackableCard;
 }): void {
   send('game_action_result', {

@@ -581,7 +581,13 @@ function GameProject({
   const [source, setSource] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null), close = useRef<HTMLButtonElement>(null), stage = useRef<HTMLDivElement>(null);
-  const reportedPlayKey = useRef<string | null>(null);
+  const reportedPlayNavKey = useRef<string | null>(null);
+  const reportedPlayReadyKey = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const gameTitle = useGameTitle();
   const mine = game.source === 'mine';
   const playable = !pending(game) && game.status !== 'failed';
@@ -595,6 +601,29 @@ function GameProject({
   useEffect(() => {
     reportGameDetailView(game);
   }, [game.id]);
+
+  // Gate cross-origin play success on a verified ready signal from the exact iframe window and origin.
+  useEffect(() => {
+    if (!url || url.startsWith('blob:')) return;
+    let expectedOrigin: string;
+    try {
+      expectedOrigin = new URL(url, location.href).origin;
+    } catch {
+      return;
+    }
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== expectedOrigin) return;
+      if (!frame.current?.contentWindow || event.source !== frame.current.contentWindow) return;
+      const data = event.data as { type?: unknown } | null;
+      if (!data || typeof data !== 'object' || data.type !== 'openmotion:game-ready') return;
+      const key = `${game.id}:${reload}`;
+      if (reportedPlayReadyKey.current === key) return;
+      reportedPlayReadyKey.current = key;
+      reportGameActionResult({ action: 'play', outcome: 'success', game });
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [game.id, reload, url]);
 
   useEffect(() => {
     if (!playable) { setUrl(null); return; }
@@ -783,7 +812,7 @@ function GameProject({
                     href={directPlayHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => reportGameActionResult({ action: 'play', outcome: 'success', game })}
+                    onClick={() => reportGameActionResult({ action: 'play', outcome: 'unknown', game })}
                   >
                     <RemixIcon name="external-link-line" size={15} />{t('Play on the creator’s page')}
                   </a>
@@ -808,9 +837,40 @@ function GameProject({
                 data-suspended={suspendPreview ? 'true' : undefined}
                 onLoad={() => {
                   const key = `${game.id}:${reload}`;
-                  if (reportedPlayKey.current === key) return;
-                  reportedPlayKey.current = key;
-                  reportGameActionResult({ action: 'play', outcome: 'success', game });
+                  if (reportedPlayNavKey.current === key) return;
+                  reportedPlayNavKey.current = key;
+                  if (url.startsWith('blob:')) {
+                    reportedPlayReadyKey.current = key;
+                    reportGameActionResult({ action: 'play', outcome: 'success', game });
+                    return;
+                  }
+                  if (isCrossOriginPlayableUrl(url)) {
+                    // Cross-origin iframe load fires even on HTTP 404/500 error pages; record navigation
+                    // as 'unknown' and reserve 'success' for a verified game-ready postMessage signal.
+                    reportGameActionResult({ action: 'play', outcome: 'unknown', game });
+                    return;
+                  }
+                  // Same-origin playable URLs can verify HTTP status without CORS noise.
+                  void (async () => {
+                    try {
+                      let res = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
+                      if (res.status === 405) {
+                        res = await fetch(url, { method: 'GET', credentials: 'same-origin' });
+                        void res.body?.cancel?.();
+                      }
+                      if (!mountedRef.current || reportedPlayNavKey.current !== key) return;
+                      if (res.ok) {
+                        if (reportedPlayReadyKey.current === key) return;
+                        reportedPlayReadyKey.current = key;
+                        reportGameActionResult({ action: 'play', outcome: 'success', game });
+                      } else {
+                        reportGameActionResult({ action: 'play', outcome: 'failure', game });
+                      }
+                    } catch {
+                      if (!mountedRef.current || reportedPlayNavKey.current !== key) return;
+                      reportGameActionResult({ action: 'play', outcome: 'failure', game });
+                    }
+                  })();
                 }}
               />
             </>
