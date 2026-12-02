@@ -85,6 +85,8 @@ const workspacePages = { asset_kind: assetKind, modality, task_mode: ['direct', 
 // MCP connection page: which Agent client tab is shown, how the user reached the page and how they set it up.
 const mcpClient = ['codex', 'claude', 'cursor', 'deepseek', 'workbuddy', 'doubao', 'desktop', 'chatgpt', 'mcp'] as const;
 const gameMcpClient = ['codex', 'claude', 'cursor', 'deepseek', 'workbuddy', 'doubao', 'desktop', 'mcp'] as const;
+const gameLeaderboardIds = ['h5_playable', 'market_trends', 'opportunities', 'monetize', 'new', 'social', 'origin_earn', 'hot', 'remix'] as const;
+const gameLeaderboardData = ['live', 'curated', 'mock'] as const;
 const mcpEntry = ['app_header', 'app_rail', 'settings_general', 'settings_resources', 'home_composer', 'project_composer', 'project_agent', 'platform_export', 'asset_chat', 'direct_link'] as const;
 const entryFrom = [...mcpEntry, ...providerSetupEntries] as const;
 const referenceEntry = { reference_entry: ['library_home'] } as const;
@@ -390,6 +392,30 @@ export const omEvents = {
     game_orientation: ['landscape', 'portrait'],
     playable_ad: 'boolean',
   }, required: ['product_surface', 'studio_id', 'game_source', 'mcp_client', 'action', 'has_custom_notes', 'outcome'] },
+  // OpenGame Leaderboards tab in the Game Studio market (ported from OpenGame's `game_leaderboard` reporters).
+  // `library` is one view of the tab; `leaderboard` is one board header held half visible for a second, once per visit.
+  opengame_leaderboard_view: { producers: ['studio'], fields: {
+    product_surface: ['opengame'],
+    studio_id: ['game'],
+    element: ['library', 'leaderboard'],
+    leaderboard_id: gameLeaderboardIds,
+    leaderboard_data: gameLeaderboardData,
+  }, required: ['product_surface', 'studio_id', 'element'] },
+  // A board chip, the trend region, a ranked game (`position` is its 1-based rank), inline Remix, or a blue-ocean
+  // opportunity. Only catalogue ids and slugs; never titles, prompts or free text.
+  opengame_leaderboard_click: { producers: ['studio'], fields: {
+    product_surface: ['opengame'],
+    studio_id: ['game'],
+    element: ['collection_tab', 'filter_option', 'open_game', 'remix_game', 'try_prompt'],
+    leaderboard_id: gameLeaderboardIds,
+    leaderboard_data: gameLeaderboardData,
+    position: 'integer',
+    game_id: 'slug',
+    game_source: ['template', 'community', 'external'],
+    game_genre: 'slug',
+    game_orientation: ['landscape', 'portrait'],
+    filter_value: 'slug',
+  }, required: ['product_surface', 'studio_id', 'element'] },
 } as const satisfies Registry & Record<string, { producers: readonly Entry[] }>;
 
 export type StudioEvent = { [E in keyof typeof omEvents]:

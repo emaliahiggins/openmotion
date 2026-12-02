@@ -40,6 +40,9 @@ export const CLOUD_ALLOWED_STUDIO_EVENTS: ReadonlySet<string> = new Set([
   'opengame_mcp_guide_click',
   'opengame_mcp_connect_copy',
   'opengame_remix_prompt_copy',
+  // OpenGame Leaderboards tab: one tab/board view and one click event
+  'opengame_leaderboard_view',
+  'opengame_leaderboard_click',
   // Media generation, assets, settings, projects & brand kits
   'asset_generation_submit_result',
   'asset_update_result',

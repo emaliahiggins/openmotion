@@ -1,7 +1,8 @@
 // OpenGame Stage 1 dedicated Wednesday analytics reporters (PRD S10).
 // Every event carries strict OpenGame attribution (`product_surface: 'opengame'`, `studio_id: 'game'`),
 // never mixes into OpenMotion/skills funnels, and NEVER transmits raw prompts, custom notes, game titles, or tokens.
-import { send, slugField } from '../reporting';
+import type { GameCard } from '../../../../shared/game-contract';
+import { send, slugField, type Fields } from '../reporting';
 import type { GameMcpClientId } from '../mcpClients';
 
 export type OpenGameMcpGuideEntrySource =
@@ -79,5 +80,60 @@ export function reportOpenGameRemixPromptCopy(params: {
     ...slugField('game_genre', params.genre ?? undefined),
     ...(params.orientation ? { game_orientation: params.orientation } : {}),
     ...(typeof params.playableAd === 'boolean' ? { playable_ad: params.playableAd } : {}),
+  });
+}
+
+// Leaderboards tab (ported from OpenGame's `reportLeaderboard*` reporters). OpenGame reports them as `surface_view` /
+// `ui_click` with `area: 'game_leaderboard'`; here they use the dedicated OpenGame events with the same element names.
+type Leaderboard = { id: NonNullable<Fields<'opengame_leaderboard_click'>['leaderboard_id']>; data: NonNullable<Fields<'opengame_leaderboard_click'>['leaderboard_data']> };
+
+function leaderboardGameFields(game: Pick<GameCard, 'id' | 'source' | 'genre' | 'orientation' | 'external'>) {
+  return {
+    ...slugField('game_id', game.id),
+    game_source: game.id.startsWith('ext-') ? 'external' as const : game.source === 'community' ? 'community' as const : 'template' as const,
+    ...slugField('game_genre', game.genre),
+    game_orientation: game.orientation === 'portrait' ? 'portrait' as const : 'landscape' as const,
+  };
+}
+
+/** The Leaderboards tab was opened; reported once each time the tab is shown. */
+export function reportLeaderboardTabShown(): void {
+  send('opengame_leaderboard_view', { ...OPENGAME_ATTRIBUTION, element: 'library' });
+}
+
+/** One board header stayed at least half visible for a second; reported once per board per visit. */
+export function reportLeaderboardShown(board: Leaderboard): void {
+  send('opengame_leaderboard_view', { ...OPENGAME_ATTRIBUTION, element: 'leaderboard', leaderboard_id: board.id, leaderboard_data: board.data });
+}
+
+/** A game opened from a leaderboard; `position` is its 1-based rank in that board. */
+export function reportLeaderboardClick(board: Leaderboard, rank: number, game: GameCard): void {
+  send('opengame_leaderboard_click', {
+    ...OPENGAME_ATTRIBUTION, element: 'open_game', leaderboard_id: board.id, leaderboard_data: board.data, position: rank, ...leaderboardGameFields(game),
+  });
+}
+
+/** A board chip above the leaderboards was pressed to jump to that board. */
+export function reportLeaderboardChipClick(board: Leaderboard): void {
+  send('opengame_leaderboard_click', { ...OPENGAME_ATTRIBUTION, element: 'collection_tab', leaderboard_id: board.id, leaderboard_data: board.data });
+}
+
+/** Inline Remix pressed on a leaderboard row. */
+export function reportLeaderboardRemix(board: Leaderboard, rank: number, game: GameCard): void {
+  send('opengame_leaderboard_click', {
+    ...OPENGAME_ATTRIBUTION, element: 'remix_game', leaderboard_id: board.id, leaderboard_data: board.data, position: rank, ...leaderboardGameFields(game),
+  });
+}
+
+/** The trend region changed (region slug only). */
+export function reportLeaderboardRegionChange(region: string): void {
+  send('opengame_leaderboard_click', { ...OPENGAME_ATTRIBUTION, element: 'filter_option', ...slugField('filter_value', region) });
+}
+
+/** A blue-ocean opportunity row started an original game (mechanic slug only, never the prompt). */
+export function reportLeaderboardOpportunityClick(mechanicId: string, rank: number): void {
+  send('opengame_leaderboard_click', {
+    ...OPENGAME_ATTRIBUTION, element: 'try_prompt', leaderboard_id: 'opportunities', leaderboard_data: 'live', position: rank,
+    ...slugField('filter_value', mechanicId),
   });
 }

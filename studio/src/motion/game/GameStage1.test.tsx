@@ -626,10 +626,46 @@ describe('OpenGame Stage 1 — Visual SuperAgent Cloud Preview & Local MCP Promp
 });
 
 describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
-  it('allows all 3 Wednesday OpenGame events in Cloud runtime and validates closed schemas with zero PII', () => {
+  it('allows all 3 Wednesday OpenGame events and the 2 Leaderboards events in Cloud runtime and validates closed schemas with zero PII', () => {
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_mcp_guide_click')).toBe(true);
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_mcp_connect_copy')).toBe(true);
     expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_remix_prompt_copy')).toBe(true);
+    expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_leaderboard_view')).toBe(true);
+    expect(CLOUD_ALLOWED_STUDIO_EVENTS.has('opengame_leaderboard_click')).toBe(true);
+
+    expect(validProperties(studioEvents, 'opengame_leaderboard_view', {
+      product_surface: 'opengame',
+      studio_id: 'game',
+      element: 'leaderboard',
+      leaderboard_id: 'market_trends',
+      leaderboard_data: 'live',
+    })).toBe(true);
+    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
+      product_surface: 'opengame',
+      studio_id: 'game',
+      element: 'open_game',
+      leaderboard_id: 'social',
+      leaderboard_data: 'live',
+      position: 2,
+      game_id: 'community-saltline',
+      game_source: 'community',
+      game_genre: 'shooter',
+      game_orientation: 'landscape',
+    })).toBe(true);
+    // Leaderboard clicks never carry titles or prompts.
+    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
+      product_surface: 'opengame',
+      studio_id: 'game',
+      element: 'try_prompt',
+      filter_value: 'stone-gacha',
+      prompt: 'MUST BE REJECTED',
+    })).toBe(false);
+    expect(validProperties(studioEvents, 'opengame_leaderboard_click', {
+      product_surface: 'opengame',
+      studio_id: 'game',
+      element: 'open_game',
+      game_id: 'Saltline: a shooter',
+    })).toBe(false);
 
     expect(validProperties(studioEvents, 'opengame_mcp_guide_click', {
       product_surface: 'opengame',
