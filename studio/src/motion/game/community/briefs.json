@@ -153,45 +153,5 @@
       "Live game opened 2026-11-20 in headless Chrome: title and chapter select screens observed; free-battle shortcut (?go=free&char=zhaoyun&map=changban) loaded a battle with hundreds of voxel soldiers; after 6 attack presses + 1 charge the HUD showed a 123-hit chain and 26 KOs, captain HP bars and minimap.",
       "Frame rate on real hardware: unverified."
     ]
-  },
-  "cinderwatch": {
-    "goal": "Make a tower defense game about guiding migrating moths around garden obstacles.",
-    "controls": "Tap or click build sites. Provide pause, speed and optional assistant controls with keyboard access.",
-    "camera": "Frame the garden from a fixed isometric angle. Keep the roost and each fork in view. Selecting a build site overlays its reach and traces the route the next flock would take.",
-    "rules": "Guide three flocks to the roost. A lantern draws moths down a branch and a shade screen steers them away. Spend nectar at build sites and earn it back for safe arrivals. Show a rescue target for each wave. Missing it offers a retry with the wave's starting nectar. An optional teaching assistant previews its next purchase and explains which fork it would change before spending.",
-    "art": "Use original garden tiles, paper lantern forms and readable silhouettes. Telegraph paths and device range.",
-    "assets": "Use original or appropriately licensed assets. Keep the first playable build self-contained.",
-    "audio": "Give a lantern a struck-glass note and a shade screen a dry paper rustle. Play a rising pair of notes when a flock reaches the roost. Pair each cue with a visible signal so the rescue count and fork choices remain clear with sound muted.",
-    "acceptance": [
-      "At the first fork, preview a lantern and a shade screen in turn. Each preview shows the affected branch, costs no nectar and predicts the route moths take after placement.",
-      "Switch the assistant off during its explanation. The proposed site stays empty and nectar stays available. Switch it back on and let a proposal finish. Exactly one device appears and its cost is deducted once.",
-      "Reach all three rescue targets once manually and once with assistance. Miss a target on a separate run and retry the same wave with its original nectar and rescue count.",
-      "With sound muted, use the keyboard to select a site, place a device, pause and resume. The flock stays still while paused and the visible counter updates when moths arrive."
-    ],
-    "originality": "Keep the choice between manual and automated placement. Give the garden its own name, draw its fork layouts from scratch and write each teaching hint around a visible moth route. Create the lanterns, signage and sound cues for this setting.",
-    "sourceNotes": [
-      "The community catalog credits @kevin_t_ngo and describes Cinderwatch as an isometric tower defense game with an optional automated commander.",
-      "The moth garden, nectar economy, placement lessons and three rescue waves are proposed for the remix. The catalog does not document the commander's timing, the original audio or the outcome of a playthrough."
-    ]
-  },
-  "xiyou-x": {
-    "goal": "Build an original ink-wash folklore tower defense game featuring mythic guardian cards and winding mountain paths.",
-    "controls": "Click or tap tiles to deploy hero defenders, draw upgrade cards between waves and toggle 2x speed.",
-    "camera": "Use a fixed overhead view of each mountain pass. Keep the entrance, bends and shrine in frame. When a card is selected, mark legal tiles and outline the guardian's reach without covering the path.",
-    "rules": "Defend a shrine across three passes. Place a bell keeper to slow a procession or a cloud weaver to strike clustered spirits. Between waves, draw upgrade cards and choose one guardian to improve. Each spirit that slips through takes one shrine seal. Clearing the last wave opens the next pass. Losing the final seal lets the player retry the current pass.",
-    "art": "Style the battlefield on aged parchment with bold black ink brushwork, misty peaks and crimson-gold accents.",
-    "assets": "Use original or appropriately licensed assets. Keep the first playable build self-contained.",
-    "audio": "Pair the bell keeper's slow effect with a single low bell and the cloud weaver's strike with a short brush sweep. Sound a wooden clack as a seal breaks and fade the score for the between-wave card draw. Keep a visible seal tally when muted.",
-    "acceptance": [
-      "Click or tap a guardian card and try an occupied tile. The card stays in hand. Choose a marked free tile and exactly one guardian appears within the previewed range of the path.",
-      "At a bend, a bell keeper visibly slows passing spirits. A cloud weaver can hit two spirits travelling together. After a wave, choosing an upgrade applies its stated effect to the selected guardian once.",
-      "Toggle 2x speed mid-wave. Each spirit reaching the shrine still removes exactly one seal. Lose the last seal and retry with a fresh board and the starting hand for that pass.",
-      "Clearing the first and second passes opens the next map. Clearing the third shows the victory screen. The shrine and placement tiles remain visible with the card hand open on a phone."
-    ],
-    "originality": "Write a new mountain folktale and invent the guardian names, card effects and shrine seals. Paint fresh silhouettes and compose each path around a different bend. Leave the reference game's card illustrations, character depictions, map layouts and dialogue out of the remix.",
-    "sourceNotes": [
-      "The community catalog credits @PhyrexNi and describes Xiyou X as an ink-wash Journey to the West tower defense game with hero cards and multiple levels.",
-      "The bell keeper, cloud weaver, seal counter, upgrade timing and three-pass structure are remix choices. The catalog does not establish the original card effects, level count, audio or difficulty."
-    ]
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bundledGames, communityBriefFor, communityGames } from './gameCatalog';
+import { bundledGames, communityGames } from './gameCatalog';
 import { buildGameSearchCreatePrompt, popularGameSearchTopics, searchGamesWithFallback } from './gameSearch';
 
 const zhLabels: Record<string, string> = {
@@ -17,28 +17,6 @@ const tZh = (key: string, values?: Record<string, string | number>) => (zhLabels
 
 describe('searchGamesWithFallback', () => {
   const allPublished = [...communityGames, ...bundledGames].filter(g => g.status === 'published');
-
-  it.each([
-    ['community-cinderwatch', 'Cinderwatch 塔防', '@kevin_t_ngo'],
-    ['community-xiyou-x', '西游水墨塔防', '@PhyrexNi'],
-  ])('finds %s in Strategy with its credited playable and remix brief', (id, query, author) => {
-    const strategy = allPublished.filter(game => game.genre === 'strategy');
-    const result = searchGamesWithFallback(strategy, allPublished, query, { locale: 'zh-CN', t: tZh, isFilteredCategory: true });
-    const game = result.matches.find(candidate => candidate.id === id);
-    expect(game).toMatchObject({ source: 'community', cover: expect.any(String), external: { author, embeddable: true } });
-    expect(communityBriefFor({ id })).toMatchObject({
-      goal: expect.stringMatching(/\S/),
-      controls: expect.stringMatching(/\S/),
-      camera: expect.stringMatching(/\S/),
-      rules: expect.stringMatching(/\S/),
-      art: expect.stringMatching(/\S/),
-      assets: expect.stringMatching(/\S/),
-      audio: expect.stringMatching(/\S/),
-      acceptance: expect.arrayContaining([expect.stringMatching(/\S/)]),
-      originality: expect.stringMatching(/\S/),
-      sourceNotes: expect.arrayContaining([expect.stringMatching(/\S/)]),
-    });
-  });
 
   it('matches real user queries that previously produced zero results (Traditional Chinese, mini-game, TD, racing)', () => {
     for (const query of ['鐵路', '迷你', '塔防', '策略塔防', '3D 赛车', '肉鸽', '螺丝', '地铁']) {
