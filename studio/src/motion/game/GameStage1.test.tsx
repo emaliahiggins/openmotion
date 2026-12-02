@@ -960,5 +960,46 @@ describe('OpenGame Stage 1 — Analytics Schema & Domain Hygiene', () => {
     for (const entry of playEvents()) {
       expect(validProperties(studioEvents, entry.event, entry.properties)).toBe(true);
     }
+
+    // 3. If verified openmotion:game-ready arrives BEFORE iframe load, onLoad must not emit a trailing 'unknown'.
+    sent.length = 0;
+    act(() => root!.unmount());
+    root = createRoot(host);
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      if (input.includes('/motion-api/games')) {
+        return Response.json({
+          games: [sampleOfficialTemplate],
+          playOrigin: 'https://play.example.test',
+        });
+      }
+      return Response.json(cloudInfo);
+    }));
+    history.replaceState(null, '', '/?game=stack-tower');
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio
+            onExplore={vi.fn()}
+            onOpenMcp={vi.fn()}
+            onOpenAccountTokens={vi.fn()}
+            onOpenSuperAgent={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+
+    const readyFirstFrame = document.querySelector<HTMLIFrameElement>('iframe[title="Stack Tower"]');
+    expect(readyFirstFrame).not.toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: 'https://play.example.test',
+        source: readyFirstFrame!.contentWindow,
+        data: { type: 'openmotion:game-ready' },
+      }));
+      readyFirstFrame!.dispatchEvent(new Event('load'));
+    });
+    await flush();
+    expect(playEvents().map((entry) => entry.properties.outcome)).toEqual(['success']);
   });
 });

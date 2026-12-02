@@ -572,6 +572,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
         const errorMessage =
           pollResult.error?.message ?? `Upstream generation task failed (${errorCode})`;
         const terminalNow = new Date();
+        const failureStage = outcomeUnknown && savePending ? 'saving' : 'generating';
         const updatedFailed = await deps.db
           .update(jobs)
           .set(
@@ -580,7 +581,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
               stage: 'failed',
               remoteTerminal,
               savePending: outcomeUnknown && savePending,
-              failureStage: outcomeUnknown && savePending ? 'saving' : 'generating',
+              failureStage,
               errorCode,
               errorMessage,
               resultJson: pollResult.error ? { error: pollResult.error } : null,
@@ -631,7 +632,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
             errorMessage,
             remoteTerminal,
           });
-          emitMediaResult('failed', 0, { errorCode, failureStage: 'generating' });
+          emitMediaResult('failed', 0, { errorCode, failureStage });
         }
         terminalHandled = true;
         throw new CloudError('STORAGE_ERROR', errorMessage, { status: 502 });

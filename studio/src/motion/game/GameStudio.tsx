@@ -845,6 +845,7 @@ function GameProject({
                     return;
                   }
                   if (isCrossOriginPlayableUrl(url)) {
+                    if (reportedPlayReadyKey.current === key) return;
                     // Cross-origin iframe load fires even on HTTP 404/500 error pages; record navigation
                     // as 'unknown' and reserve 'success' for a verified game-ready postMessage signal.
                     reportGameActionResult({ action: 'play', outcome: 'unknown', game });
