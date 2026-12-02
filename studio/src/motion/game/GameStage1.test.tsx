@@ -169,40 +169,41 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
     expect(degradedCursor?.uri).not.toContain('text=');
   });
 
-  it('builds official template Remix prompt with exact template ID, local-study unpack rules, and public catalog fallback', () => {
-    const text = buildOfficialTemplateRemixPrompt({
+  it.each(['en', 'zh-CN'] as const)('launches the official remix with default or 1,800-character instructions in %s', locale => {
+    const input = {
       mcpUrl: 'https://preview.example.test/mcp',
       installGuideUrl: 'https://preview.example.test/install.md',
       templateId: 'stack-tower',
       title: 'Stack Tower',
-      genre: 'arcade',
-      style: 'minimal',
       orientation: 'portrait',
-      customNotes: 'Add cyberpunk neon combo trail',
-      locale: 'en',
+      locale,
+    } as const;
+    const levels = Array.from({ length: 20 }, (_, i) => {
+      const level = String(i + 1).padStart(2, '0');
+      return `Level ${level}: Add neon combo trails & give ${level} bonus points on stacking three perfect blocks.`;
     });
-    expect(text).toContain('stack-tower');
-    expect(text).toContain('opendesign_catalog(kind="templates", action="get"');
-    expect(text).toContain('https://preview.example.test/motion-api/games/stack-tower');
-    expect(text).toContain('mechanical archive extraction');
-    expect(text).toContain('NEVER skip downloading/extracting');
-    expect(text).toContain('Add cyberpunk neon combo trail');
-    expect(text).toContain('https://preview.example.test/install.md');
-    expect(text.length).toBeLessThan(MAX_PROTOCOL_PROMPT_CHARS);
+    const notes = ['Stack Tower changes:', ...levels].join('\n');
+    expect(notes).toHaveLength(1800);
 
-    const zhText = buildOfficialTemplateRemixPrompt({
-      mcpUrl: 'https://preview.example.test/mcp',
-      installGuideUrl: 'https://preview.example.test/install.md',
-      templateId: 'plants-vs-zombies',
-      title: '植物大战僵尸',
-      orientation: 'landscape',
-      locale: 'zh-CN',
-    });
-    expect(zhText).toContain('plants-vs-zombies');
-    expect(zhText).toContain('https://preview.example.test/motion-api/games/plants-vs-zombies');
-    expect(zhText).toContain('本地学习与基线试玩');
-    expect(zhText).toContain('严禁跳过下载解压或擅自另起空白目录重写替代游戏');
-    expect(zhText.length).toBeLessThan(MAX_PROTOCOL_PROMPT_CHARS);
+    for (const customNotes of [undefined, notes]) {
+      const prompt = buildOfficialTemplateRemixPrompt({ ...input, customNotes });
+      expect(prompt).toContain('opendesign_catalog(kind="templates", action="get", studio="game", id="stack-tower")');
+      expect(prompt).toContain('opendesign://workflow/game/start');
+      expect(prompt.split('https://preview.example.test/motion-api/games/stack-tower')).toHaveLength(2);
+      expect(prompt).toContain(locale === 'en' ? 'Step 3, item 2' : '第 3 步第 2 项');
+      expect(prompt).toMatch(/bundleUrl[^\n]*SHA-256[^\n]*bundleSha256[^\n]*HTTP/);
+      const ask = locale === 'en' ? 'ask what I want to change' : '问我想如何改编';
+      if (customNotes) {
+        expect(prompt).toContain(locale === 'en' ? 'in place without reconfirmation' : '就地完成并验证以下改编，无需再次确认');
+        expect(prompt).toContain(customNotes);
+        expect(prompt).not.toContain(ask);
+      } else {
+        expect(prompt).toContain(ask);
+      }
+      const action = buildClientLaunchAction('codex', prompt);
+      expect(action?.degradedToEmptySession).toBe(false);
+      expect(new URL(action!.uri).searchParams.get('prompt')).toBe(prompt);
+    }
   });
 
   it('builds community Remix prompt with original remake rule, author credit, and strict no-source-copying', () => {
