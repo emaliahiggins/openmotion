@@ -1609,6 +1609,34 @@ it('opens upgrade modal directly when a Plus user clicks 2K on a size-based host
   }
 });
 
+it.each(['2K', '4K'])('applies the Plus cap when submitting a %s gpt-image-2 draft', async resolution => {
+  const { subscribeEntitlementModal } = await import('./entitlementModalBus');
+  const tracking = vi.spyOn(await import('./pageTracking'), 'reportAssetGenerationSubmit').mockImplementation(() => {});
+  setCachedCloudDisklessMode(true);
+  gatewayRequest.mockResolvedValue({ state: 'signed-in', plan: 'plus' });
+  const gptImage: Model = { ...cloudImage, id: 'opendesign:gpt-image-2', modelId: 'gpt-image-2', label: 'GPT Image 2' };
+  loadGateway.mockResolvedValue(cloudState([gptImage]));
+  generate.mockResolvedValue({ job: { id: 'image-job' } });
+  const draft = { ...props.draft, model: gptImage.id, parameters: { aspect_ratio: '1:1', resolution } };
+  const onModal = vi.fn();
+  const unsubscribe = subscribeEntitlementModal(onModal);
+  try {
+    await act(async () => root.render(<AssetComposer {...props} draft={draft} />));
+    await act(async () => container.querySelector<HTMLButtonElement>('.om-creation-submit-button')!.click());
+    if (resolution === '2K') {
+      expect(props.onError).not.toHaveBeenCalled();
+      expect(onModal).not.toHaveBeenCalled();
+      expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ model: gptImage.id, parameters: draft.parameters }));
+    } else {
+      expect(generate).not.toHaveBeenCalled();
+      expect(onModal).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ mode: 'upgrade', hookId: 'studio_res_gate' }));
+    }
+  } finally {
+    unsubscribe();
+    tracking.mockRestore();
+  }
+});
+
 it('gates an untouched Plus draft whose hosted model profile defaults to 2K and opens the upgrade modal instead of submitting', async () => {
   const { setCachedCloudDisklessMode } = await import('../utils/cloudRuntime');
   const { subscribeEntitlementModal } = await import('./entitlementModalBus');

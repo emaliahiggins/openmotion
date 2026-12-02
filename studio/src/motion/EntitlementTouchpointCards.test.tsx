@@ -27,8 +27,12 @@ function signedInAccount(plan: string): CloudAccountSummary {
 
 describe('Plus resolution cap & insufficient balance helpers', () => {
   it('enforces Plus 1K (2K for GPT 2.0), Pro 2K, Max 4K caps', () => {
+    expect(imageResolutionCap(signedInAccount('Plus'), 'gpt-image-2')).toBe('2K');
+    expect(imageResolutionCap(signedInAccount('Plus'), 'gpt-image-2.6-flare')).toBe('1K');
+    expect(imageResolutionCap(signedInAccount('Plus'), 'gpt-image-2.6-sunburst')).toBe('1K');
     expect(imageResolutionCap(signedInAccount('Plus'), 'seedream-5.5')).toBe('1K');
     expect(imageResolutionCap(signedInAccount('Go Plus'), 'gpt-image-2.0')).toBe('2K');
+    expect(imageResolutionCap(signedInAccount('Go Plus'), 'gpt-2.0')).toBe('2K');
     expect(imageResolutionCap(signedInAccount('Pro'), 'seedream-5.5')).toBe('2K');
     expect(imageResolutionCap(signedInAccount('Max'), 'seedream-5.5')).toBe('4K');
 

@@ -237,6 +237,7 @@ export function imageResolutionCap(account: CloudAccountSummary | null | undefin
   const plan = account.plan?.trim().toLowerCase();
   if (!plan) return undefined;
   if (plan === 'plus' || plan === 'go plus' || plan === 'go_plus') {
+    if (modelId === 'gpt-image-2') return '2K';
     return modelId && /gpt[-_\s]?image[-_\s]?2\.0|gpt[-_\s]?2\.0/i.test(modelId) ? '2K' : '1K';
   }
   if (plan === 'pro' || plan === 'go pro' || plan === 'go_pro') return '2K';
