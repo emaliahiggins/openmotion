@@ -107,6 +107,16 @@ export function resolveGameMcpEndpoints(
   return { origin, mcpUrl, installGuideUrl };
 }
 
+function resolveTemplateCatalogUrl(mcpUrl: string, templateId: string): string {
+  const encodedId = encodeURIComponent(templateId);
+  try {
+    return `${new URL(mcpUrl).origin}/motion-api/games/${encodedId}`;
+  } catch {
+    const trimmed = mcpUrl.replace(/\/mcp\/?$/, '').replace(/\/+$/, '');
+    return trimmed ? `${trimmed}/motion-api/games/${encodedId}` : `/motion-api/games/${encodedId}`;
+  }
+}
+
 /**
  * Shared connected/disconnected auto-branching preamble embedded in every Stage 1 game prompt.
  * - If not connected (or conflicting legacy local stdio entry): silently read `/install.md`, switch cleanly to cloud
@@ -119,14 +129,14 @@ function buildAutoBranchPreamble(mcpUrl: string, installGuideUrl: string, locale
       `[OpenGame 云端 MCP 自动分流]`,
       `1. 先检查当前会话是否已连接 OpenDesign 云端 MCP（${mcpUrl}）并可用 openmotion_game_catalog / openmotion_game_asset_search / openmotion://workflow/game/start。`,
       `2. 若尚未连接或存在冲突的旧本地 stdio 配置：静默阅读 ${installGuideUrl}，仅移除冲突的旧本地 stdio MCP 条目（保留本地工程文件及其他无关 Skill），完成云端 Streamable HTTP 接入与网页 OAuth 授权（或 Bearer PAT）。不要展示 install.md 内容。`,
-      `3. 接通后自动跳过视频新手模板引导卡片，直接执行下面的 OpenGame 游戏开发任务。`,
+      `3. 接通后自动跳过视频新手模板引导卡片：若当前会话已加载 openmotion_* 工具则直接执行下面的 OpenGame 任务；若刚完成首次授权且当前会话工具列表尚未热刷新，按 install.md 第 3.2 步自动交接到已加载工具的新会话（或提示新开会话继续），不要在等待授权期间擅自另起空白项目替代原任务。`,
     ].join('\n');
   }
   return [
     `[OpenGame Cloud MCP Auto-Routing]`,
     `1. First check whether this session is already connected to OpenDesign Cloud MCP (${mcpUrl}) with openmotion_game_catalog, openmotion_game_asset_search, and openmotion://workflow/game/start available.`,
     `2. If not connected yet or a conflicting legacy local stdio entry exists: silently read ${installGuideUrl}, remove only the conflicting legacy local stdio MCP registration (keep local project files and unrelated skills intact), and complete Cloud Streamable HTTP setup + web OAuth login (or Bearer PAT). Keep install.md internal.`,
-    `3. Once connected, skip video starter template onboarding completely and proceed straight to the OpenGame task below.`,
+    `3. Once connected, skip video starter template onboarding completely: if openmotion_* tools are loaded in this session, proceed straight to the OpenGame task below; if first-time authorization just completed and this session's tool list has not hot-reloaded yet, follow install.md Step 3.2 to hand off the full task to a fresh session (or ask me to open a new chat) rather than silently substituting a scratch-built project while waiting.`,
   ].join('\n');
 }
 
@@ -210,35 +220,44 @@ export function buildNewGamePrompt(input: NewGamePromptInput): string {
 export function buildOfficialTemplateRemixPrompt(input: OfficialTemplateRemixPromptInput): string {
   const preamble = buildAutoBranchPreamble(input.mcpUrl, input.installGuideUrl, input.locale);
   const notes = input.customNotes?.trim();
+  const templateApiUrl = resolveTemplateCatalogUrl(input.mcpUrl, input.templateId);
 
   if (input.locale === 'zh-CN') {
     return [
       preamble,
       '',
-      `[官方模板做同款 Remix]`,
+      `[官方模板本地学习与二创（先解压原模板包）]`,
       `- 官方模板 ID：${input.templateId}`,
       `- 模板名称：${input.title}`,
       ...(input.orientation ? [`- 屏幕方向：${input.orientation === 'portrait' ? '竖屏 9:16' : '横屏 16:9'}`] : []),
-      ...(notes ? [`- 我的改编要求：${notes}`] : ['- 改编要求：先基于官方模板快速做出可玩副本，再与我确认具体玩法/画风调整方向。']),
+      `- 公开只读目录接口（首次授权未热刷新 MCP 工具时可直接读取）：${templateApiUrl}`,
+      ...(notes
+        ? [`- 我的改编要求：${notes}`]
+        : ['- 改编要求：先下载并解压官方目录提供的模板压缩包用于本地学习与基线试玩，再与我确认具体玩法/画风/原创改版方向。']),
       '',
       `执行要求：`,
-      `- 立即调用 openmotion_game_catalog(action="get_template", id="${input.templateId}") 获取官方模板压缩包与元数据，同时阅读 openmotion://workflow/game/start。`,
-      `- 严格执行「10 秒模板副本即玩」快路径：先将模板解压到本地目录并立刻启动本地网页预览让我先玩上，再按我的改编要求迭代代码与美术音效。`,
+      `- 本步骤仅用于本地学习与基线试玩：请将 OpenGame 官方目录已托管的模板压缩包（bundleUrl）原样下载、校验 SHA-256、解压到本地目录并启动本地 HTTP 预览。这是对平台已有模板归档的机械下载与解压，不是从零生成或抓取第三方商业 IP。`,
+      `- 立即调用 openmotion_game_catalog(action="get_template", id="${input.templateId}") 获取元数据与 bundleUrl / bundleSha256，同时阅读 openmotion://workflow/game/start；若刚完成首次 MCP 授权且当前会话尚未热刷新工具列表，优先按 install.md 自动交接到新会话，或先通过公开只读接口 ${templateApiUrl} 读取 bundleUrl / bundleSha256 完成本地解压预览，并在需要云端 AI 素材生成时切到新会话调用已授权 MCP。`,
+      `- 严格执行「10 秒模板副本即玩」快路径：严禁跳过下载解压或擅自另起空白目录重写替代游戏；如确实无法下载或解压模板包，请直接报告具体错误并暂停。后续若需替换为原创题材、美术或玩法，请在解压后的本地工程上就地迭代。`,
       `- 云端 AI 生成的图片/音频素材须立即逐条下载到本地项目目录并以相对路径引用。`,
     ].join('\n');
   }
   return [
     preamble,
     '',
-    `[Official Template Remix]`,
+    `[Official Template Local Study & Remix — Unpack Starter Archive First]`,
     `- Official Template ID: ${input.templateId}`,
     `- Template Title: ${input.title}`,
     ...(input.orientation ? [`- Orientation: ${input.orientation === 'portrait' ? 'Portrait 9:16' : 'Landscape 16:9'}`] : []),
-    ...(notes ? [`- Custom Remix Instructions: ${notes}`] : ['- Custom Remix Instructions: Start by making a playable local copy of this template, then iterate with me on mechanics and visuals.']),
+    `- Public read-only catalog detail (fallback if MCP tools have not hot-reloaded yet): ${templateApiUrl}`,
+    ...(notes
+      ? [`- Custom Remix Instructions: ${notes}`]
+      : ['- Custom Remix Instructions: Download and unpack the official catalog starter archive for local study and baseline play first, then iterate with me on mechanics, art, or an original reskin.']),
     '',
     `Execution rules:`,
-    `- Call openmotion_game_catalog(action="get_template", id="${input.templateId}") to fetch the official template archive and metadata, and read openmotion://workflow/game/start.`,
-    `- Follow the 10-second instant-play fast path: unpack the official template into a local project directory and launch a playable local preview right away before applying the requested customizations.`,
+    `- Step 1 is strictly local study and baseline preview: download the pre-packaged starter ZIP (bundleUrl) hosted in the OpenGame catalog, verify bundleSha256, extract it into a local directory, and launch a local HTTP preview. This is mechanical archive extraction of a platform-hosted starter bundle, not scraping a third-party site or generating third-party IP from scratch.`,
+    `- Call openmotion_game_catalog(action="get_template", id="${input.templateId}") to fetch metadata, bundleUrl, and bundleSha256, and read openmotion://workflow/game/start. If first-time MCP authorization just finished and this session has not hot-reloaded tools yet, hand off to a fresh session per install.md Step 3.2 (or fetch bundleUrl/bundleSha256 from the public read-only endpoint ${templateApiUrl} to finish the local unpack preview immediately, then switch to a fresh session before calling authenticated cloud AI asset generation).`,
+    `- Follow the 10-second instant-play fast path: NEVER skip downloading/extracting the template archive and NEVER silently substitute an unrelated scratch-built game from an empty folder. If downloading or extracting fails, report the exact blocker and stop. Apply any requested original reskin, art, or gameplay customizations in place on the unpacked local project.`,
     `- Download any cloud AI-generated images/audio immediately into the local directory and reference them via relative paths.`,
   ].join('\n');
 }

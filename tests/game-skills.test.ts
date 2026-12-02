@@ -83,6 +83,9 @@ describe('21-Section Game Dev Skill & Dual-Mode Workflow', () => {
     assert.match(start, /Stage 1 — Cloud MCP Supply \+ Local Workspace/);
     assert.match(start, /Stage 2 — Cloud-Hosted Shelf \/ Sandbox/);
     assert.match(start, /10s Official Template Copy Instant Play/);
+    assert.match(start, /Starter archive unpack for local study & baseline preview/);
+    assert.match(start, /Scope of external-IP:/);
+    assert.match(start, /never.*silently discard the template/i);
     assert.match(start, /Whitebox \/ Greybox Prototype Preview First/);
     assert.match(start, /download every generated file individually one-by-one/i);
     assert.match(start, /relative local paths/i);

@@ -1997,7 +1997,7 @@ function createMcpDomainPorts(deps: {
             ...template,
             playOrigin: deps.gameCatalog.playOrigin,
             localWorkflowHint: template.bundleUrl
-              ? `Download bundleUrl (${template.bundleUrl}), verify sha256 (${template.bundleSha256}), unzip into a local directory, and start a local HTTP server (e.g. python3 -m http.server) for instant play before applying edits.`
+              ? `Official OpenGame catalog starter archive for local study, baseline preview, and in-place remixing. Download bundleUrl (${template.bundleUrl}), verify sha256 (${template.bundleSha256}), unzip into a local directory, and start a local HTTP server (e.g. python3 -m http.server) for instant play before applying edits in place — do not discard the archive or substitute a scratch-built game.`
               : template.playUrl
                 ? `Open playUrl (${template.playUrl}) or scaffold from the official kits via openmotion_game_catalog(action="list_kits").`
                 : 'Scaffold from the official kits via openmotion_game_catalog(action="list_kits").',

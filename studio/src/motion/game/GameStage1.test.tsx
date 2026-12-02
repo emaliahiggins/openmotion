@@ -170,7 +170,7 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
     expect(degradedCursor?.uri).not.toContain('text=');
   });
 
-  it('builds official template Remix prompt with exact template ID and custom notes', () => {
+  it('builds official template Remix prompt with exact template ID, local-study unpack rules, and public catalog fallback', () => {
     const text = buildOfficialTemplateRemixPrompt({
       mcpUrl: 'https://preview.example.test/mcp',
       installGuideUrl: 'https://preview.example.test/install.md',
@@ -184,8 +184,26 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
     });
     expect(text).toContain('stack-tower');
     expect(text).toContain('openmotion_game_catalog');
+    expect(text).toContain('https://preview.example.test/motion-api/games/stack-tower');
+    expect(text).toContain('mechanical archive extraction');
+    expect(text).toContain('NEVER skip downloading/extracting');
     expect(text).toContain('Add cyberpunk neon combo trail');
     expect(text).toContain('https://preview.example.test/install.md');
+    expect(text.length).toBeLessThan(MAX_PROTOCOL_PROMPT_CHARS);
+
+    const zhText = buildOfficialTemplateRemixPrompt({
+      mcpUrl: 'https://preview.example.test/mcp',
+      installGuideUrl: 'https://preview.example.test/install.md',
+      templateId: 'plants-vs-zombies',
+      title: '植物大战僵尸',
+      orientation: 'landscape',
+      locale: 'zh-CN',
+    });
+    expect(zhText).toContain('plants-vs-zombies');
+    expect(zhText).toContain('https://preview.example.test/motion-api/games/plants-vs-zombies');
+    expect(zhText).toContain('本地学习与基线试玩');
+    expect(zhText).toContain('严禁跳过下载解压或擅自另起空白目录重写替代游戏');
+    expect(zhText.length).toBeLessThan(MAX_PROTOCOL_PROMPT_CHARS);
   });
 
   it('builds community Remix prompt with original remake rule, author credit, and strict no-source-copying', () => {
