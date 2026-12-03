@@ -127,3 +127,22 @@ it('keeps posters for reduced motion, Save-Data, and background tabs', async () 
   act(() => document.dispatchEvent(new Event('visibilitychange')));
   expect(host.querySelectorAll('video')).toHaveLength(1);
 });
+
+it('preserves the originating gate hookId instead of collapsing upgrade Pricing links to header', () => {
+  const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+  const onClose = vi.fn();
+  act(() => root.render(
+    <StrictMode>
+      <EntitlementPromoModal open mode="upgrade" hookId="studio_free_gate" onClose={onClose} />
+    </StrictMode>,
+  ));
+  const cta = host.querySelector<HTMLButtonElement>('.om-epm-cta')!;
+  expect(cta).toBeTruthy();
+  act(() => { cta.click(); });
+  expect(openSpy).toHaveBeenCalledTimes(1);
+  const openedUrl = new URL(String(openSpy.mock.calls[0]?.[0]));
+  expect(openedUrl.searchParams.get('utm_medium')).toBe('entitlement_gate');
+  expect(openedUrl.searchParams.get('hook_id')).toBe('studio_free_gate');
+  expect(openedUrl.searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

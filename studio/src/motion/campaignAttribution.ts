@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { EntitlementHookId } from '../../../shared/entitlement-hooks';
 import { isDesktopApp } from '../utils/platformHost';
 import { deriveOpenDesignPricingOrigin } from '../../../shared/opendesign-urls';
 import { resolveDefaultPricingOrigin } from './accountOffer';
@@ -110,13 +111,19 @@ export const shouldShowBlackFridayBanner = () => blackFridayActive() && !bannerD
 
 /**
  * Where the Pricing entry happened: the top campaign banner, the Explore hero, a model hub promo pill, the header
- * Pricing entry, or the automatic Pricing redirect after a Free/Go Google One Tap sign-in.
+ * Pricing entry, an in-app entitlement gate modal, or the automatic Pricing redirect after a Free/Go Google One Tap sign-in.
  */
-export type CampaignEntrySource = 'openmotion_bf_banner' | 'openmotion_bf_hero' | 'openmotion_bf_hub' | 'openmotion_header_pricing' | 'openmotion_onetap';
+export type CampaignEntrySource =
+  | 'openmotion_bf_banner'
+  | 'openmotion_bf_hero'
+  | 'openmotion_bf_hub'
+  | 'openmotion_header_pricing'
+  | 'openmotion_entitlement_gate'
+  | 'openmotion_onetap';
 /**
  * The `od_entry_source` sent for these entries. AMR keeps an attribution only for registered sources, and
  * `openmotion_manage_subscription` is the OpenMotion source it already accepts; an unregistered value would drop the
- * whole attribution, entry id included. Entries are told apart by `utm_medium` and by the OpenMotion click
+ * whole attribution, entry id included. Entries are told apart by `utm_medium`, `hook_id`, and the OpenMotion click
  * event that carries the same `entry_id`.
  */
 export const REGISTERED_ENTRY_SOURCE = 'openmotion_manage_subscription';
@@ -125,8 +132,35 @@ const utmMedium: Record<CampaignEntrySource, string> = {
   openmotion_bf_hero: 'hero',
   openmotion_bf_hub: 'model_hub',
   openmotion_header_pricing: 'header',
+  openmotion_entitlement_gate: 'entitlement_gate',
   openmotion_onetap: 'onetap',
 };
+
+/** Maps a modal or gate `EntitlementHookId` to its corresponding campaign entry source instead of collapsing to header. */
+export function campaignEntrySourceForHook(hookId: EntitlementHookId): CampaignEntrySource {
+  switch (hookId) {
+    case 'bf_banner':
+      return 'openmotion_bf_banner';
+    case 'bf_hero':
+      return 'openmotion_bf_hero';
+    case 'bf_hub':
+      return 'openmotion_bf_hub';
+    case 'header_pricing':
+    case 'header_signin':
+      return 'openmotion_header_pricing';
+    default:
+      return 'openmotion_entitlement_gate';
+  }
+}
+
+export type CampaignPricingExtraParams = {
+  hookId?: string;
+  placementId?: string;
+  campaignId?: string;
+  gameId?: string;
+};
+
+const safeCodeParam = /^[A-Za-z0-9_.-]{1,128}$/;
 
 export function newCampaignEntryId() {
   return crypto.randomUUID();
@@ -139,14 +173,23 @@ export function campaignPricingUrl(
   at = new Date(),
   campaign = blackFridayActive(at.getTime()),
   pricingBaseUrl?: string | null,
+  extra?: CampaignPricingExtraParams,
 ) {
   const baseOrigin = pricingBaseUrl
     ? deriveOpenDesignPricingOrigin({ pricingUrl: pricingBaseUrl })
     : resolveDefaultPricingOrigin();
   const url = new URL(locale.startsWith('zh') ? '/zh/pricing/' : '/pricing/', baseOrigin);
+  const hookId = extra?.hookId && safeCodeParam.test(extra.hookId) ? extra.hookId : undefined;
+  const placementId = extra?.placementId && safeCodeParam.test(extra.placementId) ? extra.placementId : undefined;
+  const campaignId = extra?.campaignId && safeCodeParam.test(extra.campaignId) ? extra.campaignId : undefined;
+  const gameId = extra?.gameId && safeCodeParam.test(extra.gameId) ? extra.gameId : undefined;
   url.search = new URLSearchParams({
     od_origin: 'openmotion', od_entry_source: REGISTERED_ENTRY_SOURCE, od_entry_id: entryId, od_entry_at: at.toISOString(),
     utm_source: 'openmotion', utm_medium: utmMedium[source], ...(campaign ? { utm_campaign: BLACK_FRIDAY_CAMPAIGN } : {}),
+    ...(hookId ? { hook_id: hookId } : {}),
+    ...(placementId ? { od_placement_id: placementId } : {}),
+    ...(campaignId ? { od_campaign_id: campaignId } : {}),
+    ...(gameId ? { game_id: gameId } : {}),
   }).toString();
   return url.toString();
 }

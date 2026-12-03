@@ -17,6 +17,7 @@ import {
   bannerDismissedToday,
   blackFridayActive,
   blackFridayHeroActive,
+  campaignEntrySourceForHook,
   campaignPricingUrl,
   dismissBannerToday,
   resetBannerDismissal,
@@ -70,6 +71,21 @@ it('builds a Pricing link that carries the OpenMotion entry the website keeps th
   expect(params(campaignPricingUrl('en', 'openmotion_bf_hero', 'x')).get('od_entry_source')).toBe('openmotion_manage_subscription');
   expect(params(campaignPricingUrl('en', 'openmotion_bf_hub', 'x')).get('utm_medium')).toBe('model_hub');
   expect(params(campaignPricingUrl('en', 'openmotion_bf_hub', 'x')).get('od_entry_source')).toBe('openmotion_manage_subscription');
+  expect(campaignEntrySourceForHook('studio_free_gate')).toBe('openmotion_entitlement_gate');
+  expect(campaignEntrySourceForHook('template_prep_ai_media')).toBe('openmotion_entitlement_gate');
+  expect(campaignEntrySourceForHook('bf_hub')).toBe('openmotion_bf_hub');
+  expect(campaignEntrySourceForHook('header_pricing')).toBe('openmotion_header_pricing');
+  const gateParams = params(campaignPricingUrl('en', 'openmotion_entitlement_gate', 'x', new Date('2026-11-22T00:00:00Z'), true, null, {
+    hookId: 'studio_free_gate',
+    placementId: 'gui__studio__game__all',
+    campaignId: 'black_friday_2026',
+    gameId: 'gold-miner',
+  }));
+  expect(gateParams.get('utm_medium')).toBe('entitlement_gate');
+  expect(gateParams.get('hook_id')).toBe('studio_free_gate');
+  expect(gateParams.get('od_placement_id')).toBe('gui__studio__game__all');
+  expect(gateParams.get('od_campaign_id')).toBe('black_friday_2026');
+  expect(gateParams.get('game_id')).toBe('gold-miner');
 });
 
 it('reports one banner impression per page load and joins each claim click to its Pricing link', async () => {
