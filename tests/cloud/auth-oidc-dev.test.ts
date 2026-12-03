@@ -23,6 +23,8 @@ import {
   exchangeOAuthToken,
   generatePkcePair,
   getAuthContext,
+  oidcEndSessionOnLogoutCacheKey,
+  oidcIdTokenCacheKey,
   registerOAuthClient,
   requireScope,
   revokeOAuthToken,
@@ -345,7 +347,7 @@ describe('AUTH_MODE=oidc Authorization Code + PKCE, Browser Sessions, CSRF & JWK
     assert.equal(afterLogoutMe.status, 401);
   });
 
-  it('calls IdP end_session_endpoint server-side with id_token_hint on logout without exposing endSessionUrl to the browser (OPEND-5726)', async () => {
+  it('keeps the OpenDesign session on a hosted Studio logout, and ends it server-side only for desktop-client sessions (OPEND-6189 / OPEND-5726)', async () => {
     const config = makeConfig();
     const store = new InMemoryAuthStore();
     const cache = new InMemoryAuthCache();
@@ -425,9 +427,30 @@ describe('AUTH_MODE=oidc Authorization Code + PKCE, Browser Sessions, CSRF & JWK
       return extractCookieValue(cbRes.headers.getSetCookie(), SESSION_COOKIE_NAME)!;
     }
 
-    // 1. Normal logout revokes local session AND calls IdP end-session server-side with id_token_hint.
+    // 1. A hosted Studio logout revokes the local session and drops the cached id_token, but keeps the
+    //    OpenDesign session: the OpenDesign website stays signed in (OPEND-6189 REQ-03).
+    const session0 = await loginAndGetSession();
+    const logout0 = await app.request('/auth/logout', {
+      method: 'POST',
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${session0}`,
+        Origin: 'https://motion.example.test',
+      },
+    });
+    assert.equal(logout0.status, 200);
+    assert.deepEqual(await logout0.json(), { ok: true });
+    assert.equal(endSessionRequests.length, 0);
+    assert.equal(await cache.get(oidcIdTokenCacheKey(session0)), null);
+    const afterLogout0 = await app.request('/auth/me', {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${session0}` },
+    });
+    assert.equal(afterLogout0.status, 401);
+
+    // 2. A desktop-client session (marked by the desktop handoff exchange) still ends the upstream session
+    //    server-side with id_token_hint and never exposes an endSessionUrl to the client (OPEND-5726).
     const session1 = await loginAndGetSession();
     const idToken1 = issuedIdToken;
+    await cache.set(oidcEndSessionOnLogoutCacheKey(session1), '1', 600);
     const logout1 = await app.request('/auth/logout', {
       method: 'POST',
       headers: {
@@ -442,10 +465,12 @@ describe('AUTH_MODE=oidc Authorization Code + PKCE, Browser Sessions, CSRF & JWK
     assert.equal(endSessionRequests.length, 1);
     assert.equal(endSessionRequests[0]!.searchParams.get('id_token_hint'), idToken1);
     assert.equal(endSessionRequests[0]!.searchParams.get('client_id'), 'openmotion-web');
+    assert.equal(await cache.get(oidcEndSessionOnLogoutCacheKey(session1)), null);
 
-    // 2. Upstream end-session failure does NOT fail local logout or return a broken browser redirect.
+    // 3. Upstream end-session failure does NOT fail local logout or return a broken browser redirect.
     endSessionStatus = 500;
     const session2 = await loginAndGetSession();
+    await cache.set(oidcEndSessionOnLogoutCacheKey(session2), '1', 600);
     const logout2 = await app.request('/auth/logout', {
       method: 'POST',
       headers: {

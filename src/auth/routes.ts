@@ -43,6 +43,7 @@ import {
   clearCookie,
   createBrowserSession,
   isHttpsOrigin,
+  oidcEndSessionOnLogoutCacheKey,
   oidcIdTokenCacheKey,
   oneTapChallengeCookieName,
   oneTapRevokedBindingCacheKey,
@@ -873,8 +874,13 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       await deleteSessionProof(tokenHash);
       await revokeBrowserSession(deps.store, { rawToken: rawSession }, deps.cache);
       const idTokenKey = oidcIdTokenCacheKey(rawSession);
-      cachedIdToken = (await deps.cache?.get(idTokenKey).catch(() => null)) ?? null;
+      const endSessionKey = oidcEndSessionOnLogoutCacheKey(rawSession);
+      // Only desktop-client sessions end the upstream OpenDesign session; a hosted Studio sign-out keeps the
+      // OpenDesign website signed in.
+      const endsIdpSession = (await deps.cache?.get(endSessionKey).catch(() => null)) === '1';
+      cachedIdToken = endsIdpSession ? ((await deps.cache?.get(idTokenKey).catch(() => null)) ?? null) : null;
       await deps.cache?.del(idTokenKey).catch(() => {});
+      await deps.cache?.del(endSessionKey).catch(() => {});
       if (resolved?.auth.userId) {
         await recordUserLogoutBarrier(resolved.auth.userId);
       }
