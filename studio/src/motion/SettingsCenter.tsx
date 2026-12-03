@@ -17,7 +17,7 @@ import { gatewayRequest } from './gatewayClient';
 import { SettingsError, SettingsLoading, Toggle } from './settingsPrimitives';
 import { AgentSettings } from './AgentSettings';
 import { DiagnosticExport, useDiagnosticExportAvailable } from './DiagnosticExport';
-import { discord, feishu } from './CommunityLink';
+import { discord } from './CommunityLink';
 import { GITHUB_REPOSITORY, repositorySupportLinks } from './githubRepository';
 import { SettingsSurfaceBoundary } from './SettingsSurfaceBoundary';
 import { DesktopReleaseNotesDialog } from './DesktopUpdatePrompt';
@@ -457,7 +457,7 @@ function ResourceSettings({ about, openConnections }: { about: boolean; openConn
   const desktopApp = isDesktopApp();
   const updater = useDesktopUpdateState();
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
-  const communityLinks = locale === 'zh-CN' ? [feishu, discord] : [discord, feishu];
+  const communityLinks = [discord];
   const [version, setVersion] = useState<string>();
   useEffect(() => {
     let active = true;
@@ -597,7 +597,7 @@ function ResourceSettings({ about, openConnections }: { about: boolean; openConn
               rel="noopener noreferrer"
               onClick={() => tracking.reportSettingsClick('help_resources', 'community', { position: index + 1 })}
             >
-              <span>{link === feishu ? t('Feishu group') : link.platform}</span>
+              <span>{link.platform}</span>
               <RemixIcon name="external-link-line" size={16} />
             </a>
           ))}
