@@ -255,14 +255,15 @@ export class OidcService {
 
   async startLogin(
     returnTo?: string | null,
-    options: { prompt?: string | null } = {},
+    options: { prompt?: string | null; statePrefix?: string } = {},
   ): Promise<{
     authorizationUrl: string;
     state: string;
     txCookieValue: string;
   }> {
     const doc = await this.discover();
-    const state = randomBase64Url(24);
+    // An optional prefix lets the callback classify the attempt (e.g. silent sign-in) before reading any cookie.
+    const state = `${options.statePrefix ?? ''}${randomBase64Url(24)}`;
     const nonce = randomBase64Url(24);
     const txCookieValue = randomBase64Url(24);
     const { codeVerifier, codeChallenge } = generatePkcePair();

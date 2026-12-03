@@ -1037,22 +1037,42 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
     const app = new Hono<AuthEnv>();
     app.route('/', createAuthRoutes({ config, store, cache, oidc, cloudTracking }));
 
+    const isSilentCookie = (c: string) => c.startsWith('om_oidc_silent_');
+    const touchesInteractiveCookies = (setCookies: string[]) =>
+      setCookies.some((c) => c.startsWith('om_oidc_tx=') || c.startsWith('om_auth_attr='));
+
     async function startSilent(returnTo: string) {
       const res = await app.request(`/auth/login?returnTo=${encodeURIComponent(returnTo)}&prompt=none&hook_id=silent_sync`);
       assert.equal(res.status, 302);
       const authorizeUrl = new URL(res.headers.get('location')!);
       assert.equal(authorizeUrl.searchParams.get('prompt'), 'none');
+      const state = authorizeUrl.searchParams.get('state')!;
+      assert.ok(state.startsWith('s.'), 'silent attempts carry a recognizable state prefix');
       const setCookies = res.headers.getSetCookie();
-      const silent = extractCookieValue(setCookies, 'om_oidc_silent');
-      assert.ok(silent, 'silent attempt sets the state-bound marker cookie');
-      assert.ok(setCookies.some((c) => c.startsWith('om_oidc_silent=') && /HttpOnly/i.test(c) && /Path=\/auth/i.test(c)));
+      // Silent attempts never write or clear the shared interactive transaction/attribution cookies.
+      assert.equal(touchesInteractiveCookies(setCookies), false);
+      const silentHeader = setCookies.find(isSilentCookie);
+      assert.ok(silentHeader, 'silent attempt sets its own state-named transaction cookie');
+      assert.match(silentHeader!, /HttpOnly/i);
+      assert.match(silentHeader!, /Path=\/auth/i);
+      assert.match(silentHeader!, /Max-Age=120/i);
+      const [nameValue] = silentHeader!.split(';');
+      return { state, nonce: authorizeUrl.searchParams.get('nonce')!, cookie: nameValue!, cookieName: nameValue!.split('=')[0]! };
+    }
+
+    async function startInteractive(returnTo: string) {
+      const res = await app.request(`/auth/login?returnTo=${encodeURIComponent(returnTo)}&hook_id=header_signin`);
+      assert.equal(res.status, 302);
+      const authorizeUrl = new URL(res.headers.get('location')!);
+      assert.equal(authorizeUrl.searchParams.get('prompt'), null);
+      const setCookies = res.headers.getSetCookie();
+      assert.equal(setCookies.some(isSilentCookie), false);
       return {
         state: authorizeUrl.searchParams.get('state')!,
         nonce: authorizeUrl.searchParams.get('nonce')!,
         cookie: [
           `om_oidc_tx=${encodeURIComponent(extractCookieValue(setCookies, 'om_oidc_tx')!)}`,
           `om_auth_attr=${encodeURIComponent(extractCookieValue(setCookies, 'om_auth_attr')!)}`,
-          `om_oidc_silent=${encodeURIComponent(silent!)}`,
         ].join('; '),
       };
     }
@@ -1064,13 +1084,19 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
     assert.match(landing.headers.get('content-security-policy') ?? '', /frame-ancestors 'self'/);
     assert.equal(landing.headers.get('cache-control'), 'no-store');
 
-    // Interactive sign-in never sends prompt=none and clears any stale silent marker.
-    const interactive = await app.request('/auth/login?returnTo=%2Fcreate');
-    assert.equal(new URL(interactive.headers.get('location')!).searchParams.get('prompt'), null);
-    assert.ok(interactive.headers.getSetCookie().some((c) => c.startsWith('om_oidc_silent=;')));
+    // Interactive sign-in never sends prompt=none and never uses the silent prefix or cookie.
+    {
+      const interactive = await startInteractive('/create');
+      assert.ok(!interactive.state.startsWith('s.'));
+    }
     // switch=1 always forces an interactive login, even when prompt=none is supplied.
-    const switching = await app.request('/auth/login?returnTo=%2Fcreate&switch=1&prompt=none');
-    assert.equal(new URL(switching.headers.get('location')!).searchParams.get('prompt'), 'login');
+    {
+      const switching = await app.request('/auth/login?returnTo=%2Fcreate&switch=1&prompt=none');
+      const switchingUrl = new URL(switching.headers.get('location')!);
+      assert.equal(switchingUrl.searchParams.get('prompt'), 'login');
+      assert.ok(!switchingUrl.searchParams.get('state')!.startsWith('s.'));
+      assert.ok(switching.headers.getSetCookie().some((c) => c.startsWith('om_oidc_tx=') && !c.startsWith('om_oidc_tx=;')));
+    }
 
     // 1. Existing OpenDesign session: the IdP returns a code and the user lands signed in on the original page.
     {
@@ -1084,7 +1110,8 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
       assert.equal(cb.headers.get('location'), '/create/image?tab=draft');
       const setCookies = cb.headers.getSetCookie();
       assert.ok(extractCookieValue(setCookies, SESSION_COOKIE_NAME));
-      assert.ok(setCookies.some((c) => c.startsWith('om_oidc_silent=;')));
+      assert.ok(setCookies.some((c) => c.startsWith(`${attempt.cookieName}=;`)));
+      assert.equal(touchesInteractiveCookies(setCookies), false);
     }
 
     // 2. No OpenDesign session: login_required returns with od_sso=miss (not auth_cancelled) and no session.
@@ -1098,8 +1125,8 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
       assert.equal(cb.headers.get('location'), '/auth/silent-complete?od_sso=miss');
       const setCookies = cb.headers.getSetCookie();
       assert.ok(!setCookies.some((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`) && !c.startsWith(`${SESSION_COOKIE_NAME}=;`)));
-      assert.ok(setCookies.some((c) => c.startsWith('om_oidc_silent=;')));
-      assert.ok(setCookies.some((c) => c.startsWith('om_oidc_tx=;')));
+      assert.ok(setCookies.some((c) => c.startsWith(`${attempt.cookieName}=;`)));
+      assert.equal(touchesInteractiveCookies(setCookies), false);
       // Success and "no OpenDesign session" are both attributed to the silent hook, never to a user cancel.
       assert.deepEqual(signIns, [
         { outcome: 'success', hookId: 'silent_sync' },
@@ -1117,36 +1144,99 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
       );
       assert.equal(cb.status, 302);
       assert.equal(cb.headers.get('location'), '/explore?od_sso=miss');
+      assert.equal(touchesInteractiveCookies(cb.headers.getSetCookie()), false);
       tokenMode = 'ok';
     }
 
-    // 4. The silent marker is bound to its own state: another tab's interactive cancellation keeps auth_cancelled.
+    // 4. Tab A starts an interactive sign-in, then an ordinary Studio visit in tab B runs a silent attempt that
+    //    misses. Tab A's callback must still complete with its own transaction and attribution.
+    {
+      signIns.length = 0;
+      const tabA = await startInteractive('/assets');
+      const tabB = await startSilent('/auth/silent-complete');
+      const browserCookies = `${tabA.cookie}; ${tabB.cookie}`;
+      const miss = await app.request(
+        `/auth/callback?error=login_required&state=${encodeURIComponent(tabB.state)}&iss=${encodeURIComponent(VELA_ISSUER)}`,
+        { headers: { Cookie: browserCookies } },
+      );
+      assert.equal(miss.headers.get('location'), '/auth/silent-complete?od_sso=miss');
+      assert.equal(touchesInteractiveCookies(miss.headers.getSetCookie()), false);
+
+      capturedNonce = tabA.nonce;
+      const cb = await app.request(
+        `/auth/callback?code=interactive-code&state=${encodeURIComponent(tabA.state)}&iss=${encodeURIComponent(VELA_ISSUER)}`,
+        { headers: { Cookie: tabA.cookie } },
+      );
+      assert.equal(cb.status, 302);
+      assert.equal(cb.headers.get('location'), '/assets');
+      assert.ok(extractCookieValue(cb.headers.getSetCookie(), SESSION_COOKIE_NAME));
+      assert.deepEqual(signIns, [
+        { outcome: 'cancelled', hookId: 'silent_sync' },
+        { outcome: 'success', hookId: 'header_signin' },
+      ]);
+    }
+
+    // 5. The reverse ordering: a silent attempt is in flight when tab A starts and finishes an interactive sign-in.
+    //    The interactive callback leaves the silent cookie alone, and the silent attempt still completes on its own.
+    {
+      const silentAttempt = await startSilent('/auth/silent-complete');
+      const tabA = await startInteractive('/library');
+      capturedNonce = tabA.nonce;
+      const interactiveCb = await app.request(
+        `/auth/callback?code=interactive-code-2&state=${encodeURIComponent(tabA.state)}&iss=${encodeURIComponent(VELA_ISSUER)}`,
+        { headers: { Cookie: `${tabA.cookie}; ${silentAttempt.cookie}` } },
+      );
+      assert.equal(interactiveCb.headers.get('location'), '/library');
+      assert.equal(interactiveCb.headers.getSetCookie().some(isSilentCookie), false);
+
+      capturedNonce = silentAttempt.nonce;
+      const silentCb = await app.request(
+        `/auth/callback?code=silent-code-3&state=${encodeURIComponent(silentAttempt.state)}&iss=${encodeURIComponent(VELA_ISSUER)}`,
+        { headers: { Cookie: silentAttempt.cookie } },
+      );
+      assert.equal(silentCb.headers.get('location'), '/auth/silent-complete');
+      assert.ok(extractCookieValue(silentCb.headers.getSetCookie(), SESSION_COOKIE_NAME));
+    }
+
+    // 6. Another tab's interactive cancellation keeps auth_cancelled even while a silent attempt is pending.
     {
       const silentAttempt = await startSilent('/explore');
-      const interactiveLogin = await app.request('/auth/login?returnTo=%2Fassets');
-      const interactiveState = new URL(interactiveLogin.headers.get('location')!).searchParams.get('state')!;
-      const interactiveTx = extractCookieValue(interactiveLogin.headers.getSetCookie(), 'om_oidc_tx')!;
-      const silentCookie = silentAttempt.cookie.split('; ').find((c) => c.startsWith('om_oidc_silent='))!;
+      const tabA = await startInteractive('/assets');
       const cb = await app.request(
-        `/auth/callback?error=access_denied&state=${encodeURIComponent(interactiveState)}`,
-        { headers: { Cookie: `om_oidc_tx=${encodeURIComponent(interactiveTx)}; ${silentCookie}` } },
+        `/auth/callback?error=access_denied&state=${encodeURIComponent(tabA.state)}`,
+        { headers: { Cookie: `${tabA.cookie}; ${silentAttempt.cookie}` } },
       );
       assert.equal(cb.status, 302);
       assert.equal(cb.headers.get('location'), '/assets?auth_cancelled=1');
+      assert.equal(cb.headers.getSetCookie().some(isSilentCookie), false);
     }
 
-    // 5. A tampered marker cannot redirect off-origin: returnTo is revalidated when read.
+    // 7. A silent callback whose cookie expired (or was never set) stays silent and never touches interactive cookies.
     {
       const attempt = await startSilent('/explore');
-      const forged = encodeURIComponent(JSON.stringify({ state: attempt.state, returnTo: 'https://evil.example.net/' }));
+      const tabA = await startInteractive('/assets');
+      const cb = await app.request(
+        `/auth/callback?code=late-code&state=${encodeURIComponent(attempt.state)}&iss=${encodeURIComponent(VELA_ISSUER)}`,
+        { headers: { Cookie: tabA.cookie } },
+      );
+      assert.equal(cb.status, 302);
+      assert.equal(cb.headers.get('location'), '/auth/silent-complete?od_sso=miss');
+      assert.equal(touchesInteractiveCookies(cb.headers.getSetCookie()), false);
+    }
+
+    // 8. A tampered cookie cannot redirect off-origin: returnTo is revalidated when read.
+    {
+      const attempt = await startSilent('/explore');
+      const forged = encodeURIComponent(JSON.stringify({ tx: 'forged', returnTo: 'https://evil.example.net/' }));
       const cb = await app.request(
         `/auth/callback?error=login_required&state=${encodeURIComponent(attempt.state)}`,
-        { headers: { Cookie: `om_oidc_silent=${encodeURIComponent(forged)}` } },
+        { headers: { Cookie: `${attempt.cookieName}=${forged}` } },
       );
       assert.equal(cb.status, 302);
       assert.equal(cb.headers.get('location'), '/?od_sso=miss');
     }
   });
+
 
   it('rejects wrong HS256 secret, algorithm confusion against RS256 JWKS IdP, RFC 9207 iss mismatch, OAuth error, and missing jwks_uri/secret discovery', async () => {
     const config = makeVelaConfig();
