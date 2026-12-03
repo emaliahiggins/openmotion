@@ -12,12 +12,13 @@ import { getBrowserTrackingDeviceId } from './trackingDeviceId';
 const accountHook = vi.hoisted(() => ({
   account: null as Record<string, unknown> | null,
   refresh: vi.fn(async () => {}),
+  setAccount: vi.fn(),
   syncIdentity: vi.fn(),
   resetIdentity: vi.fn(),
   tracertEnabled: false,
 }));
 vi.mock('./WorkspaceFrame', () => ({ useWorkspaceChrome: () => ({ openHome: vi.fn(), openLibrary: vi.fn(), switchingDisabled: false, navigationCollapsed: false }) }));
-vi.mock('./AccountSettings', () => ({ useAccountSummary: () => ({ account: accountHook.account, refresh: accountHook.refresh }), AccountSettings: () => null, buildLoginUrl: () => '/auth/login' }));
+vi.mock('./AccountSettings', () => ({ useAccountSummary: () => ({ account: accountHook.account, refresh: accountHook.refresh, setAccount: accountHook.setAccount }), AccountSettings: () => null, buildLoginUrl: () => '/auth/login' }));
 vi.mock('./tracertClient', () => ({
   captureTracertEvent: vi.fn(),
   configureTracert: vi.fn(),
@@ -163,6 +164,10 @@ it('checks response.ok before suppressing One Tap and broadcasting sign-out from
     expect(disableAutoSelect).toHaveBeenCalledTimes(1);
     expect(accountChanged).toHaveBeenCalledTimes(1);
     expect(openSettings).not.toHaveBeenCalled();
+    // The header switches to signed-out in the same step (no flash) and the browser stays opted out of
+    // background OpenDesign sync and One Tap until the next sign-in.
+    expect(accountHook.setAccount).toHaveBeenCalledWith(expect.objectContaining({ state: 'signed-out' }));
+    expect(localStorage.getItem('om_od_silent_signin_opt_out')).toBe('1');
   } finally {
     window.removeEventListener('motion:account-changed', accountChanged);
   }

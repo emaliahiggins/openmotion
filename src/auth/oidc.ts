@@ -285,7 +285,9 @@ export class OidcService {
     authUrl.searchParams.set('nonce', nonce);
     authUrl.searchParams.set('code_challenge', codeChallenge);
     authUrl.searchParams.set('code_challenge_method', 'S256');
-    if (options.prompt && ['login', 'select_account', 'consent'].includes(options.prompt)) {
+    // `none` asks the identity provider to answer without any interaction: an existing OpenDesign session
+    // signs the user in silently, otherwise it returns `login_required` (see OIDC_CANCELLED_ERRORS).
+    if (options.prompt && ['none', 'login', 'select_account', 'consent'].includes(options.prompt)) {
       authUrl.searchParams.set('prompt', options.prompt);
     }
 

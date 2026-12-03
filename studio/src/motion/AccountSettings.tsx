@@ -17,6 +17,7 @@ import { gatewayRequest, type CloudApiError } from './gatewayClient';
 import { notifyProvidersChanged } from './useProviderDirectory';
 import { clearPrivateSwrCache, setPrivateSwrIdentity } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
+import { markOdSilentSignInResolved, optOutOfOdSilentSignIn, resetOdSilentSignInAfterSignIn, startOdSilentSignInIfEligible } from './odSilentSignIn';
 import { activeAccountOffer, buildSubscriptionUrl, MULTIMODAL_CAPABILITIES, resolveDefaultConsoleUrl, subscriptionEntryId } from './accountOffer';
 import { isDisplayablePlan, planLabel } from './BalanceEntry';
 import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive, useBlackFridayActive } from './campaignAttribution';
@@ -291,6 +292,13 @@ export async function refreshAccountSummary(billing: boolean, options?: {
   } catch (error) {
     if (obsolete()) return;
     if ((error as CloudApiError).status !== 401) throw error;
+    // A signed-out first load may still hold an OpenDesign session: keep the account loading (syncing avatar,
+    // One Tap on hold) while the background sync runs, then read the account again and publish that result.
+    const silentSync = startOdSilentSignInIfEligible();
+    if (silentSync) {
+      await silentSync;
+      return refreshAccountSummary(billing, { notifyAccountChanged: options?.notifyAccountChanged });
+    }
     setPrivateSwrIdentity(null);
     const signedOut = { state: 'signed-out', consoleUrl: resolveDefaultConsoleUrl(), authMode: 'oidc' } as const;
     publishAccountSummary(signedOut, request);
@@ -298,7 +306,11 @@ export async function refreshAccountSummary(billing: boolean, options?: {
   }
   if (obsolete()) return;
   const account = normalizeAccountSummary(raw);
-  if (account.state === 'signed-in') markAuthenticatedSession(true);
+  markOdSilentSignInResolved();
+  if (account.state === 'signed-in') {
+    markAuthenticatedSession(true);
+    resetOdSilentSignInAfterSignIn();
+  }
   const scopeChanged = setPrivateSwrIdentity(account.state === 'signed-in' ? {
     userId: account.userId ?? account.user?.email ?? 'signed-in',
     workspaceId: account.activeWorkspace?.id ?? 'default',
@@ -629,10 +641,12 @@ export function AccountSettings({
       const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
       if (!response.ok) throw new Error(t('Could not sign out'));
       suppressOneTapAfterConfirmedLogout();
+      optOutOfOdSilentSignIn();
       markAuthenticatedSession(false);
+      // Publish signed-out before clearing private data so the page switches in one render (no sign-out flash).
+      state.setAccount({ state: 'signed-out', consoleUrl: account?.consoleUrl || resolveDefaultConsoleUrl(), authMode: account?.authMode ?? 'oidc' });
       clearPrivateSwrCache();
       resetMotionTrackingIdentity();
-      state.setAccount({ state: 'signed-out', consoleUrl: account?.consoleUrl || resolveDefaultConsoleUrl(), authMode: account?.authMode ?? 'oidc' });
       notifyProvidersChanged();
       window.dispatchEvent(new Event('motion:account-changed'));
       toast.showToast(t('Signed out'), 'info');

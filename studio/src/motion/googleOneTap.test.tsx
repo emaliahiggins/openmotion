@@ -25,6 +25,7 @@ import {
   type GooglePromptMomentNotification,
 } from './googleOneTap';
 import { WorkspaceGoogleOneTap } from './WorkspaceFrame';
+import { OD_SILENT_SIGNIN_OPT_OUT_KEY } from './odSilentSignIn';
 
 const tracked: Array<{ event: string; properties: Record<string, unknown> }> = [];
 const syncedIdentities = vi.hoisted(() => [] as Array<Record<string, unknown>>);
@@ -971,4 +972,32 @@ it('supports cross-tab logout cancellation and in-place retry with a fresh chall
     new StorageEvent('storage', { key: ONETAP_SYNC_STORAGE_KEY, newValue: String(Date.now()) }),
   );
   expect(disableAutoSelect).toHaveBeenCalled();
+});
+
+it('stays hidden after a manual Studio sign-out, across refreshes, until the user signs in again', async () => {
+  const fetchSpy = vi.fn(async () =>
+    Response.json({ challengeId: 'otc_opt_out', nonce: 'nonce_opt_out', clientId: 'gid-opt-out', expiresAt: '2026-11-24T12:00:00.000Z' }),
+  );
+  vi.stubGlobal('fetch', fetchSpy);
+  localStorage.setItem(OD_SILENT_SIGNIN_OPT_OUT_KEY, '1');
+
+  for (let load = 0; load < 2; load += 1) {
+    tracked.length = 0;
+    mountOneTap();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MOTION_ONETAP_DELAY_MS + 100);
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(tracked[1]?.properties).toMatchObject({ outcome: 'suppressed_after_logout' });
+    act(() => root!.unmount());
+  }
+
+  // Signing in again (the next signed-in account summary) clears the opt-out and One Tap may prompt later.
+  localStorage.removeItem(OD_SILENT_SIGNIN_OPT_OUT_KEY);
+  mountOneTap();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(MOTION_ONETAP_DELAY_MS);
+    await Promise.resolve();
+  });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
 });

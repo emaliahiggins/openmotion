@@ -12,10 +12,12 @@ import { getDesktopHostBridge, isDesktopApp, startDesktopBrowserLogin, useDeskto
 import { HOST_CAPABILITIES } from '../../../shared/desktop-contract';
 import { useWorkspaceChrome } from './WorkspaceFrame';
 import { buildLoginUrl, useAccountSummary } from './AccountSettings';
+import { resolveDefaultConsoleUrl } from './accountOffer';
 import { hasEntitlementModalListeners, openEntitlementModal, useCloudWebMode } from './entitlementModalBus';
 import { suppressOneTapAfterConfirmedLogout } from './googleOneTap';
 import { clearPrivateSwrCache } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
+import { optOutOfOdSilentSignIn, useOdSilentSignInPending } from './odSilentSignIn';
 import { CommunityLink } from './CommunityLink';
 import { clickMethod, clickOption, trackStudioClick } from './editorTracking';
 import { resetMotionTrackingIdentity, syncMotionTrackingIdentity } from './trackingIdentity';
@@ -129,7 +131,8 @@ export function ApplicationAccountMenu({ settings, openSettings, trackingPage }:
   trackingPage?: CreativePage;
 }) {
   const { t, locale, setLocale } = useI18n();
-  const { account, refresh } = useAccountSummary();
+  const { account, refresh, setAccount } = useAccountSummary();
+  const silentSignInPending = useOdSilentSignInPending();
   useEffect(() => {
     if (!account) return;
     setObservabilityContext({
@@ -189,7 +192,11 @@ export function ApplicationAccountMenu({ settings, openSettings, trackingPage }:
       const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
       if (!response.ok) throw new Error('Could not sign out');
       suppressOneTapAfterConfirmedLogout();
+      optOutOfOdSilentSignIn();
       markAuthenticatedSession(false);
+      // Publish the signed-out account before clearing private data so every surface switches in one render
+      // instead of briefly showing emptied signed-in pages (the sign-out flash).
+      setAccount({ state: 'signed-out', consoleUrl: account?.consoleUrl || resolveDefaultConsoleUrl(), authMode: account?.authMode ?? 'oidc' });
       clearPrivateSwrCache();
       resetMotionTrackingIdentity();
       window.dispatchEvent(new Event('motion:account-changed'));
@@ -216,9 +223,11 @@ export function ApplicationAccountMenu({ settings, openSettings, trackingPage }:
           onPointerEnter={() => preloadWorkspacePage('settings')}
           onFocus={() => preloadWorkspacePage('settings')}
         >
-          <span className="om-avatar" aria-hidden="true" data-round={signedIn || undefined}>
+          <span className="om-avatar" aria-hidden="true" data-round={signedIn || silentSignInPending || undefined}>
             {signedIn ? (
               <AccountAvatar initial={avatarInitial} share={share} />
+            ) : silentSignInPending ? (
+              <span className="ui-skeleton om-avatar-skeleton" data-testid="od-silent-signin-avatar" />
             ) : (
               <>
                 <RemixIcon className="om-default-avatar-icon om-default-avatar-icon-outline" name="user-3-line" size={14} />

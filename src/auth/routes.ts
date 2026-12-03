@@ -338,6 +338,30 @@ export interface AuthRoutesDeps extends AuthMiddlewareDeps {
 }
 
 const AUTH_ATTR_COOKIE_NAME = 'om_auth_attr';
+/**
+ * Marks a `prompt=none` sign-in started by Studio to adopt an existing OpenDesign session without interaction.
+ * Bound to the OIDC `state`, so a concurrent interactive sign-in in another tab is never treated as silent.
+ */
+const SILENT_SIGNIN_COOKIE_NAME = 'om_oidc_silent';
+/** Query flag Studio reads after a silent sign-in found no usable OpenDesign session. */
+export const SILENT_SIGNIN_MISS_QUERY_PARAM = 'od_sso';
+
+function parseSilentSignInCookie(raw: string | undefined, state: string): { returnTo: string } | null {
+  if (!raw || !state) return null;
+  try {
+    const parsed = JSON.parse(decodeURIComponent(raw)) as { state?: unknown; returnTo?: unknown };
+    if (parsed.state !== state || typeof parsed.returnTo !== 'string') return null;
+    return { returnTo: assertSafeReturnTo(parsed.returnTo) };
+  } catch {
+    return null;
+  }
+}
+
+function silentSignInMissLocation(returnTo: string): string {
+  const target = new URL(assertSafeReturnTo(returnTo), 'http://local.invalid');
+  target.searchParams.set(SILENT_SIGNIN_MISS_QUERY_PARAM, 'miss');
+  return `${target.pathname}${target.search}${target.hash}`;
+}
 
 /** Redirect hosts (never full URIs) for DCR audit logs; input may be unvalidated request JSON. */
 function describeRedirectHosts(value: unknown): string[] {
@@ -537,6 +561,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     const deviceId = sanitizeBrowserDeviceId(c.req.query('device_id'));
     const switchAccount = c.req.query('switch') === '1';
     const prompt = c.req.query('prompt') ?? (switchAccount ? 'login' : null);
+    const silent = prompt === 'none' && !switchAccount;
 
     if (switchAccount) {
       const cookies = parseCookies(c.req.header('cookie'));
@@ -553,7 +578,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     if (!deps.oidc) {
       return c.json({ code: 'SERVICE_UNAVAILABLE', error: 'OIDC service is not configured' }, 503);
     }
-    const { authorizationUrl, txCookieValue } = await deps.oidc.startLogin(returnTo, { prompt }).catch(error => {
+    const { authorizationUrl, txCookieValue, state } = await deps.oidc.startLogin(returnTo, { prompt: switchAccount ? 'login' : prompt }).catch(error => {
       deps.cloudTracking?.trackWebSignInResult({
         outcome: 'failure', failedStage: 'authorization_start', hookId, entryId, deviceId,
       });
@@ -591,9 +616,34 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     } else {
       headers.append('Set-Cookie', clearCookie(AUTH_ATTR_COOKIE_NAME, secureCookie, '/auth'));
     }
+    headers.append(
+      'Set-Cookie',
+      silent
+        ? serializeCookie(SILENT_SIGNIN_COOKIE_NAME, encodeURIComponent(JSON.stringify({ state, returnTo })), {
+          httpOnly: true,
+          secure: secureCookie,
+          sameSite: 'Lax',
+          path: '/auth',
+          maxAgeSec: 600,
+        })
+        : clearCookie(SILENT_SIGNIN_COOKIE_NAME, secureCookie, '/auth'),
+    );
     headers.set('Location', authorizationUrl);
     return new Response(null, { status: 302, headers });
   });
+
+  // Landing page for Studio's hidden-frame OpenDesign session sync. The callback has already set (or not set)
+  // the session cookie; Studio only waits for this frame to load and then reads the account again.
+  app.get('/auth/silent-complete', () => new Response('<!doctype html><meta charset="utf-8"><title></title>', {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'; frame-ancestors 'self'",
+      'x-frame-options': 'SAMEORIGIN',
+      'referrer-policy': 'no-referrer',
+    },
+  }));
 
   app.get('/auth/callback', async (c) => {
     if (deps.config.AUTH_MODE === 'dev') {
@@ -609,6 +659,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     const cookies = parseCookies(c.req.header('cookie'));
     const txCookieValue = cookies[OIDC_TX_COOKIE_NAME] ?? null;
     const authAttribution = parseAuthAttributionCookie(cookies[AUTH_ATTR_COOKIE_NAME]);
+    const silentSignIn = parseSilentSignInCookie(cookies[SILENT_SIGNIN_COOKIE_NAME], state);
 
     let failedStage: WebLoginStage | undefined;
     try {
@@ -619,6 +670,27 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
           iss,
           error: oauthError,
         });
+        if (silentSignIn) {
+          // No usable OpenDesign session (or the IdP needs interaction): return quietly so Studio shows its normal
+          // signed-out state. Reported as `cancelled` under the silent hook, so it never mixes with user cancels.
+          if (verified) {
+            deps.cloudTracking?.trackWebSignInResult({
+              outcome: 'cancelled',
+              hookId: authAttribution.hookId,
+              entryId: authAttribution.entryId,
+              deviceId: authAttribution.deviceId,
+              durationMs: authAttribution.startedAt ? Date.now() - authAttribution.startedAt : 0,
+            });
+          }
+          const headers = new Headers();
+          headers.append('Set-Cookie', clearCookie(SILENT_SIGNIN_COOKIE_NAME, secureCookie, '/auth'));
+          if (verified) {
+            headers.append('Set-Cookie', clearCookie(OIDC_TX_COOKIE_NAME, secureCookie, '/auth'));
+            headers.append('Set-Cookie', clearCookie(AUTH_ATTR_COOKIE_NAME, secureCookie, '/auth'));
+          }
+          headers.set('Location', silentSignInMissLocation(verified ? returnTo : silentSignIn.returnTo));
+          return new Response(null, { status: 302, headers });
+        }
         if (verified) {
           deps.cloudTracking?.trackWebSignInResult({
             outcome: 'cancelled',
@@ -675,6 +747,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       const headers = new Headers();
       headers.append('Set-Cookie', clearCookie(OIDC_TX_COOKIE_NAME, secureCookie, '/auth'));
       headers.append('Set-Cookie', clearCookie(AUTH_ATTR_COOKIE_NAME, secureCookie, '/auth'));
+      if (silentSignIn) headers.append('Set-Cookie', clearCookie(SILENT_SIGNIN_COOKIE_NAME, secureCookie, '/auth'));
       headers.append(
         'Set-Cookie',
         serializeCookie(SESSION_COOKIE_NAME, session.token, {
@@ -715,6 +788,15 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
           deviceId: authAttribution.deviceId,
           durationMs: authAttribution.startedAt ? Date.now() - authAttribution.startedAt : 0,
         });
+      }
+      if (silentSignIn) {
+        // A silent attempt must never strand the user on an error page; interactive sign-in still reports errors.
+        const headers = new Headers();
+        headers.append('Set-Cookie', clearCookie(OIDC_TX_COOKIE_NAME, secureCookie, '/auth'));
+        headers.append('Set-Cookie', clearCookie(AUTH_ATTR_COOKIE_NAME, secureCookie, '/auth'));
+        headers.append('Set-Cookie', clearCookie(SILENT_SIGNIN_COOKIE_NAME, secureCookie, '/auth'));
+        headers.set('Location', silentSignInMissLocation(silentSignIn.returnTo));
+        return new Response(null, { status: 302, headers });
       }
       if (isCloudError(error)) {
         c.header('Set-Cookie', clearCookie(OIDC_TX_COOKIE_NAME, secureCookie, '/auth'), { append: true });
