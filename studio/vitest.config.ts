@@ -1,13 +1,15 @@
 import { defineConfig, mergeConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
-import viteConfig from './vite.config';
-import { openmotionI18nPlugin } from './vite-i18n-plugin';
+import viteConfig from './vite.config.ts';
+import { openmotionI18nPlugin } from './vite-i18n-plugin.ts';
 
 // Unit/DOM tests need the production aliases and defines, but not CSS generation
 // or React Fast Refresh. Vite's automatic JSX transform still compiles the same JSX.
 export default mergeConfig({ ...viteConfig, plugins: [openmotionI18nPlugin()] }, defineConfig({
   resolve: { alias: [{ find: /^@hyperframes\/studio$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) }] },
-  esbuild: { jsx: 'automatic', define: { 'import.meta.hot': 'undefined' } },
+  // Vite 8 transforms with Oxc. Vitest 4 on Vite 8 always sets `oxc: { target }`, and when both
+  // `esbuild` and `oxc` are present Vite ignores `esbuild`, which silently dropped this define.
+  oxc: { jsx: { runtime: 'automatic' }, define: { 'import.meta.hot': 'undefined' } },
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
     // Real Chrome benches are retained separately; this command runs unit/DOM suites.
