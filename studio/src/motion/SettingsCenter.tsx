@@ -453,7 +453,7 @@ function DesktopAppSettings() {
 
 function ResourceSettings({ about, openConnections }: { about: boolean; openConnections: () => void }) {
   const showDiagnostics = useDiagnosticExportAvailable();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const desktopApp = isDesktopApp();
   const updater = useDesktopUpdateState();
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
