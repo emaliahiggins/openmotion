@@ -13,11 +13,11 @@ import {
   type IntegrationHost,
   type IntegrationInfo,
 } from "../../../shared/integration";
-import { useI18n } from "../i18n/I18n";
+import { useI18n } from "@/shell/i18n";
 import { MotionIcon } from "./icons";
 import { motionApi } from "./useWorkspace";
 import { useWorkspaceChrome } from "./WorkspaceFrame";
-import { trackMotion } from "./tracking";
+import { trackMotion } from "@/shell/tracking";
 import { copyTextToClipboard } from "../utils/clipboard";
 
 const categories = [

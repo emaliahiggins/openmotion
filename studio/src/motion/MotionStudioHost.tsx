@@ -1,6 +1,6 @@
 import { EditorLayoutMenu } from "./EditorLayoutMenu";
 import { StudioErrorBoundary } from "../components/StudioErrorBoundary";
-import { I18nProvider, useI18n } from "../i18n/I18n";
+import { I18nProvider, useI18n } from "@/shell/i18n";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useStudioShellContext } from "../contexts/StudioContext";
 import { TimelineHistoryButtons } from "../components/TimelineHistoryButtons";
@@ -22,7 +22,7 @@ import {
   recordPerformanceMetric,
   setObservabilityContext,
 } from "@openmotion/observability/browser";
-import { trackMotion } from "./tracking";
+import { trackMotion } from "@/shell/tracking";
 import {
   installEditorTracking,
   openTemplateFields,

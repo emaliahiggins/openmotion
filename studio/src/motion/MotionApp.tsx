@@ -7,7 +7,7 @@ import { EditorOpeningHeadContext, InitialPreviewLeaseContext, useStudioHost } f
 import { Button } from "open-design-ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInRouterContext, useLocation } from "react-router";
-import { useI18n } from "../i18n/I18n";
+import { useI18n } from "@/shell/i18n";
 import { WorkspaceFrame, WorkspaceMenuButton, useWorkspaceChrome } from "./WorkspaceFrame";
 import { requestedProject, validWorkspaceProject, type WorkspaceRoute } from "./workspaceRouting";
 import { parseProjectIdFromHash } from "../utils/projectRouting";
@@ -17,7 +17,7 @@ import { ArtifactViewer } from "./ArtifactViewer";
 import { EditorOpeningGateHost } from "./editorOpeningGate";
 import { RecoveryScreen } from "../components/RecoveryScreen";
 import { RemixIcon } from "../icons/RemixIcons";
-import { trackMotion } from "./tracking";
+import { trackMotion } from "@/shell/tracking";
 import { writeWorkspaceHistory } from "../utils/workspaceHistory";
 import {
   editorProjectIdFromPath,

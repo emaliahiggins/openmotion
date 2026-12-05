@@ -1,5 +1,5 @@
 import { RemixIcon } from "../../icons/RemixIcons";
-import { useI18n } from "../../i18n/I18n";
+import { useI18n } from "@/shell/i18n";
 import { buildProjectApiPath } from "../../utils/projectRouting";
 import { clickMethod, trackStudioClick } from "../../motion/editorTracking";
 import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -215,7 +215,7 @@ export const RenderQueueItem = memo(function RenderQueueItem({
     if (!isComplete || !canAccessFile || upsellDismissed || !chrome || upsellTrackedRef.current) return;
     if (typeof window === 'undefined') return;
     upsellTrackedRef.current = true;
-    void import('../../motion/tracking').then(({ trackMotion }) => trackMotion('surface_view', {
+    void import('@/shell/tracking').then(({ trackMotion }) => trackMotion('surface_view', {
       page_name: 'studio',
       area: 'entitlement_gate',
       element: 'banner',
@@ -411,7 +411,7 @@ export const RenderQueueItem = memo(function RenderQueueItem({
               const entryId = upsellEntryIdRef.current;
               upsellEntryIdRef.current = newCampaignEntryId();
               if (typeof window !== 'undefined') {
-                void import('../../motion/tracking').then(({ trackMotion }) => trackMotion('ui_click', {
+                void import('@/shell/tracking').then(({ trackMotion }) => trackMotion('ui_click', {
                   page_name: 'studio', area: 'entitlement_gate', element: 'open_assets',
                   hook_id: 'export_done_upsell', entry_id: entryId, modality: 'audio',
                 }));
@@ -422,7 +422,7 @@ export const RenderQueueItem = memo(function RenderQueueItem({
               const entryId = upsellEntryIdRef.current;
               upsellEntryIdRef.current = newCampaignEntryId();
               if (typeof window !== 'undefined') {
-                void import('../../motion/tracking').then(({ trackMotion }) => trackMotion('ui_click', {
+                void import('@/shell/tracking').then(({ trackMotion }) => trackMotion('ui_click', {
                   page_name: 'studio', area: 'entitlement_gate', element: 'open_assets',
                   hook_id: 'export_done_upsell', entry_id: entryId, modality: 'image',
                 }));

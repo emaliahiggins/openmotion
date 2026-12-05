@@ -1,12 +1,12 @@
 import { Button } from "open-design-ui/button";
 import { useState } from "react";
-import { useI18n } from "../i18n/I18n";
+import { useI18n } from "@/shell/i18n";
 import { HomeTemplates } from "./HomeTemplates";
 import { MotionIcon } from "./icons";
 import { useWorkspaceChrome, WorkspaceMenuButton } from "./WorkspaceFrame";
 import { HomeComposer } from "./ProjectConversation";
 import type { GalleryTemplate } from "../../../shared/catalog";
-import { trackMotion, flushMotionTracking } from "./tracking";
+import { trackMotion, flushMotionTracking } from "@/shell/tracking";
 
 export function MotionHome() {
   const { t, formatDate } = useI18n();

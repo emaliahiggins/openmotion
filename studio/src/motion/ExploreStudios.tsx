@@ -19,7 +19,7 @@ import {
 } from "../../../shared/studio-catalog";
 import type { GalleryTemplate, TemplatePage } from "../../../shared/catalog";
 import type { ExploreFilters, TemplateCollection } from "./workspacePageRouting";
-import { languages, useI18n, type Locale } from "../i18n/I18n";
+import { languages, useI18n, type Locale } from "@/shell/i18n";
 import { Select } from "../components/ui/Select";
 import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
 import { ExploreCoverImage } from "./ExploreCoverImage";
@@ -74,7 +74,7 @@ import {
   type CreativeTarget,
 } from "./exploreTracking";
 import { skillCategoryId } from "./pageTracking";
-import { optionId, send, slugField } from "./reporting";
+import { optionId, send, slugField } from "@/shell/reporting";
 import { ExploreDesignSection } from "../design/scenes/ExploreDesignSection";
 import type { DesignTabId } from "../design/scenes/DesignSceneTabs";
 import { scenarioDefinitions, type ScenarioId } from "../../../shared/scenarios";

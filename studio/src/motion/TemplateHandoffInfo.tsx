@@ -6,7 +6,7 @@ import type { GalleryTemplate } from "../../../shared/catalog";
 import { cloudInstallGuideUrl } from "../../../shared/integration";
 import { newCampaignEntryId } from "./campaignAttribution";
 import { MotionIcon } from "./icons";
-import { useI18n } from "../i18n/I18n";
+import { useI18n } from "@/shell/i18n";
 import styles from "./TemplateLibraryDialog.module.css";
 
 const HANDOFF_DISMISSED_KEY = "openmotion.local-agent-handoff.dismissed";
@@ -164,7 +164,7 @@ export function TemplateAiMediaPrepStrip({
   const entryIdRef = useRef<string>(newCampaignEntryId());
   useEffect(() => {
     if (typeof window === "undefined") return;
-    void import("./tracking").then(({ trackMotion }) =>
+    void import("@/shell/tracking").then(({ trackMotion }) =>
       trackMotion("surface_view", {
         page_name: pageName,
         area: "entitlement_gate",
@@ -180,7 +180,7 @@ export function TemplateAiMediaPrepStrip({
     const clickedEntryId = entryIdRef.current;
     entryIdRef.current = newCampaignEntryId();
     if (typeof window !== "undefined") {
-      void import("./tracking").then(({ trackMotion }) =>
+      void import("@/shell/tracking").then(({ trackMotion }) =>
         trackMotion("ui_click", {
           page_name: pageName,
           area: "entitlement_gate",
