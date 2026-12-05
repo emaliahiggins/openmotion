@@ -1,0 +1,360 @@
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, type TestContext } from "vitest";
+import { resolvedModuleSites, studioModuleResolver } from "../../scripts/boundary/references";
+import { publicI18nId } from "../vite-i18n-plugin";
+import { resolveConfig } from "vite";
+
+import {
+  baselineFile,
+  shellInventory,
+  nonProductInventory,
+  interfaces,
+  testPattern,
+  consume,
+  occurrences,
+  fixImport,
+  listedFiles,
+} from "../../scripts/boundary/policy";
+import { inventoryProblems } from "../../scripts/boundary/inventory";
+
+const studioDir = path.resolve(import.meta.dirname, "..");
+const repository = path.resolve(studioDir, "..");
+const sourcePattern = /\.(?:[cm]?[jt]sx?|css)$/;
+
+function git(...args: string[]) {
+  return execFileSync("git", args, {
+    cwd: repository,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+let studioResolver: Promise<ReturnType<typeof studioModuleResolver>> | undefined;
+
+function getStudioResolver() {
+  return (studioResolver ??= resolveConfig(
+    { configFile: path.join(studioDir, "vite.config.ts"), logLevel: "silent" },
+    "build",
+    "production",
+    "production",
+  ).then(studioModuleResolver));
+}
+
+async function scanProductImports(
+  checkout: string,
+  files: Set<string>,
+  shellFiles: Set<string>,
+  nonProductFiles: Set<string>,
+  baseline: string[],
+) {
+  const resolve = await getStudioResolver();
+  const realCheckout = realpathSync.native(checkout);
+  const canonicalShellPaths = new Map(
+    [...shellFiles]
+      .filter((file) => existsSync(path.join(checkout, file)))
+      .map((file) => [realpathSync.native(path.join(checkout, file)), file]),
+  );
+  const remaining = occurrences(baseline);
+  const violations: string[] = [];
+  for (const file of files) {
+    if (!sourcePattern.test(file) || testPattern.test(file)) continue;
+    if (shellFiles.has(file) || nonProductFiles.has(file) || interfaces.has(file)) continue;
+    const source = path.join(checkout, file);
+    for (const reference of await resolvedModuleSites(source, resolve)) {
+      for (const resolved of reference.targets) {
+        const target = canonicalShellPaths.get(resolved);
+        const virtual = publicI18nId(resolved);
+        const location = `${file}:${reference.line}`;
+        if (virtual) {
+          violations.push(
+            `${location} imports ${virtual}. Import the capability from @/shell/i18n.`,
+          );
+          continue;
+        }
+        if (target && !consume(remaining, `${file}\t${target}`)) {
+          violations.push(`${location} imports ${target}. ${fixImport(target)}`);
+        }
+        const relative = path.relative(realCheckout, resolved).split(path.sep).join("/");
+        if (relative.startsWith("studio/src/") && testPattern.test(relative)) {
+          violations.push(
+            `${location} imports test-only module ${relative}. Move shared code to a product module.`,
+          );
+        }
+      }
+    }
+  }
+  const stale = [...remaining].filter(([, count]) => count > 0);
+  return { violations, stale };
+}
+
+function checkSizeIgnore(json: string) {
+  const ignore = JSON.parse(json).size?.ignore;
+  expect(
+    Array.isArray(ignore) ? [...ignore].sort() : ignore,
+    "Set .harness/config.json size.ignore to exactly the permanent whitelist.",
+  ).toEqual(["**/vendor/**", "library/**", "template-library/**", "templates/**"]);
+}
+
+describe("Studio product shell boundary", () => {
+  const files = new Set(
+    git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "studio/src/")
+      .split("\0")
+      .filter((file) => file && existsSync(path.join(repository, file))),
+  );
+  const shellRows = listedFiles(repository, shellInventory);
+  const shellFiles = new Set(shellRows);
+  const nonProductFiles = new Set(listedFiles(repository, nonProductInventory));
+  const baseline = listedFiles(repository, baselineFile);
+
+  it("keeps the shell inventory complete and only shrinks recorded imports", () => {
+    expect(inventoryProblems(repository)).toEqual([]);
+  }, 30_000);
+
+  it("routes new product imports through the shell interface", async () => {
+    const { violations, stale } = await scanProductImports(
+      repository,
+      files,
+      shellFiles,
+      nonProductFiles,
+      baseline,
+    );
+    expect(violations, "Route direct shell imports through the shell interface.").toEqual([]);
+    expect(stale, `Remove the unused occurrences from ${baselineFile}.`).toEqual([]);
+  }, 30_000);
+
+  it("limits size.ignore to the permanent whitelist", () => {
+    checkSizeIgnore(readFileSync(path.join(repository, ".harness/config.json"), "utf8"));
+  });
+
+  it.todo("keeps the Motion CSS custom property count from increasing");
+});
+
+function fixtureCheckout({ onTestFinished }: TestContext) {
+  const checkout = mkdtempSync(path.join(os.tmpdir(), "studio-shell-test-"));
+  onTestFinished(() => rmSync(checkout, { recursive: true, force: true }));
+  mkdirSync(path.join(checkout, "studio/src"), { recursive: true });
+  return checkout;
+}
+
+describe("Studio product shell boundary regressions", () => {
+  it.for(["virtual:openmotion-i18n/meta", "virtual:openmotion-i18n/locale/ja"])(
+    "reports the private translation module %s in product source",
+    async (id, context) => {
+      const checkout = fixtureCheckout(context);
+      const file = "studio/src/product.ts";
+      writeFileSync(path.join(checkout, file), `import("${id}")`);
+      const result = await scanProductImports(checkout, new Set([file]), new Set(), new Set(), []);
+      expect(result.violations).toEqual([
+        `${file}:1 imports ${id}. Import the capability from @/shell/i18n.`,
+      ]);
+    },
+  );
+
+  it.for([
+    ["nonnull", "import(target!)"],
+    ["assertion", "import(<string>target)"],
+    ["template", "import(`./${part}`)"],
+    ["conditional", 'import(location.hash ? "./shell" : "./product")'],
+    ["same-target-branches", 'import(location.hash ? "./shell" : target)'],
+  ])("counts the independent source site for %s", async ([, expression], context) => {
+    const checkout = fixtureCheckout(context);
+    const file = "studio/src/product.ts";
+    const shell = "studio/src/shell.ts";
+    writeFileSync(path.join(checkout, shell), "");
+    writeFileSync(
+      path.join(checkout, file),
+      [
+        'import type { T } from "./shell";',
+        'const part = "shell", target = "./shell";',
+        expression,
+      ].join("\n"),
+    );
+    const { violations } = await scanProductImports(
+      checkout,
+      new Set([file]),
+      new Set([shell]),
+      new Set(),
+      [file + "\t" + shell],
+    );
+    expect(violations).toEqual([`${file}:3 imports ${shell}. ${fixImport(shell)}`]);
+  });
+
+  it.for(["type", "typeof", "require", "shadow-require", "css-upper-url"])(
+    "checks the source-only case %s",
+    async (name, context) => {
+      const checkout = fixtureCheckout(context);
+      const shell = name === "css-upper-url" ? "studio/src/shell.svg" : "studio/src/shell.ts";
+      writeFileSync(path.join(checkout, shell), "");
+      const snippets: Record<string, string> = {
+        type: 'import type { Locale } from "./shell";',
+        typeof: 'export type L = import("./shell").Locale;',
+        require: 'export const load = () => require("./shell");',
+        "shadow-require":
+          'export function label(require: (s: string) => string) { return require("./shell"); }',
+        "css-upper-url": '.p { background: URL("./shell.svg"); }',
+      };
+      const file = "studio/src/product." + (name === "css-upper-url" ? "css" : "ts");
+      writeFileSync(path.join(checkout, file), snippets[name]);
+      const { violations } = await scanProductImports(
+        checkout,
+        new Set([file, shell]),
+        new Set([shell]),
+        new Set(),
+        [],
+      );
+      expect(violations).toEqual(
+        name === "shadow-require" ? [] : [`${file}:1 imports ${shell}. ${fixImport(shell)}`],
+      );
+    },
+  );
+
+  it.for(["reorder", "duplicate", "space", "extra", "missing", "layout"])(
+    "checks size-%s",
+    (name) => {
+      const original = JSON.parse(
+        readFileSync(path.join(repository, ".harness/config.json"), "utf8"),
+      );
+      const patterns: string[] = original.size.ignore;
+      const variants: Record<string, string[]> = {
+        reorder: [...patterns].reverse(),
+        duplicate: [...patterns, patterns[0]],
+        space: [patterns[0] + " ", ...patterns.slice(1)],
+        extra: [...patterns, "studio/**"],
+        missing: patterns.slice(1),
+        layout: patterns,
+      };
+      original.size.ignore = variants[name];
+      const check = () =>
+        checkSizeIgnore(JSON.stringify(original, null, name === "layout" ? 4 : 0));
+      if (name === "reorder" || name === "layout") check();
+      else expect(check).toThrow("exactly the permanent whitelist");
+    },
+  );
+
+  it("matches a symlink to the asset's inventory path", async (context) => {
+    const checkout = fixtureCheckout(context);
+    const asset = path.join(realpathSync.native(checkout), "studio/src/inventory.svg");
+    writeFileSync(asset, "<svg/>");
+    try {
+      symlinkSync(asset, path.join(checkout, "studio/src/link.svg"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EPERM") {
+        context.skip("The filesystem does not permit creating symlinks");
+      }
+      throw error;
+    }
+    const resolve = await getStudioResolver();
+    const from = path.join(checkout, "studio/src/main.ts");
+    expect(await resolve(from, { kind: "module", specifier: "./link.svg?raw" })).toEqual([asset]);
+  });
+
+  it("checks CSS declaration URLs alongside stylesheet imports", async (context) => {
+    const checkout = fixtureCheckout(context);
+    const css = "studio/src/product.css";
+    const shellAsset = "studio/src/shell.svg";
+    const productAsset = "studio/src/product.svg";
+    for (const file of [shellAsset, productAsset])
+      writeFileSync(path.join(checkout, file), "<svg/>");
+    writeFileSync(
+      path.join(checkout, css),
+      [
+        ".shell { background: url('./shell.svg'); }",
+        ".product { background: url(product.svg); }",
+        ".external { background: url(https://example.invalid/shell.svg); }",
+      ].join("\n"),
+    );
+    const { violations } = await scanProductImports(
+      checkout,
+      new Set([css, shellAsset, productAsset]),
+      new Set([shellAsset]),
+      new Set(),
+      [],
+    );
+    expect(violations).toEqual([
+      `studio/src/product.css:1 imports ${shellAsset}. ${fixImport(shellAsset)}`,
+    ]);
+  });
+
+  it("checks static asset globs, URL constructors and constant imports", async (context) => {
+    const checkout = fixtureCheckout(context);
+    const product = "studio/src/product.ts";
+    const shellAsset = "studio/src/shell.svg";
+    writeFileSync(path.join(checkout, shellAsset), "<svg/>");
+    writeFileSync(
+      path.join(checkout, product),
+      [
+        'export const assets = import.meta.glob("./shell*.svg", { query: "?raw", eager: true });',
+        'export const url = new URL("./shell.svg", import.meta.url);',
+        'const name = "./shell.svg?raw"; export const load = () => import(name);',
+        'export const concatenate = () => import("./shell" + ".svg?raw");',
+        'export const excluded = import.meta.glob(["./*.svg", "!./shell.svg"]);',
+      ].join("\n"),
+    );
+    const { violations } = await scanProductImports(
+      checkout,
+      new Set([product, shellAsset]),
+      new Set([shellAsset]),
+      new Set(),
+      [],
+    );
+    expect(violations).toEqual(
+      [1, 2, 3, 4].map(
+        (line) => `${product}:${line} imports ${shellAsset}. ${fixImport(shellAsset)}`,
+      ),
+    );
+  });
+
+  it("allows standalone tests and rejects a product re-export from one", async (context) => {
+    const checkout = fixtureCheckout(context);
+    const product = "studio/src/product.ts";
+    const testFile = "studio/src/product.test.ts";
+    const shell = "studio/src/shell.ts";
+    writeFileSync(path.join(checkout, shell), "export const shell = true;");
+    writeFileSync(path.join(checkout, testFile), 'export { shell } from "./shell";');
+    const files = new Set([testFile, shell]);
+    const shellFiles = new Set([shell]);
+    expect(await scanProductImports(checkout, files, shellFiles, new Set(), [])).toEqual({
+      violations: [],
+      stale: [],
+    });
+    files.add(product);
+    writeFileSync(path.join(checkout, product), 'export { shell } from "./product.test";');
+    const { violations } = await scanProductImports(checkout, files, shellFiles, new Set(), []);
+    expect(violations).toEqual([
+      `${product}:1 imports test-only module ${testFile}. Move shared code to a product module.`,
+    ]);
+  });
+
+  it("distinguishes local require bindings from module loads", async (context) => {
+    const checkout = fixtureCheckout(context);
+    const file = path.join(checkout, "studio/src/product.ts");
+    writeFileSync(
+      file,
+      [
+        'export function label(require: (value: string) => string) { return require("./shell"); }',
+        'export const load = () => require("./shell");',
+        'import { named } from "./formatter";',
+        'export function format() { const require = named; return require("./shell"); }',
+      ].join("\n"),
+    );
+    const references = await resolvedModuleSites(file, async (_from, ref) =>
+      ref.kind === "module" ? [ref.specifier] : [],
+    );
+    expect(references.map(({ line, targets }) => [line, ...targets])).toEqual([
+      [2, "./shell"],
+      [3, "./formatter"],
+    ]);
+  });
+});
