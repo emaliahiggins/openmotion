@@ -24,6 +24,7 @@ import { resolveConfig } from "vite";
 import {
   baselineFile,
   shellInventory,
+  shellMovesFile,
   nonProductInventory,
   interfaces,
   testPattern,
@@ -117,17 +118,27 @@ function lines(text: string) {
   return text.split(/\r?\n/).filter(Boolean);
 }
 
-function previousFileContents(file: string) {
+function previousTokenBaselines() {
   // The Studio PR job checks out a merge commit whose first parent is the PR base.
-  const references = new Set([
-    ...lines(git("rev-list", "--first-parent", "-2", "HEAD")),
-    ...lines(git("for-each-ref", "--format=%(objectname)", "refs/remotes/origin/pilot/mfe")),
-  ]);
-  return [...references].flatMap((ref) =>
-    git("ls-tree", "--name-only", "-r", ref, "--", file).trim()
-      ? [git("show", `${ref}:${file}`)]
-      : [],
-  );
+  const [head, parent] = lines(git("rev-list", "--first-parent", "-2", "HEAD"));
+  const target = git(
+    "for-each-ref",
+    "--format=%(objectname)",
+    "refs/remotes/origin/pilot/mfe",
+  ).trim();
+  const refs = new Set([head, target || parent].filter(Boolean));
+  return [...refs].flatMap((ref) => {
+    const files = lines(
+      git("ls-tree", "--name-only", "-r", ref, "--", motionTokenBaselineFile, shellMovesFile),
+    );
+    if (!files.includes(motionTokenBaselineFile)) return [];
+    return [
+      {
+        count: motionTokenBaselineCount(git("show", `${ref}:${motionTokenBaselineFile}`)),
+        moves: files.includes(shellMovesFile) ? lines(git("show", `${ref}:${shellMovesFile}`)) : [],
+      },
+    ];
+  });
 }
 
 function motionTokenBaselineCount(contents: string) {
@@ -165,6 +176,19 @@ describe("Studio product shell boundary", () => {
     expect(stale, `Remove the unused occurrences from ${baselineFile}.`).toEqual([]);
   }, 30_000);
 
+  it("keeps project sidebar navigation out of the standalone application chrome", async () => {
+    const sidebar = path.join(studioDir, "src/motion/navigation/WorkspaceProjectNavigation.tsx");
+    const adapter = path.join(studioDir, "src/motion/shell/applicationChrome.ts");
+    const chrome = path.join(studioDir, "src/motion/ApplicationChrome.tsx");
+    const references = await resolvedModuleSites(sidebar, await getStudioResolver());
+    expect
+      .soft(references.flatMap(({ targets }) => targets))
+      .not.toContain(realpathSync.native(adapter));
+    expect(readFileSync(adapter, "utf8") + readFileSync(chrome, "utf8")).not.toContain(
+      "WorkspaceUtilityActions",
+    );
+  });
+
   it("limits size.ignore to the permanent whitelist", () => {
     checkSizeIgnore(readFileSync(path.join(repository, ".harness/config.json"), "utf8"));
   });
@@ -173,18 +197,21 @@ describe("Studio product shell boundary", () => {
     const baselineCount = motionTokenBaselineCount(
       readFileSync(path.join(repository, motionTokenBaselineFile), "utf8"),
     );
-    const previousCounts =
-      previousFileContents(motionTokenBaselineFile).map(motionTokenBaselineCount);
+    const previous = previousTokenBaselines();
+    const moves = existsSync(path.join(repository, shellMovesFile))
+      ? listedFiles(repository, shellMovesFile)
+      : [];
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("VITEST", undefined);
     try {
       const output = execFileSync(
         process.execPath,
-        ["scripts/boundary/motion-token-references.ts"],
+        ["scripts/boundary/motion-token-references.ts", "--by-file"],
         { cwd: repository, encoding: "utf8" },
       );
-      expect(output.trim()).toMatch(/^\d+$/);
-      const notice = checkMotionTokenCount(Number(output.trim()), baselineCount, previousCounts);
+      const references = new Map<string, number>(JSON.parse(output));
+      const count = [...references.values()].reduce((sum, references) => sum + references, 0);
+      const notice = checkMotionTokenCount(count, baselineCount, previous, { moves, references });
       if (notice) process.stderr.write(notice + "\n");
     } finally {
       vi.unstubAllEnvs();
@@ -202,6 +229,84 @@ function fixtureCheckout({ onTestFinished }: TestContext) {
 }
 
 describe("Studio product shell boundary regressions", () => {
+  const from = "studio/src/shell.ts";
+  const to = "studio/src/product.ts";
+  const untouched = "studio/src/untouched-shell.ts";
+  const move = `${from}\t${to}`;
+  const wrongPaths = [`${from}\tstudio/src/other-product.ts`, `studio/src/other-shell.ts\t${to}`];
+  const unusedMoves = [
+    `${untouched}\tstudio/src/untouched-product.ts`,
+    "studio/src/missing-shell.ts\tstudio/src/missing-product.ts",
+  ];
+  const unregistered = `List the new path in ${shellInventory}: ${from} -> ${to}. Shell inventory moves require platform owner approval.`;
+  const unmatched = (row: string) => `Unmatched move in ${shellMovesFile}: ${row}`;
+
+  it.for([
+    { name: "allows a registered shell rename", rows: [move], expected: [] },
+    { name: "rejects an unregistered shell rename", rows: [], expected: [unregistered] },
+    {
+      name: "rejects a shell rename when only unrelated pairs are registered",
+      rows: wrongPaths,
+      expected: [unregistered, ...wrongPaths.map(unmatched)],
+    },
+    {
+      name: "rejects unused entries alongside a registered shell rename",
+      rows: [move, ...unusedMoves],
+      expected: unusedMoves.map(unmatched),
+    },
+    {
+      name: "rejects a registered shell move when git sees a deletion and addition",
+      rows: [move],
+      expected: [unmatched(move)],
+      replace: true,
+    },
+    {
+      name: "ignores registered shell moves already in the comparison base",
+      rows: [move],
+      expected: [],
+      historical: true,
+    },
+  ])("$name", ({ rows, expected, replace, historical }, context) => {
+    const checkout = fixtureCheckout(context);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: checkout });
+    const commitFixture = (message: string) => {
+      git("add", ".");
+      git(
+        "-c",
+        "user.name=Shell Inventory Test",
+        "-c",
+        "user.email=shell-test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        message,
+      );
+    };
+    git("init", "-q");
+    mkdirSync(path.join(checkout, "scripts/boundary"), { recursive: true });
+    writeFileSync(path.join(checkout, shellInventory), `${from}\n${untouched}\n`);
+    writeFileSync(path.join(checkout, baselineFile), "");
+    writeFileSync(path.join(checkout, from), "export const shell = true;\n");
+    writeFileSync(path.join(checkout, untouched), "export const untouched = true;\n");
+    commitFixture("Add shell fixture");
+    if (replace) {
+      git("rm", "-q", from);
+      writeFileSync(path.join(checkout, to), "function createProject() { return 42; }\n");
+    } else {
+      git("mv", from, to);
+    }
+    writeFileSync(path.join(checkout, shellInventory), `${untouched}\n`);
+    writeFileSync(path.join(checkout, shellMovesFile), rows.join("\n"));
+    if (historical) {
+      commitFixture("Register shell move");
+      git("update-ref", "refs/remotes/origin/pilot/mfe", "HEAD");
+      git("rm", "-q", to);
+      commitFixture("Remove the former shell file");
+    }
+    expect(inventoryProblems(checkout)).toEqual(expected);
+  });
+
   it.for(["virtual:openmotion-i18n/meta", "virtual:openmotion-i18n/locale/ja"])(
     "reports the private translation module %s in product source",
     async (id, context) => {

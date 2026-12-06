@@ -2,7 +2,14 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { baselineFile, shellInventory, consume, listedFiles, occurrences } from "./policy.ts";
+import {
+  baselineFile,
+  shellInventory,
+  shellMovesFile,
+  consume,
+  listedFiles,
+  occurrences,
+} from "./policy.ts";
 
 function git(cwd: string, args: string[], index?: string, input?: string) {
   return execFileSync("git", args, {
@@ -65,6 +72,20 @@ export function inventoryProblems(checkout: string) {
   const shell = new Set(rows);
   const baseline = listedFiles(checkout, baselineFile);
   const problems = new Set<string>();
+  const approvedMoves = new Set<string>();
+  const moveRows = existsSync(path.join(checkout, shellMovesFile))
+    ? listedFiles(checkout, shellMovesFile)
+    : [];
+  for (const row of moveRows) {
+    const columns = row.split("\t");
+    if (columns.length !== 2 || columns.some((column) => !column.trim())) {
+      problems.add(`Expected two tab-separated paths in ${shellMovesFile}: ${JSON.stringify(row)}`);
+    } else if (approvedMoves.has(row)) {
+      problems.add(`Remove duplicate moves from ${shellMovesFile}: ${JSON.stringify(row)}`);
+    } else {
+      approvedMoves.add(row);
+    }
+  }
   for (const [file, count] of occurrences(rows)) {
     if (count > 1) problems.add(`Remove duplicate paths from ${shellInventory}: ${file}`);
     if (!existsSync(path.join(checkout, file)))
@@ -93,21 +114,28 @@ export function inventoryProblems(checkout: string) {
   for (const ref of refs) {
     const priorShell = previousRows(checkout, ref, shellInventory) ?? [];
     const priorBaseline = previousRows(checkout, ref, baselineFile);
+    const priorMoves = new Set(previousRows(checkout, ref, shellMovesFile));
+    const addedMoves = [...approvedMoves].filter((row) => !priorMoves.has(row));
     const removed = priorShell.filter(
       (file) => !shell.has(file) || !existsSync(path.join(checkout, file)),
     );
     const priorCounts = occurrences(priorBaseline ?? []);
     const added = baseline.filter((row) => !consume(priorCounts, row));
-    if (!removed.length && (!priorBaseline || !added.length)) continue;
+    if (!removed.length && !addedMoves.length && (!priorBaseline || !added.length)) continue;
     const moves = renames(checkout, ref);
     for (const old of removed) {
       const to = moves.get(old);
-      if (to && !shell.has(to))
+      if (to && !shell.has(to) && !approvedMoves.has(`${old}\t${to}`))
         problems.add(
           `List the new path in ${shellInventory}: ${old} -> ${to}. Shell inventory moves require platform owner approval.`,
         );
       else if (!to && existsSync(path.join(checkout, old)))
         problems.add(`Restore these existing shell files in ${shellInventory}: ${old}`);
+    }
+    for (const row of addedMoves) {
+      const [old, to] = row.split("\t");
+      if (!removed.includes(old) || moves.get(old) !== to || shell.has(to))
+        problems.add(`Unmatched move in ${shellMovesFile}: ${row}`);
     }
     if (!priorBaseline) continue;
     const counts = occurrences(
