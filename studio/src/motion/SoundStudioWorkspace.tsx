@@ -28,12 +28,12 @@ import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu";
 import { Select } from "../components/ui/Select";
 import { Skeleton } from "../components/ui/Skeleton";
 import { Tooltip } from "../components/ui/Tooltip";
-import { useI18n } from "@/shell/i18n";
+import { useI18n, AssetsGuestEmptyState } from "./SoundStudioWorkspace.shellBridge";
+import { openEntitlementModal, useWorkspaceChrome } from "./SoundStudioWorkspace.shellBridge";
+import { useCloudFeatureEnabled } from "./SoundStudioWorkspace.shellBridge";
 import { RemixIcon } from "../icons/RemixIcons";
 import { formatTime } from "../player/lib/time";
 import type { useAssetBrowser } from "./AssetBrowser";
-import { AssetsGuestEmptyState } from "./EntitlementTouchpointCards";
-import { openEntitlementModal } from "./entitlementModalBus";
 import type { AssetDraft } from "./AssetComposer";
 import type { StudioCreation } from "./CreativeWorkspace";
 import { emptyParameters, type ParameterDraft } from "./GenerationParameters";
@@ -63,11 +63,9 @@ import {
 import { ComingSoonGuide } from "./ComingSoonGuide";
 import { dayKey } from "./generationLabels";
 import { formatGenerationJobError, jobBillingAction } from "./jobErrors";
-import { useWorkspaceChrome } from "./WorkspaceFrame";
 import { GeneratingWaveform, InteractiveWaveform } from "./SoundWaveforms";
 import { useAudioWaveforms } from "./useAudioWaveforms";
 import { useVoiceAudition } from "./voicePreviews";
-import { useCloudFeatureEnabled } from "../utils/cloudFeatures";
 import "./soundStudio.css";
 
 type AudioTypeFilter = "all" | AudioKind;

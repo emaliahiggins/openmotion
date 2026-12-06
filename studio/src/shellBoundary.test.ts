@@ -1,6 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { collectStaticImportGraph as collectRoutingGraph } from "../../scripts/check-routing";
 import { escapeRegex } from "./utils/regex";
 import { getHistoryShortcutLabel } from "./utils/historyShortcuts";
 import { settingsSectionLabel } from "./motion/settingsMeta";
@@ -13,9 +15,14 @@ import {
   resolveRouteArrival,
   workspaceRouteRegistry,
 } from "./router/routeRegistry";
-import { collectRuntimeSpecifiers, resolveRelativeModule } from "./shellBoundaryTestHelpers";
+import {
+  collectRuntimeSpecifiers,
+  resolveRelativeModule,
+  resolveStudioModule,
+} from "./shellBoundaryTestHelpers";
 
 const studioSrcDir = import.meta.dirname;
+const studioDir = path.resolve(studioSrcDir, "..");
 
 function collectStaticImportGraph(entryFile: string): {
   files: Set<string>;
@@ -30,13 +37,13 @@ function collectStaticImportGraph(entryFile: string): {
     if (!/\.(?:[cm]?[jt]sx?)$/i.test(current)) continue;
     const source = readFileSync(current, "utf8");
     for (const specifier of collectRuntimeSpecifiers(source, current)) {
-      if (specifier.startsWith(".")) {
-        const resolved = resolveRelativeModule(current, specifier);
-        if (resolved && !files.has(resolved)) {
+      const resolved = resolveStudioModule(studioDir, current, specifier);
+      if (resolved) {
+        if (!files.has(resolved)) {
           files.add(resolved);
           queue.push(resolved);
         }
-      } else {
+      } else if (!specifier.startsWith(".")) {
         externals.add(specifier);
       }
     }
@@ -46,6 +53,20 @@ function collectStaticImportGraph(entryFile: string): {
 }
 
 describe("Studio entry shell dependency boundary", () => {
+  it("resolves Studio-root imports in both static graphs", () => {
+    const fixtureDir = mkdtempSync(path.join(tmpdir(), "studio-shell-graph-"));
+    try {
+      const entry = path.join(fixtureDir, "entry.ts");
+      writeFileSync(entry, 'import "/src/utils/regex.js?fixture";\n');
+      const expectedFiles = new Set([entry, path.join(studioSrcDir, "utils/regex.ts")]);
+
+      expect(collectRoutingGraph(entry).files).toEqual(expectedFiles);
+      expect(collectStaticImportGraph(entry).files).toEqual(expectedFiles);
+    } finally {
+      rmSync(fixtureDir, { recursive: true, force: true });
+    }
+  });
+
   it("keeps early Explore discovery independent of React, the page and the routing catalog", () => {
     const graph = collectStaticImportGraph(path.resolve(studioSrcDir, "startStudio.ts"));
     for (const file of [

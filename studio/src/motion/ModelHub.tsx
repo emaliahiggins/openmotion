@@ -4,15 +4,14 @@ import { useToast } from "../hooks/useToast";
 import { StudioToastViewport } from "../components/StudioToastViewport";
 import { Button } from "open-design-ui/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isDesktopApp } from "../utils/platformHost";
+import { isDesktopApp, useI18n, useCloudWebMode } from "./ModelHub.shellBridge";
+import { BackToExploreButton, GitHubLink, ModelAvatar } from "./ModelHub.shellBridge";
+import { hasEntitlementModalListeners, openEntitlementModal } from "./ModelHub.shellBridge";
+import { useAccountSummary } from "./ModelHub.shellBridge";
 import { MotionIcon } from "./icons";
-import { GitHubLink } from "./GitHubLink";
-import { useI18n } from "@/shell/i18n";
 import { Skeleton } from "../components/ui/Skeleton";
 import { RemixIcon } from "../icons/RemixIcons";
-import { ModelAvatar } from "./settingsPrimitives";
 import { useMediaCatalog } from "./useMediaCatalog";
-import { useAccountSummary } from "./AccountSettings";
 import { mediaLabels, sceneDestination, type StudioDestination } from "./creativeStudios";
 import { selectModelForHub } from "./creationModels";
 import { isOpenDesignProvider } from "./imageMenuModels";
@@ -22,13 +21,7 @@ import { HubVideoWall } from "./HubVideoWall";
 import { reportHubCardImpression, reportHubClick, reportHubPageView } from "./exploreTracking";
 import { ModelHubCampaignLink, useBlackFridayActive, useModelHubCampaignEntry } from "./campaign";
 import { newCampaignEntryId } from "./campaignAttribution";
-import {
-  hasEntitlementModalListeners,
-  openEntitlementModal,
-  useCloudWebMode,
-} from "./entitlementModalBus";
 import { useTemplateImpressions } from "./useTemplateImpressions";
-import { BackToExploreButton } from "./BackToExploreButton";
 import { X_VIDEO_ESCAPE_EVENT, isXVideoUrl, xVideoDocument } from "./xVideoEmbed";
 
 // Session-scoped showcase card impression deduplication keyed by `<hubId>:<selectedTag>`.
