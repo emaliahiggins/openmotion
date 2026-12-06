@@ -2,7 +2,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { safeLocalStorage } from "./safeStorage";
 import { bindEmbeddedStudioTheme, shownStudioTheme, setStudioTheme, savedStudioThemePreference } from "./studioTheme";
+import { STUDIO_THEME_PREFERENCES_KEY } from "./studioThemePreferences";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { cleanupMounted, mountHost } from "../components/ui/mountHost.testHelpers";
 
@@ -136,7 +138,12 @@ describe("live embedded host theme", () => {
     expect(shownStudioTheme()).toBe('light');
     change(true);
     expect(shownStudioTheme()).toBe('light');
-    expect(JSON.parse(localStorage.getItem(KEY)!)).toMatchObject({ theme: 'dark', embeddedTheme: 'light' });
+    const storage = safeLocalStorage()!;
+    expect(JSON.parse(storage.getItem(STUDIO_THEME_PREFERENCES_KEY)!)).toEqual({
+      theme: 'dark',
+      embeddedTheme: 'light',
+    });
+    expect(JSON.parse(storage.getItem(KEY)!)).toEqual({ theme: 'dark' });
     setStudioTheme('system');
     change(false);
     expect(shownStudioTheme()).toBe('light');
