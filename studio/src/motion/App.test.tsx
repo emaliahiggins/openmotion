@@ -27,10 +27,14 @@ import {
   writeWorkspaceHistory,
 } from "../utils/workspaceHistory";
 import { mount } from "./App";
+import { notifyAuthRecovery } from "./authRecoveryStore";
+import { openEntitlementModal } from "./entitlementModalBus";
 import { campaignsEnabled, setCampaignsEnabled } from "./campaign";
 import { useMagi2ModalSignal as useModal } from "./campaign/magi2LaunchModalConfig";
 import { motionLocalStorage, usesShellStorage } from "./storage";
+import { readSwrCache, setSwrCacheEnabledForTests, writeSwrCache } from "./swrCache";
 import { HOME_DRAFT_STORAGE_KEY } from "./storageKeys";
+import { motionApi } from "./useWorkspace";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -123,6 +127,87 @@ it("keeps only the latest overlapping mount and reuses its unmount promise", asy
       nextContainer.remove();
       safeLocalStorage()?.removeItem(HOME_DRAFT_STORAGE_KEY);
     }
+  }
+});
+
+it("keeps hosted SWR snapshots in mount memory and preserves standalone persistence", async () => {
+  const key = "mount-swr-test";
+  const disk = safeLocalStorage()!;
+  const storageKey = `om:swr:v1:public:${key}`;
+  const diskKey = "om:swr:v1:public:standalone-swr-test";
+  const container = document.body.appendChild(document.createElement("div"));
+  setSwrCacheEnabledForTests(true);
+  disk.setItem(
+    diskKey,
+    JSON.stringify({
+      v: 1,
+      expiresAt: Date.now() + 60_000,
+      data: "standalone",
+    }),
+  );
+  const host = createFakeHost({ product: "motion", basePath: "/motion" });
+  let handle: MountHandle | undefined;
+  try {
+    history.replaceState(null, "", "/motion");
+    await act(async () => {
+      handle = mount(container, host.context());
+    });
+    expect.soft(readSwrCache("public", "standalone-swr-test")).toBeNull();
+    writeSwrCache("public", key, "hosted");
+    expect.soft(readSwrCache("public", key)).toBe("hosted");
+    expect.soft(disk.getItem(storageKey)).toBeNull();
+    await act(async () => handle?.unmount());
+
+    await act(async () => {
+      handle = mount(container, host.context());
+    });
+    expect.soft(readSwrCache("public", key)).toBeNull();
+    await act(async () => handle?.unmount());
+
+    history.replaceState(null, "", "/");
+    await act(async () => {
+      handle = mountLegacyStudio(container);
+    });
+    expect.soft(readSwrCache("public", "standalone-swr-test")).toBe("standalone");
+    writeSwrCache("public", key, "standalone");
+    expect.soft(JSON.parse(disk.getItem(storageKey) ?? "null")?.data).toBe("standalone");
+  } finally {
+    await act(async () => handle?.unmount());
+    container.remove();
+    disk.removeItem(diskKey);
+    disk.removeItem(storageKey);
+    setSwrCacheEnabledForTests(null);
+  }
+});
+
+it("leaves standalone SWR data intact when a hosted request fails after unmount", async () => {
+  history.replaceState(null, "", "/motion");
+  const container = document.body.appendChild(document.createElement("div"));
+  const disk = safeLocalStorage()!;
+  const key = "om:swr:v1:private:standalone:untouched";
+  const response = Promise.withResolvers<Response>();
+  const latePath = "/late-response";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.endsWith(latePath)
+        ? response.promise
+        : Response.json({ error: "Sign in required" }, { status: 401 }),
+    ),
+  );
+  disk.setItem(key, "standalone");
+  const handle = mount(container, createFakeHost({ product: "motion" }).context());
+  try {
+    await act(async () => handle.ready);
+    const request = motionApi(latePath).catch((error: Error) => error);
+    await act(async () => handle.unmount());
+    response.resolve(Response.json({ error: "Sign in required" }, { status: 401 }));
+    expect(await request).toMatchObject({ status: 401 });
+    expect(disk.getItem(key)).toBe("standalone");
+  } finally {
+    await act(async () => handle.unmount());
+    disk.removeItem(key);
+    container.remove();
   }
 });
 
@@ -537,6 +622,59 @@ it("opens Settings from a standalone bookmark", async () => {
     });
     expect(location.pathname).toBe("/settings/general");
     expect(container.querySelector(".om-settings-main")).not.toBeNull();
+  } finally {
+    await act(async () => handle?.unmount());
+    container.remove();
+  }
+});
+
+it("keeps the standalone 404, pricing, auth recovery and entitlement actions available", async () => {
+  history.replaceState(null, "", "/404");
+  const container = document.body.appendChild(document.createElement("div"));
+  let handle: MountHandle | undefined;
+  try {
+    await act(async () => {
+      handle = mountLegacyStudio(container);
+    });
+    await vi.waitFor(() =>
+      expect(container.querySelector(".om-not-found-code")?.textContent).toBe("404"),
+    );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>(".om-not-found-action")?.click(),
+    );
+    expect(location.pathname).toBe("/explore");
+
+    const pricing = container.querySelector<HTMLAnchorElement>('a[aria-label^="Pricing"]');
+    expect(pricing?.pathname).toBe("/auth/upgrade-handoff");
+
+    await act(async () =>
+      notifyAuthRecovery({
+        kind: "auth_unavailable",
+        status: 503,
+        message: "Try again",
+      }),
+    );
+    const recovery = container.querySelector('[role="alert"][data-kind="auth_unavailable"]');
+    expect(recovery?.textContent).toContain("Temporarily unable to verify your login status");
+    const retry = [...(recovery?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === "Retry",
+    );
+    expect(retry).toBeDefined();
+    await act(async () => retry?.click());
+    expect(container.querySelector('[data-kind="auth_unavailable"]')).toBeNull();
+
+    await act(async () => openEntitlementModal({ mode: "guest", hookId: "header_signin" }));
+    await vi.waitFor(() =>
+      expect(document.querySelector("#om-epm-title")?.textContent).toContain("Sign in to continue"),
+    );
+    await act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          '[role="dialog"][aria-labelledby="om-epm-title"] button[aria-label="Close"]',
+        )
+        ?.click(),
+    );
+    expect(document.querySelector("#om-epm-title")).toBeNull();
   } finally {
     await act(async () => handle?.unmount());
     container.remove();
