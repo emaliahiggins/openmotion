@@ -32,6 +32,9 @@ let cachedGateway: { value: GatewayCatalog; expiresAt: number } | null = null;
 let inflightModels: Promise<Model[]> | null = null;
 let inflightGateway: Promise<GatewayCatalog> | null = null;
 let inflightRefresh: Promise<GatewayCatalog> | null = null;
+let gatewayConsoleUrl: string | undefined;
+
+export const getGatewayConsoleUrl = () => gatewayConsoleUrl;
 
 export function invalidateGatewayCache(): void {
   cacheGeneration++;
@@ -41,6 +44,18 @@ export function invalidateGatewayCache(): void {
   inflightRefresh = null;
 }
 
+function requestMotionApi(path: string, method: string, body: unknown) {
+  return fetch("/motion-api/" + path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+export function requestDiagnosticArchive(errors: readonly unknown[]) {
+  return requestMotionApi("diagnostics", "POST", { errors });
+}
+
 export async function gatewayRequest<T>(
   path: string,
   method = "GET",
@@ -48,11 +63,7 @@ export async function gatewayRequest<T>(
   options?: { suppressAuthRecovery?: boolean },
 ): Promise<T> {
   if (method.toUpperCase() !== "GET" && method.toUpperCase() !== "HEAD") invalidateGatewayCache();
-  const response = await fetch("/motion-api/" + path, {
-    method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const response = await requestMotionApi(path, method, body);
   let data: Record<string, unknown> = {};
   try {
     data = (await response.json()) as Record<string, unknown>;
@@ -169,6 +180,9 @@ export async function loadGateway(options?: { refresh?: boolean }): Promise<Gate
       mode: catalog.mode,
       defaults: catalog.defaults,
     };
+    if (generation === cacheGeneration && result.status.consoleUrl) {
+      gatewayConsoleUrl = result.status.consoleUrl;
+    }
     if (cacheEnabled && generation === cacheGeneration) {
       cachedGateway = { value: result, expiresAt: Date.now() + GATEWAY_CACHE_TTL_MS };
     }
