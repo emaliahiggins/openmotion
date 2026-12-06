@@ -4,20 +4,20 @@ import { createRoot } from "react-dom/client";
 import { createFakeHost } from "@opendesignai/contracts/testing";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { connectLegacyTracking } from "../../legacy-host/tracking";
-import { StudioRouterProvider } from "../../router/createAppRouter";
-import { preloadAllWorkspacePages } from "../../router/lazyPages";
-import { setCloudFeatureOverridesForTest } from "../../utils/cloudFeatures";
-import { setCachedCloudDisklessMode } from "../../utils/cloudRuntime";
-import { navigateWorkspaceHistory } from "../../utils/workspaceHistory";
+import { StudioRouterProvider } from "../router/createAppRouter";
+import { preloadAllWorkspacePages } from "../router/lazyPages";
+import { setCloudFeatureOverridesForTest } from "../runtime/cloudFeatures";
+import { setCachedCloudDisklessMode } from "../runtime/cloudRuntime";
+import { navigateWorkspaceHistory } from "../runtime/workspaceHistory";
 import { mount } from "../App";
 import { resetBannerDismissal, setCampaignsEnabled } from "../campaign";
 import { LegacyStudioSlots } from "../../legacy-host/LegacyStudioSlots";
 import { MotionApp } from "../MotionApp";
-import { MotionAppShell } from "../MotionAppShell";
-import { trackMotion } from "../tracking";
+import { MotionAppShell } from "../runtime/MotionAppShell";
+import { trackMotion } from "../../legacy-shell/tracking/tracking";
 
-vi.mock("../tracking", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../tracking")>()),
+vi.mock("../../legacy-shell/tracking/tracking", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../legacy-shell/tracking/tracking")>()),
   trackMotion: vi.fn(async () => "queued"),
 }));
 

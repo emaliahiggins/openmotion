@@ -3,10 +3,10 @@ import React, { act } from "react";
 import { crc32, deflateRawSync } from "node:zlib";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { I18nProvider } from "../i18n/I18n";
+import { I18nProvider } from "../legacy-shell/i18n/I18n";
 import { BrandStoriesDialog } from "./BrandStories";
 import { groupBrandSeries } from "./brandStoryData";
-import { translate } from "../i18n/messages";
+import { translate } from "./i18n/messages";
 import type { GalleryTemplate } from "../../../shared/catalog";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

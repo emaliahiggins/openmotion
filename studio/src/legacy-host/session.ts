@@ -15,7 +15,7 @@ import {
   getCachedAccountSummary,
   refreshAccountSummary,
   type CloudAccountSummary,
-} from "../motion/AccountSettings";
+} from "../legacy-shell/settings/AccountSettings";
 import {
   classifyAuthHttpError,
   clearAuthPendingDraft,
@@ -23,14 +23,14 @@ import {
   readAuthPendingDraft,
   saveAuthPendingDraft,
   type AuthPendingDraft,
-} from "../motion/authRecoveryStore";
+} from "../motion/runtime/authRecoveryStore";
 import {
   hasEntitlementModalListeners,
   isCloudWebMode,
   openEntitlementModal,
-} from "../motion/entitlementModalBus";
+} from "../motion/runtime/entitlementModalBus";
 import { readIntentData } from "../motion/sessionIntents";
-import { isDesktopApp, startDesktopBrowserLogin } from "../utils/platformHost";
+import { isDesktopApp, startDesktopBrowserLogin } from "../legacy-shell/runtime/platformHost";
 import { subscribeLegacyAccountChanges } from "./accountChanges";
 
 function toAccount(summary?: CloudAccountSummary | null): SessionAccount {

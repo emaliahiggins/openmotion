@@ -7,7 +7,7 @@ import { applyTimelineCommand } from "../../../packages/edit-core/timeline-comma
 import React, { act, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useProjectFileWriter } from "./useProjectFileWriter";
-import { setCachedCloudDisklessMode } from "../utils/cloudRuntime";
+import { setCachedCloudDisklessMode } from "../motion/runtime/cloudRuntime";
 import { openComposition } from "@hyperframes/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { usePlayerStore, type TimelineElement } from "../player";
@@ -33,7 +33,7 @@ import {
 
 // Keep background analytics out of assertions about editing network requests.
 // The tracking transport has its own integration coverage.
-vi.mock("../motion/tracking", () => ({ trackMotion: vi.fn(async () => "queued") }));
+vi.mock("../legacy-shell/tracking/tracking", () => ({ trackMotion: vi.fn(async () => "queued") }));
 
 vi.mock("../components/editor/manualEditingAvailability", async (importOriginal) => {
   const actual =

@@ -4,12 +4,12 @@ import type { MountHandle } from "@opendesignai/contracts";
 import { createFakeHost } from "@opendesignai/contracts/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountLegacyStudio } from "../legacy-host/mountLegacyStudio";
-import { preloadAllWorkspacePages } from "../router/lazyPages";
-import { setCachedCloudDisklessMode } from "../utils/cloudRuntime";
-import { writeWorkspaceHistory } from "../utils/workspaceHistory";
+import { preloadAllWorkspacePages } from "./router/lazyPages";
+import { setCachedCloudDisklessMode } from "./runtime/cloudRuntime";
+import { writeWorkspaceHistory } from "./runtime/workspaceHistory";
 import { mount } from "./App";
 import { setCampaignsEnabled } from "./campaign";
-import * as transport from "./tracking";
+import * as transport from "../legacy-shell/tracking/tracking";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

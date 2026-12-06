@@ -4,8 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useProjectArchives, ProjectArchiveMenu } from "./ProjectArchives";
 import { motionApi, type useWorkspace } from "./useWorkspace";
-import { I18nProvider } from "../i18n/I18n";
-import { languages, translate } from "../i18n/messages";
+import { I18nProvider } from "../legacy-shell/i18n/I18n";
+import { languages, translate } from "./i18n/messages";
 import messages from "../i18n/project-ui.json";
 
 vi.mock("./useWorkspace", () => ({ motionApi: vi.fn() }));

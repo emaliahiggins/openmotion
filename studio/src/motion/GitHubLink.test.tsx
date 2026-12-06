@@ -2,11 +2,11 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { GitHubLink } from "./GitHubLink";
-import { GITHUB_REPOSITORY, readRepositoryStars } from "./githubRepository";
+import { GitHubLink } from "../legacy-shell/chrome/GitHubLink";
+import { GITHUB_REPOSITORY, readRepositoryStars } from "./runtime/githubRepository";
 
-vi.mock("./githubRepository", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./githubRepository")>()),
+vi.mock("./runtime/githubRepository", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./runtime/githubRepository")>()),
   readRepositoryStars: vi.fn(),
 }));
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

@@ -13,22 +13,22 @@ import {
   imageResolutionCap,
   subscribeAccountSummary,
   type CloudAccountSummary,
-} from "../motion/AccountSettings";
+} from "../legacy-shell/settings/AccountSettings";
 import {
   buildSubscriptionUrl,
   resolveDefaultConsoleUrl,
   resolveDefaultPricingOrigin,
-} from "../motion/accountOffer";
+} from "../motion/runtime/accountOffer";
 import {
   hasEntitlementModalListeners,
   isCloudWebMode,
   markExternalCheckoutPending,
   openEntitlementModal,
-} from "../motion/entitlementModalBus";
-import { refreshExternalCheckout } from "../motion/EntitlementModalHost";
+} from "../motion/runtime/entitlementModalBus";
+import { refreshExternalCheckout } from "../legacy-shell/billing/EntitlementModalHost";
 import { getGatewayConsoleUrl } from "../motion/gatewayClient";
-import { legacyPricingPath } from "../motion/legacyPricingLinks";
-import { isDesktopApp, openBillingAndRefreshOnFocus } from "../utils/platformHost";
+import { legacyPricingPath } from "../motion/runtime/legacyPricingLinks";
+import { isDesktopApp, openBillingAndRefreshOnFocus } from "../legacy-shell/runtime/platformHost";
 
 function toSummary(account: CloudAccountSummary | null): BillingSummary {
   if (account?.state !== "signed-in" || account.billingUnavailable) return { available: false };

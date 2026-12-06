@@ -11,15 +11,15 @@ import {
   type DesktopPreferencesSnapshot,
   type UniversalHostBridge,
 } from "../../../shared/desktop-contract";
-import { I18nProvider } from "../i18n/I18n";
+import { I18nProvider } from "../legacy-shell/i18n/I18n";
 import { standaloneLanguage } from "../legacy-host/standaloneTestHelpers";
-import { setCloudFeatureOverridesForTest } from "../utils/cloudFeatures";
-import { setCachedCloudDisklessMode } from "../utils/cloudRuntime";
-import { invalidateHostCapabilities } from "../utils/platformHost";
+import { setCloudFeatureOverridesForTest } from "./runtime/cloudFeatures";
+import { setCachedCloudDisklessMode } from "./runtime/cloudRuntime";
+import { invalidateHostCapabilities } from "../legacy-shell/runtime/platformHost";
 import { LegacyChromeTestHarness } from "../legacy-host/LegacyChromeTestHarness";
-import { SettingsCenter } from "./SettingsCenter";
-import { resetAccountSummaryCacheForTest } from "./AccountSettings";
-import { subscribeEntitlementModal } from "./entitlementModalBus";
+import { SettingsCenter } from "../legacy-shell/settings/SettingsCenter";
+import { resetAccountSummaryCacheForTest } from "../legacy-shell/settings/AccountSettings";
+import { subscribeEntitlementModal } from "./runtime/entitlementModalBus";
 import { RecoveryScreen } from "../components/RecoveryScreen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

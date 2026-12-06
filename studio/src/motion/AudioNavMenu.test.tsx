@@ -3,9 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Model } from "../../../shared/gateway";
-import { I18nProvider, translate } from "../i18n/I18n";
+import { I18nProvider, translate } from "../legacy-shell/i18n/I18n";
 import audioNavMenuUi from "../i18n/audio-nav-menu-ui.json";
-import { languages } from "../i18n/messages";
+import { languages } from "./i18n/messages";
 import {
   AUDIO_MENU_CARDS,
   AudioNavMenu,

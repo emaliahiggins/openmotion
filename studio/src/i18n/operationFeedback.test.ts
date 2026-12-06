@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
-import { translate } from "./I18n";
+import { translate } from "../legacy-shell/i18n/I18n";
 import { importValidationMessage } from "./importMessages";
 import { splitFailureMessage } from "./editorErrors";
 import { systemMessage } from "./systemMessages";
-import { languages } from "./messages";
+import { languages } from "../motion/i18n/messages";
 import { SCRIPT_DEPENDENCY_DELETE_MESSAGE } from "../utils/deleteScriptDependencies";
 import { toastErrorMessage } from "../components/ui/toastErrorMessage";
 
