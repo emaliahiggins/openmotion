@@ -3130,11 +3130,6 @@
       "count": 1
     }
   },
-  "studio/src/motion/AssetComposer.test.tsx": {
-    "od/no-window-bus": {
-      "count": 2
-    }
-  },
   "studio/src/motion/AssetComposer.tsx": {
     "od/no-swallowed-catch": {
       "count": 1
@@ -3422,9 +3417,6 @@
   },
   "studio/src/motion/MediaGenerator.tsx": {
     "od/no-api-path-literal": {
-      "count": 2
-    },
-    "od/no-window-bus": {
       "count": 2
     },
     "react-hooks/exhaustive-deps": {
@@ -3808,7 +3800,7 @@
       "count": 9
     },
     "od/no-window-bus": {
-      "count": 3
+      "count": 2
     }
   },
   "studio/src/motion/authRecovery.tsx": {
@@ -3975,9 +3967,6 @@
     },
     "od/no-swallowed-catch": {
       "count": 1
-    },
-    "od/no-window-bus": {
-      "count": 1
     }
   },
   "studio/src/motion/githubRepository.test.ts": {
@@ -4048,9 +4037,6 @@
     }
   },
   "studio/src/motion/navigation/WorkspaceFrame.tsx": {
-    "od/no-window-bus": {
-      "count": 2
-    },
     "react-hooks/exhaustive-deps": {
       "count": 3
     }
@@ -4214,15 +4200,7 @@
       "count": 1
     }
   },
-  "studio/src/motion/useLocalAgents.ts": {
-    "od/no-window-bus": {
-      "count": 4
-    }
-  },
   "studio/src/motion/useMediaCatalog.ts": {
-    "od/no-window-bus": {
-      "count": 2
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     }
@@ -4230,9 +4208,6 @@
   "studio/src/motion/useProviderDirectory.ts": {
     "od/no-swallowed-catch": {
       "count": 1
-    },
-    "od/no-window-bus": {
-      "count": 3
     }
   },
   "studio/src/motion/useReviewComments.ts": {
@@ -5322,7 +5297,7 @@
   },
   "studio/src/utils/studioPendingEdits.ts": {
     "od/no-window-bus": {
-      "count": 4
+      "count": 2
     }
   },
   "studio/src/utils/studioPreviewHelpers.ts": {
@@ -5386,11 +5361,6 @@
   "studio/src/utils/velocityEaseFitter.ts": {
     "unicorn/no-useless-spread": {
       "count": 1
-    }
-  },
-  "studio/src/utils/workspaceHistory.ts": {
-    "od/no-window-bus": {
-      "count": 3
     }
   },
   "studio/src/webmcp/tracking.ts": {

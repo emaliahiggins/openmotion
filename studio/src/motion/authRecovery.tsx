@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "open-design-ui/button";
 import { RemixIcon } from "../icons/RemixIcons";
 import { useI18n } from "../i18n/I18n";
-import { WORKSPACE_LOCATION_CHANGED } from "../utils/workspaceHistory";
+import { useWorkspaceHistory } from "../utils/workspaceHistory";
 import { buildLoginUrl } from "./AccountSettings";
 import * as tracking from "./pageTracking";
 import {
@@ -55,6 +55,7 @@ export function AuthRecoveryNotice({
   onLoginNavigate,
   pendingRevision,
 }: AuthRecoveryNoticeProps) {
+  const { subscribeWorkspaceLocation } = useWorkspaceHistory();
   const session = useSessionClient();
   const standalone = useStandaloneSession();
   const { t } = useI18n();
@@ -102,16 +103,16 @@ export function AuthRecoveryNotice({
     window.addEventListener(AUTH_RECOVERY_EVENT, onRecovery);
     const unsubscribe = session?.on("accountChanged", onAccountChanged);
     window.addEventListener(AUTH_PENDING_DRAFT_CHANGED_EVENT, onPendingDraftChanged);
-    window.addEventListener(WORKSPACE_LOCATION_CHANGED, onLocationChanged);
+    const unsubscribeLocation = subscribeWorkspaceLocation(onLocationChanged);
     window.addEventListener("popstate", onLocationChanged);
     return () => {
       window.removeEventListener(AUTH_RECOVERY_EVENT, onRecovery);
       unsubscribe?.();
       window.removeEventListener(AUTH_PENDING_DRAFT_CHANGED_EVENT, onPendingDraftChanged);
-      window.removeEventListener(WORKSPACE_LOCATION_CHANGED, onLocationChanged);
+      unsubscribeLocation();
       window.removeEventListener("popstate", onLocationChanged);
     };
-  }, [session, standalone]);
+  }, [session, standalone, subscribeWorkspaceLocation]);
 
   useEffect(() => {
     if (standalone) return;

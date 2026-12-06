@@ -1,5 +1,8 @@
 export {
-  WORKSPACE_LOCATION_CHANGED,
+  createWorkspaceHistory,
+  WorkspaceHistoryContext,
+  useWorkspaceHistory,
+  subscribeWorkspaceLocation,
   initializeWorkspaceHistory,
   moveWorkspaceHistory,
   navigateWorkspaceHistory,
@@ -17,4 +20,4 @@ export {
   workspaceSettingsSource,
   writeWorkspaceHistory,
 } from "../../utils/workspaceHistory";
-export type { WorkspaceSource } from "../../utils/workspaceHistory";
+export type { WorkspaceHistory, WorkspaceSource } from "../../utils/workspaceHistory";

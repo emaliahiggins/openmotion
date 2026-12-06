@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import ts from "typescript-5";
 import { describe, expect, it, vi, type TestContext } from "vitest";
 import {
   checkMotionTokenCount,
@@ -104,6 +105,108 @@ async function scanProductImports(
   }
   const stale = [...remaining].filter(([, count]) => count > 0);
   return { violations, stale };
+}
+
+const namespacedEvent = /^(?:motion:|om:|hf-studio-)/;
+const globalEventTargets = new Set(["window", "globalThis", "self", "document"]);
+const globalEventMethods = new Set(["addEventListener", "removeEventListener", "dispatchEvent"]);
+
+function eventExpression(
+  input: ts.Expression | undefined,
+  checker: ts.TypeChecker,
+  seen = new Set<ts.Declaration>(),
+): ts.Expression | undefined {
+  if (!input) return undefined;
+  if (
+    ts.isParenthesizedExpression(input) ||
+    ts.isAsExpression(input) ||
+    ts.isTypeAssertionExpression(input) ||
+    ts.isNonNullExpression(input) ||
+    ts.isSatisfiesExpression(input)
+  )
+    return eventExpression(input.expression, checker, seen);
+  if (!ts.isIdentifier(input) && !ts.isPropertyAccessExpression(input)) return input;
+  let symbol = checker.getSymbolAtLocation(ts.isIdentifier(input) ? input : input.name);
+  if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  const declaration = symbol?.valueDeclaration;
+  if (!declaration || seen.has(declaration)) return undefined;
+  if (
+    !ts.isPropertyAssignment(declaration) &&
+    !(ts.isVariableDeclaration(declaration) && declaration.parent.flags & ts.NodeFlags.Const)
+  )
+    return undefined;
+  seen.add(declaration);
+  return eventExpression(declaration.initializer, checker, seen);
+}
+
+function globalEventMethod(callee: ts.Expression, checker: ts.TypeChecker): string | undefined {
+  if (ts.isIdentifier(callee)) {
+    if (globalEventMethods.has(callee.text) && !checker.getSymbolAtLocation(callee))
+      return callee.text;
+  } else if (ts.isPropertyAccessExpression(callee) && globalEventMethods.has(callee.name.text)) {
+    const receiver = callee.expression;
+    if (
+      ts.isIdentifier(receiver) &&
+      globalEventTargets.has(receiver.text) &&
+      !checker.getSymbolAtLocation(receiver)?.declarations?.length
+    )
+      return callee.name.text;
+  }
+  return undefined;
+}
+
+function windowEventSites(
+  checkout: string,
+  files: Iterable<string>,
+  isProduct: (file: string) => boolean,
+) {
+  const sources = [...files].filter(
+    (file) => /\.[cm]?[jt]sx?$/.test(file) && !testPattern.test(file),
+  );
+  const paths = new Set(sources.map((file) => path.join(checkout, file)));
+  const options: ts.CompilerOptions = {
+    allowJs: true,
+    noLib: true,
+    types: [],
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    moduleDetection: ts.ModuleDetectionKind.Force,
+    jsx: ts.JsxEmit.Preserve,
+    paths: { "@/shell/*": [path.join(checkout, "studio/src/motion/shell/*")] },
+  };
+  const host = ts.createCompilerHost(options);
+  host.fileExists = (file) => paths.has(file);
+  const program = ts.createProgram([...paths], options, host);
+  const checker = program.getTypeChecker();
+  const sites: string[] = [];
+  for (const file of sources) {
+    if (!isProduct(file)) continue;
+    const source = program.getSourceFile(path.join(checkout, file))!;
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node)) {
+        const method = globalEventMethod(node.expression, checker);
+        if (method) {
+          let event = eventExpression(node.arguments[0], checker);
+          if (method === "dispatchEvent") {
+            event =
+              event &&
+              ts.isNewExpression(event) &&
+              ts.isIdentifier(event.expression) &&
+              /^(?:Custom)?Event$/.test(event.expression.text)
+                ? eventExpression(event.arguments?.[0], checker)
+                : undefined;
+          }
+          if (event && ts.isStringLiteralLike(event) && namespacedEvent.test(event.text)) {
+            const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+            sites.push(`${file}:${line + 1} ${event.text}`);
+          }
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return sites;
 }
 
 function checkSizeIgnore(json: string) {
@@ -206,6 +309,15 @@ describe("Studio product shell boundary", () => {
     expect(readFileSync(adapter, "utf8") + readFileSync(chrome, "utf8")).not.toContain(
       "WorkspaceUtilityActions",
     );
+  });
+
+  it("keeps product events off the window", () => {
+    const isProduct = (file: string) =>
+      !shellFiles.has(file) && !nonProductFiles.has(file) && !interfaces.has(file);
+    expect(
+      windowEventSites(repository, files, isProduct),
+      "Publish through the shell SDK events or a private emitter instead of the window.",
+    ).toEqual([]);
   });
 
   it("limits size.ignore to the permanent whitelist", () => {
@@ -512,6 +624,92 @@ describe("Studio product shell boundary regressions", () => {
     expect(violations).toEqual([
       `${product}:1 imports test-only module ${testFile}. Move shared code to a product module.`,
     ]);
+  });
+
+  it("reports namespaced window events in product source only", (context) => {
+    const checkout = fixtureCheckout(context);
+    const product = "studio/src/product.ts";
+    const shell = "studio/src/shell.ts";
+    writeFileSync(path.join(checkout, shell), 'export const CHANGED = "om:changed";');
+    writeFileSync(
+      path.join(checkout, product),
+      [
+        'import { CHANGED } from "./shell";',
+        "window.dispatchEvent(new CustomEvent<{ open: boolean }>(CHANGED, { detail: { open } }));",
+        'window.addEventListener("motion:account-changed", refresh);',
+        "window.removeEventListener(",
+        '  "hf-studio-flush-pending-edits",',
+        "  flush,",
+        ");",
+        'private.dispatchEvent(new Event("change"));',
+        'window.addEventListener("focus", refresh);',
+      ].join("\n"),
+    );
+    expect(windowEventSites(checkout, [product, shell], (file) => file === product)).toEqual([
+      `${product}:2 om:changed`,
+      `${product}:3 motion:account-changed`,
+      `${product}:4 hf-studio-flush-pending-edits`,
+    ]);
+  });
+
+  it.for([
+    {
+      name: "nested dispatch generics",
+      source: 'window.dispatchEvent(new CustomEvent<Record<string, unknown>>("motion:foo"));',
+      sites: ["1 motion:foo"],
+    },
+    {
+      name: "optional global receiver",
+      source: 'window?.addEventListener("motion:foo", fn);',
+      sites: ["1 motion:foo"],
+    },
+    {
+      name: "bare global listener",
+      source: 'addEventListener("motion:foo", fn);',
+      sites: ["1 motion:foo"],
+    },
+    {
+      name: "typed constant",
+      source: 'const EV: string = "motion:foo";\nwindow.removeEventListener(EV, fn);',
+      sites: ["2 motion:foo"],
+    },
+    {
+      name: "constant object member",
+      source: 'const EV = { A: "om:foo" } as const;\nself.addEventListener(EV.A, fn);',
+      sites: ["2 om:foo"],
+    },
+    {
+      name: "unused account event in a different file",
+      source: 'const EV = "motion:foo";\nwindow.addEventListener(EV, fn);',
+      other: 'const EV = "motion:account-changed";',
+      sites: ["2 motion:foo"],
+    },
+    {
+      name: "private EventTarget",
+      source:
+        'const bus = new EventTarget();\nbus.dispatchEvent(new CustomEvent("motion:internal"));',
+      sites: [],
+    },
+    {
+      name: "unrelated constant in a different file",
+      source: 'const EVENT = "resize";\nwindow.addEventListener(EVENT, fn);',
+      other: 'const EVENT = "motion:auth-recovery";',
+      sites: [],
+    },
+    {
+      name: "commented listener",
+      source: '// window.addEventListener("motion:gateway-changed", fn);',
+      sites: [],
+    },
+  ])("checks window event syntax for $name", ({ source, other, sites }, context) => {
+    const checkout = fixtureCheckout(context);
+    const product = "studio/src/product.ts";
+    const shell = "studio/src/shell.ts";
+    writeFileSync(path.join(checkout, product), source);
+    writeFileSync(path.join(checkout, shell), other ?? "");
+    expect(windowEventSites(checkout, [product, shell], (file) => file === product)).toEqual(
+      sites.map((site) => `${product}:${site}`),
+    );
   });
 
   it("distinguishes local require bindings from module loads", async (context) => {
