@@ -396,6 +396,73 @@ it("explains unavailable remote connections for existing ChatGPT links", async (
   expect(document.querySelector("a[download]")).toBeNull();
 });
 
+const workbuddyCopyLocales = [
+  [
+    "en",
+    "to connect WorkBuddy",
+    "a new WorkBuddy chat",
+    "MCP Server Management → openmotion → Trust",
+  ],
+  ["zh-CN", "将 WorkBuddy 接入", "新的 WorkBuddy 聊天", "MCP 服务管理 → openmotion → 信任"],
+] as const;
+
+it.each(
+  workbuddyCopyLocales.flatMap(([locale, connect, chat, trust]) =>
+    [true, false].map((patEnabled) => ({ locale, connect, chat, trust, patEnabled })),
+  ),
+)(
+  "copies WorkBuddy setup and first-time trust instructions in $locale with PAT enabled=$patEnabled",
+  async ({ locale, connect, chat, trust, patEnabled }) => {
+    const cloud = buildCloudIntegrationInfo({
+      publicOrigin: "https://studio.example.test",
+      version: "1",
+      workspaceId: "fixture",
+      authMode: "oidc",
+      oauth2Enabled: true,
+      patEnabled,
+      tools: [],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(url.includes("template-catalog") ? { items: [] } : cloud),
+      ),
+    );
+    const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await mount(locale);
+    await act(async () => tab("WorkBuddy").click());
+    const cta = button(
+      translate(locale, "Copy setup instructions for {agent}", { agent: "WorkBuddy" }),
+    );
+    await act(async () => cta.click());
+    expect(copy).toHaveBeenCalledOnce();
+    const [[prompt]] = copy.mock.calls;
+    expect(prompt).toContain(connect);
+    expect.soft(prompt).toContain(chat);
+    expect.soft(prompt).not.toContain("MCP / CLI");
+    expect.soft(prompt).toContain(trust);
+    expect.soft(prompt).toContain("~/.workbuddy-ai/mcp.json");
+    expect.soft(prompt).toContain("https://studio.example.test/mcp");
+
+    const manual = button(translate(locale, "Manual setup"));
+    await act(async () => manual.click());
+    expect(manual.getAttribute("aria-expanded")).toBe("true");
+    expect(Boolean(button(translate(locale, "Manage API tokens (PAT)")))).toBe(patEnabled);
+
+    const trustNote = document.querySelector('[data-testid="mcp-workbuddy-trust-note"]')!;
+    expect(trustNote.textContent).toContain(trust);
+    expect(trustNote.textContent).toContain("~/.workbuddy-ai/mcp.json");
+    if (patEnabled) {
+      expect.soft(prompt).toContain("PAT");
+      expect.soft(trustNote.textContent).toContain("PAT");
+    } else {
+      const patMention = /\bPAT\b|personal access token|个人访问令牌/i;
+      expect.soft(prompt).not.toMatch(patMention);
+      expect.soft(trustNote.textContent).not.toMatch(patMention);
+    }
+  },
+);
+
 it("preserves cloud connection, manual download and project-file guidance on the redesigned page", async () => {
   const cloud = buildCloudIntegrationInfo({
     publicOrigin: "https://motion.example.com",

@@ -4,6 +4,7 @@ import {
   type IntegrationHost,
   type IntegrationInfo,
 } from "../../../shared/integration";
+import type { Translate } from "@/shell/i18n";
 
 export const mcpClients = [
   { id: "codex", name: "Codex", brand: "codex", host: "codex" },
@@ -19,7 +20,7 @@ export const mcpClients = [
 
 export type McpClient = (typeof mcpClients)[number]["id"];
 
-const gameClientOrder = [
+const cloudSetupClientOrder = [
   "codex",
   "claude",
   "cursor",
@@ -30,15 +31,35 @@ const gameClientOrder = [
   "mcp",
 ] as const;
 
-/** Stage 1 Game Studio multi-client modal list: 5 platforms + Cursor in P0->P1 priority order; ChatGPT hidden. */
-export const gameMcpClients = gameClientOrder.map((id) =>
+export const cloudSetupClients = cloudSetupClientOrder.map((id) =>
   mcpClients.find(
     (client): client is Exclude<(typeof mcpClients)[number], { id: "chatgpt" }> => client.id === id,
   )!,
 );
 
-export type GameMcpClientId = (typeof gameMcpClients)[number]["id"];
+export function workbuddyTrustNote(t: Translate, patEnabled: boolean): string {
+  return t(
+    patEnabled
+      ? "WorkBuddy reads {path}. After adding openmotion, click MCP Server Management → openmotion → Trust. If OAuth fails, expand Manual setup for the Personal Access Token (PAT) fallback."
+      : "WorkBuddy reads {path}. After adding openmotion, click MCP Server Management → openmotion → Trust.",
+    { path: "~/.workbuddy-ai/mcp.json" },
+  );
+}
 
+export function cloudClientManualConnection(client: "workbuddy" | "doubao", url: string): string {
+  const headers = { Authorization: "Bearer ${OPENMOTION_TOKEN}" };
+  const config =
+    client === "workbuddy"
+      ? { mcpServers: { openmotion: { type: "http", url, headers } } }
+      : {
+          name: "OpenMotion Cloud MCP",
+          transport: "streamable-http",
+          url,
+          authentication: ["oauth2", "bearer_pat"],
+          headers,
+        };
+  return JSON.stringify(config, null, 2);
+}
 type Client = (typeof mcpClients)[number];
 
 export function supportsLocalConnection(
@@ -126,10 +147,4 @@ export function buildCursorMcpInstallDeeplink(
       : null;
   }
   return null;
-}
-
-/** Optional VS Code one-click Streamable HTTP MCP install URI. */
-export function buildVsCodeMcpInstallDeeplink(mcpUrl: string): string {
-  const payload = JSON.stringify({ name: "openmotion", type: "http", url: mcpUrl });
-  return `vscode:mcp/install?${encodeURIComponent(payload)}`;
 }
