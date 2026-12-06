@@ -6,12 +6,17 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, type TestContext } from "vitest";
+import { describe, expect, it, vi, type TestContext } from "vitest";
+import {
+  checkMotionTokenCount,
+  motionTokenBaselineFile,
+} from "../../scripts/boundary/motion-token-references";
 import { resolvedModuleSites, studioModuleResolver } from "../../scripts/boundary/references";
 import { publicI18nId } from "../vite-i18n-plugin";
 import { resolveConfig } from "vite";
@@ -72,6 +77,7 @@ async function scanProductImports(
     if (!sourcePattern.test(file) || testPattern.test(file)) continue;
     if (shellFiles.has(file) || nonProductFiles.has(file) || interfaces.has(file)) continue;
     const source = path.join(checkout, file);
+    if (!statSync(source).isFile()) continue;
     for (const reference of await resolvedModuleSites(source, resolve)) {
       for (const resolved of reference.targets) {
         const target = canonicalShellPaths.get(resolved);
@@ -107,6 +113,31 @@ function checkSizeIgnore(json: string) {
   ).toEqual(["**/vendor/**", "library/**", "template-library/**", "templates/**"]);
 }
 
+function lines(text: string) {
+  return text.split(/\r?\n/).filter(Boolean);
+}
+
+function previousFileContents(file: string) {
+  // The Studio PR job checks out a merge commit whose first parent is the PR base.
+  const references = new Set([
+    ...lines(git("rev-list", "--first-parent", "-2", "HEAD")),
+    ...lines(git("for-each-ref", "--format=%(objectname)", "refs/remotes/origin/pilot/mfe")),
+  ]);
+  return [...references].flatMap((ref) =>
+    git("ls-tree", "--name-only", "-r", ref, "--", file).trim()
+      ? [git("show", `${ref}:${file}`)]
+      : [],
+  );
+}
+
+function motionTokenBaselineCount(contents: string) {
+  const count: unknown = JSON.parse(contents);
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+    throw new Error(`Set ${motionTokenBaselineFile} to a non-negative integer.`);
+  }
+  return count;
+}
+
 describe("Studio product shell boundary", () => {
   const files = new Set(
     git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "studio/src/")
@@ -138,7 +169,29 @@ describe("Studio product shell boundary", () => {
     checkSizeIgnore(readFileSync(path.join(repository, ".harness/config.json"), "utf8"));
   });
 
-  it.todo("keeps the Motion CSS custom property count from increasing");
+  it("keeps legacy Motion token references from increasing", () => {
+    const baselineCount = motionTokenBaselineCount(
+      readFileSync(path.join(repository, motionTokenBaselineFile), "utf8"),
+    );
+    const previousCounts =
+      previousFileContents(motionTokenBaselineFile).map(motionTokenBaselineCount);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VITEST", undefined);
+    try {
+      const output = execFileSync(
+        process.execPath,
+        ["scripts/boundary/motion-token-references.ts"],
+        { cwd: repository, encoding: "utf8" },
+      );
+      expect(output.trim()).toMatch(/^\d+$/);
+      const notice = checkMotionTokenCount(Number(output.trim()), baselineCount, previousCounts);
+      if (notice) process.stderr.write(notice + "\n");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
+
+  it.todo("reads the platform motion-token-aliases.css and verifies referenced names");
 });
 
 function fixtureCheckout({ onTestFinished }: TestContext) {
