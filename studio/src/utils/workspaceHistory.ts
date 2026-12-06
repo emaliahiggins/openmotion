@@ -1,3 +1,5 @@
+import { editorProjectIdFromPath } from '../../../shared/spa-routes';
+
 export const WORKSPACE_LOCATION_CHANGED = 'motion:workspace-location';
 const entryKey = 'openmotionHistoryIndex';
 const sessionKey = 'openmotionHistorySession';
@@ -8,16 +10,73 @@ export type WorkspaceSource = { href: string; index: number };
 export type WorkspaceLocationState = {
   [sourceKey]?: WorkspaceSource | null;
   [settingsSourceKey]?: WorkspaceSource | null;
+  [key: string]: unknown;
 };
 
 type RouterHistoryBridge = {
+  basename?: string;
+  product?: boolean;
   navigate: (to: string | number, options?: { replace?: boolean; state?: WorkspaceLocationState }) => Promise<void> | void;
+  isLegacyRootEntry?: () => boolean;
   getLocationState: () => unknown;
   getIndex: () => number | null;
 };
 
 let activeBridge: RouterHistoryBridge | null = null;
+let nativeHistoryEnabled = true;
 let fallbackSessionCounter = 0;
+
+export function workspacePathname(pathname = location.pathname): string {
+  const basename = activeBridge?.basename;
+  if (!basename || basename === '/') return pathname;
+  if (pathname === basename) return '/';
+  return pathname.startsWith(basename + '/') ? pathname.slice(basename.length) : pathname;
+}
+
+export function workspaceEditorProjectId(pathname?: string): string | null {
+  return editorProjectIdFromPath(workspacePathname(pathname));
+}
+
+export function workspacePagePathname({ pathname } = { pathname: workspacePathname() }): string {
+  if (pathname !== '/' || !activeBridge?.basename || activeBridge.basename === '/') return pathname;
+  return activeBridge.isLegacyRootEntry?.() ? '/' : '/motion';
+}
+
+function isGatewayPath(pathname: string): boolean {
+  return /^\/(?:auth|mcp|motion-api)(?:\/|$)/.test(pathname);
+}
+
+export function workspaceHref(href: string): string {
+  const basename = activeBridge?.basename;
+  if (!basename || basename === '/' || !href.startsWith('/') || href.startsWith('//')) return href;
+  const url = new URL(href, location.origin);
+  const { pathname, search, hash } = url;
+  if (isGatewayPath(pathname)) return href;
+  if (pathname === '/motion' || pathname === '/motion/') return basename + search + hash;
+  if (pathname === basename || pathname.startsWith(basename + '/')) return href;
+  return basename + href;
+}
+
+export function workspaceLocationState(): WorkspaceLocationState {
+  return (activeBridge ? activeBridge.getLocationState() : history.state?.usr ?? history.state) as WorkspaceLocationState | null ?? {};
+}
+
+export function replaceWorkspaceLocationState(patch: WorkspaceLocationState): Promise<void> {
+  const state = { ...workspaceLocationState(), ...patch };
+  if (activeBridge) {
+    return Promise.resolve(activeBridge.navigate(
+      workspacePathname() + location.search + location.hash,
+      { replace: true, state },
+    ));
+  }
+  if (nativeHistoryEnabled) history.replaceState(state, '', location.href);
+  return Promise.resolve();
+}
+
+export function moveWorkspaceHistory(delta: number): void {
+  if (activeBridge) void activeBridge.navigate(delta);
+  else if (nativeHistoryEnabled) history.go(delta);
+}
 
 function generateSessionToken(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -34,6 +93,7 @@ function generateSessionToken(): string {
  */
 export function registerWorkspaceHistoryBridge(bridge: RouterHistoryBridge | null): () => void {
   activeBridge = bridge;
+  if (bridge) nativeHistoryEnabled = !bridge.product;
   return () => {
     if (activeBridge === bridge) activeBridge = null;
   };
@@ -57,7 +117,7 @@ export function workspaceHistorySession(): string | null {
 }
 
 export function initializeWorkspaceHistory() {
-  if (activeBridge) return;
+  if (activeBridge || !nativeHistoryEnabled) return;
   if (workspaceHistoryIndex() === null || workspaceHistorySession() === null) {
     const session = generateSessionToken();
     history.replaceState(
@@ -102,8 +162,7 @@ export function restoreWorkspaceSource(source: WorkspaceSource): boolean {
   const index = workspaceHistoryIndex();
   if (index === null || index <= source.index) return false;
   const delta = source.index - index;
-  if (activeBridge) void activeBridge.navigate(delta);
-  else history.go(delta);
+  moveWorkspaceHistory(delta);
   return true;
 }
 
@@ -116,9 +175,16 @@ export function navigateWorkspaceHistory(
   replace = false,
   sources?: { page: WorkspaceSource | null; settings: WorkspaceSource | null },
 ): Promise<void> {
-  const url = new URL(target, location.href);
+  if (!activeBridge && !nativeHistoryEnabled) return Promise.resolve();
+  const url = new URL(typeof target === 'string' ? workspaceHref(target) : target, location.href);
   if (url.origin !== location.origin) throw new Error('Workspace navigation must stay on this origin');
-  const relativeTarget = `${url.pathname}${url.search}${url.hash}`;
+  if (isGatewayPath(url.pathname)) {
+    if (replace) location.replace(url);
+    else location.assign(url);
+    return Promise.resolve();
+  }
+  const pathname = workspacePathname(url.pathname);
+  const relativeTarget = `${pathname}${url.search}${url.hash}`;
 
   if (activeBridge) {
     const existing = (activeBridge.getLocationState() as WorkspaceLocationState | null | undefined) ?? {};
@@ -130,8 +196,13 @@ export function navigateWorkspaceHistory(
       sources && (existing[sourceKey] !== sources.page || existing[settingsSourceKey] !== sources.settings),
     );
     if (url.href !== location.href || stateChanged) {
+      const landing = activeBridge.product && activeBridge.basename !== '/' &&
+        pathname === '/' && workspacePathname() !== '/' && url.hash.startsWith('#project/');
       return Promise.resolve(
-        activeBridge.navigate(relativeTarget, { replace: shouldReplace, state: nextState }),
+        activeBridge.navigate(relativeTarget, {
+          replace: shouldReplace,
+          state: landing ? { ...nextState, motionLanding: true } : nextState,
+        }),
       ).then(() => {
         window.dispatchEvent(new Event(WORKSPACE_LOCATION_CHANGED));
       });
