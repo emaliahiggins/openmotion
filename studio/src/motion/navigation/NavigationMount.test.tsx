@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { connectLegacyTracking } from "../../legacy-host/tracking";
 import { StudioRouterProvider } from "../../router/createAppRouter";
 import { preloadAllWorkspacePages } from "../../router/lazyPages";
+import { setCloudFeatureOverridesForTest } from "../../utils/cloudFeatures";
 import { setCachedCloudDisklessMode } from "../../utils/cloudRuntime";
 import { navigateWorkspaceHistory } from "../../utils/workspaceHistory";
 import { mount } from "../App";
@@ -44,6 +45,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setCampaignsEnabled(false);
+  setCloudFeatureOverridesForTest(null);
   history.replaceState(null, "", "/");
 });
 
@@ -155,7 +157,9 @@ it.each([
   }
 });
 
-async function withMountedEditor(check: (target: HTMLDivElement) => Promise<void>) {
+async function withMountedEditor(
+  check: (target: HTMLDivElement, shell: ReturnType<typeof createFakeHost>) => Promise<void>,
+) {
   const projectId = "11111111-1111-1111-1111-111111111111";
   const artifact = { id: projectId, projectId, kind: "motion-project", title: "First project" };
   const session = { id: projectId, artifacts: [artifact] };
@@ -178,36 +182,73 @@ async function withMountedEditor(check: (target: HTMLDivElement) => Promise<void
   target.dataset.odProduct = "motion";
   document.body.append(target);
   let unmount: (() => void) | undefined;
+  const shell = createFakeHost({
+    product: "motion",
+    basePath: "/motion",
+    locale: "en",
+    env: { features: { diskless: false } },
+  });
   try {
     await act(async () => {
-      unmount = mount(
-        target,
-        createFakeHost({
-          product: "motion",
-          basePath: "/motion",
-          env: { features: { diskless: false } },
-        }).context(),
-      ).unmount;
+      unmount = mount(target, shell.context()).unmount;
     });
-    await check(target);
+    await check(target, shell);
   } finally {
     await act(async () => unmount?.());
     target.remove();
   }
 }
 
-it.each([
-  ["Settings", "general"],
-  ["Model gateway", "providers"],
-  ["Help", "help"],
-])("opens %s from the Motion sidebar without standalone navigation", async (label, section) => {
-  await withMountedEditor(async (target) => {
-    const button = target.querySelector<HTMLButtonElement>(
-      `.motion-sidebar [aria-label="Application navigation"] button[aria-label="${label}"]`,
+it("sends mounted settings to the shell and opens Brand Kit within Motion", async () => {
+  setCloudFeatureOverridesForTest({ brandKit: true, localAgents: true });
+  await withMountedEditor(async (target, shell) => {
+    const settingsCalls = () =>
+      shell.state.chrome.filter(({ method }) => method === "openSettings");
+    const editor = location.pathname;
+    for (const [label, section] of [
+      ["Settings", "general"],
+      ["Model gateway", "providers"],
+      ["Help", "help"],
+    ]) {
+      await act(async () => navigateWorkspaceHistory(editor));
+      const button = target.querySelector<HTMLButtonElement>(
+        `.motion-sidebar button[aria-label="${label}"]`,
+      );
+      expect(button, label).not.toBeNull();
+      await act(async () => button!.click());
+      expect.soft(settingsCalls().at(-1)?.params).toEqual({ section });
+      expect.soft(location.pathname).toBe(editor);
+    }
+
+    await act(async () => {
+      shell.state.account = { state: "signed-out" };
+      shell.emit("session@1", "accountChanged", shell.state.account);
+      await navigateWorkspaceHistory("/model-hub/gemini-4");
+    });
+    const modelSignIn = target.querySelector<HTMLButtonElement>(
+      ".om-model-hub-hero button[data-primary]",
     );
-    expect(button).not.toBeNull();
-    await act(async () => button!.click());
-    expect(location.pathname).toBe(`/motion/settings/${section}`);
+    expect(modelSignIn).not.toBeNull();
+    await act(async () => modelSignIn!.click());
+    expect.soft(settingsCalls().at(-1)?.params).toEqual({ section: "account" });
+    expect.soft(location.pathname).toBe("/motion/model-hub/gemini-4");
+
+    await act(async () => navigateWorkspaceHistory("/explore"));
+    await act(async () => {
+      await shell.bridge.invoke("events@1", "publish", { topic: "motion:agents-open" });
+    });
+    expect.soft(settingsCalls().at(-1)?.params).toEqual({ section: "local" });
+    expect.soft(location.pathname).toBe("/motion/explore");
+
+    await act(async () => navigateWorkspaceHistory("/explore"));
+    const callsBeforeBrandKit = settingsCalls().length;
+    const brandKit = target.querySelector<HTMLButtonElement>(
+      '.om-app-header button[aria-label="Brand Kit"]',
+    );
+    expect(brandKit).not.toBeNull();
+    await act(async () => brandKit!.click());
+    expect.soft(settingsCalls()).toHaveLength(callsBeforeBrandKit);
+    expect.soft(location.pathname).toBe("/motion/brand-kit");
   });
 });
 

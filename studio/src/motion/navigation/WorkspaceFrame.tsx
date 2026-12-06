@@ -1,5 +1,5 @@
 import { useWorkspaceTop } from "../useWorkspaceTop";
-import type { WorkspaceRoute } from "../workspaceRouting";
+import { projectHref, type WorkspaceRoute } from "../workspaceRouting";
 import isMobile from "ismobilejs";
 import { IconButton } from "open-design-ui/icon-button";
 import type { SkillCategory } from "../skillCategories";
@@ -23,7 +23,16 @@ import {
 import type { AssetDraft } from "../AssetComposer";
 import type { SkillParameters } from "../skillCatalog";
 import { findCinemaTemplate, type CinemaTemplate } from "../cinemaTemplates";
-import { useState, useRef, useCallback, useEffect, useTransition, type ReactNode } from "react";
+import {
+  useState,
+  useRef,
+  useCallback,
+  useEffect,
+  useContext,
+  useLayoutEffect,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useInRouterContext, useLocation } from "react-router";
 import { useI18n } from "@/shell/i18n";
 import { MotionIcon } from "../icons";
@@ -62,18 +71,13 @@ import type { McpEntry } from "../pageTracking";
 import { WorkspaceProjectNavigationContext, WorkspaceSidebar } from "./WorkspaceProjectNavigation";
 import { MobileEditorDesktopGuide } from "../MobileEditorDesktopGuide";
 import {
-  pendingIntent,
   readMotionDraft,
   readPendingIntent,
   clearPendingDraft,
   savePendingDraft,
   type ResumableDraft,
 } from "../sessionIntents";
-import {
-  requestSignIn,
-  useAccountSummary as useSessionAccount,
-  useStandaloneSession,
-} from "../sessionSdk";
+import { requestSignIn, useAccountSummary, useStandaloneSession } from "../sessionSdk";
 import { buildLoginUrl, useLegacyBillingAccount } from "@/shell/session";
 import {
   changesWorkspaceDestination,
@@ -81,6 +85,7 @@ import {
   defaultDesignScene,
   isLegacyWorkspaceHref,
   readWorkspacePage,
+  settingsSections,
   type SettingsSection,
   type WorkspacePage,
 } from "./workspacePageRouting";
@@ -104,14 +109,16 @@ import { EntitlementModalHost } from "@/shell/billing";
 import { isNotFoundSpaPath } from "../../../../shared/spa-routes";
 import { isCloudFeatureEnabled, useCloudFeatureEnabled } from "@/shell/features";
 import { parseProjectIdFromHash } from "../../utils/projectRouting";
+import { WorkspaceChromeContext, useWorkspaceChrome, type WorkspaceChrome } from "@/shell/chrome";
+import { useGuestSignIn, useShellChrome } from "../shell/chromeActions";
+import { LegacySettingsBinding } from "../shell/legacySettings";
 import {
-  WorkspaceChromeContext,
-  useWorkspaceChrome,
-  type WorkspaceChrome,
-  type EditorGuard,
-  type GuestSignInIntent,
-} from "@/shell/chrome";
-export { useWorkspaceChrome, useOptionalWorkspaceChrome, type EditorGuard } from "@/shell/chrome";
+  WorkspaceEditsContext,
+  useShellActiveProject,
+  useShellLeaveGuard,
+  useWorkspaceSaveBarrier,
+} from "../shell/workspaceEdits";
+export { useWorkspaceChrome, useOptionalWorkspaceChrome } from "@/shell/chrome";
 
 const AUTO_RESUME_RETRY_DELAYS_MS = [1_000, 3_000, 6_000] as const;
 
@@ -120,8 +127,10 @@ type WorkspaceFrameProps = {
   mounted?: boolean;
   waitForSaves: () => Promise<void>;
   projectId?: string;
+  openedProject?: { projectId: string; title?: string };
   sessionId?: string;
   blocked?: boolean;
+  dirty?: boolean;
   message?: string;
   saveState?: string;
   onLibraryClose?: () => void;
@@ -146,8 +155,10 @@ function WorkspaceFrameInner({
   mounted = false,
   waitForSaves,
   projectId,
+  openedProject,
   sessionId,
   blocked = false,
+  dirty = false,
   message = "",
   saveState = "",
   onLibraryClose,
@@ -320,29 +331,21 @@ function WorkspaceFrameInner({
     navigatePage,
   ]);
   const presentation = workspacePresentation(location.search);
-  const guard = useRef<EditorGuard | null>(null);
-  const [editorState, setEditorState] = useState<Pick<
-    EditorGuard,
-    "blocked" | "saveState" | "message"
-  > | null>(null);
-  const registerEditor = useCallback((value: EditorGuard | null) => {
-    guard.current = value;
-    setEditorState((previous) =>
-      previous?.blocked === value?.blocked &&
-      previous?.saveState === value?.saveState &&
-      previous?.message === value?.message
-        ? previous
-        : value,
-    );
-  }, []);
-  const beforeViewChange = useCallback(async () => {
-    if (guard.current?.blocked) throw new Error(guard.current.message || t("Working…"));
-    await (guard.current?.waitForSaves ?? waitForSaves)();
-  }, [waitForSaves, t]);
+  const { editor: editorState, controls: edits } = useWorkspaceSaveBarrier(
+    waitForSaves,
+    t("Working…"),
+  );
+  const { flush: flushEdits } = edits;
+  useShellLeaveGuard(
+    editorState?.dirty || editorState?.blocked || (!onNavigate && (blocked || dirty))
+      ? editorState?.message || message || t("Leave this page? Some changes may be lost.")
+      : null,
+    flushEdits,
+  );
   const navigate = useCallback(
     (url: string, replace = false, opened?: WorkspaceRoute) => {
       if (!onNavigate) {
-        navigateWorkspace(url, replace);
+        navigateWorkspace(nav, url, replace);
         return;
       }
       const target = preservePresentation(url, location.search);
@@ -352,11 +355,17 @@ function WorkspaceFrameInner({
     },
     [nav, onNavigate],
   );
-  const workspace = useWorkspace(beforeViewChange, projectId, sessionId, navigate, {
+  const workspace = useWorkspace(flushEdits, projectId, sessionId, navigate, {
     externalHistoryGuard: Boolean(onNavigate),
     allowUnscopedStatusFallback: !editorRoute,
     onStaleProjectId: onInvalidProject,
   });
+  const activeId = openedProject?.projectId ?? (!onNavigate ? projectId : undefined);
+  useShellActiveProject(
+    activeId,
+    workspace.projects.find((project) => project.id === activeId)?.title ?? openedProject?.title,
+    activeId ? nav.workspaceHref(projectHref(activeId)) : undefined,
+  );
   const fallbackActingRef = useRef(false);
   const [blockerError, setBlockerError] = useState<{ message: string } | null>(null);
   useEffect(() => {
@@ -368,7 +377,7 @@ function WorkspaceFrameInner({
   useWorkspaceBlocker({
     enabled: Boolean(onNavigate),
     actingRef: workspace.actingRef ?? fallbackActingRef,
-    waitForSaves: beforeViewChange,
+    waitForSaves: flushEdits,
     onBlockedError: handleBlockedError,
     onProjectChangeProceed: onNavigate,
   });
@@ -523,6 +532,30 @@ function WorkspaceFrameInner({
     },
     [navigatePage],
   );
+  const chrome = useShellChrome();
+  const bindSettings = useContext(LegacySettingsBinding);
+  useLayoutEffect(
+    () =>
+      bindSettings?.(({ section, provider }) => {
+        const target = settingsSections.find((candidate) => candidate === section) ?? "general";
+        if (target === "providers" && provider && isCloudFeatureEnabled("modelProviders")) {
+          navigatePage({
+            settings: "providers",
+            provider,
+            assets: false,
+            skills: false,
+            templates: false,
+          });
+        } else {
+          openSettings(target);
+        }
+      }),
+    [bindSettings, navigatePage, openSettings],
+  );
+  const openShellSettings = useCallback(
+    (section: SettingsSection) => void chrome?.openSettings({ section }),
+    [chrome],
+  );
   const applicationRef = useRef<HTMLDivElement>(null);
   const openHome = useCallback(() => {
     navigatePage({ explore: true, community: null, medium: null, templates: false });
@@ -537,15 +570,11 @@ function WorkspaceFrameInner({
   const events = useMotionEvents();
   useEffect(() => {
     const open = () =>
-      openSettings(
-        isCloudFeatureEnabled("localAgents")
-          ? "local"
-          : isCloudFeatureEnabled("modelProviders")
-            ? "providers"
-            : "models",
+      openShellSettings(
+        localAgentsEnabled ? "local" : modelProvidersEnabled ? "providers" : "models",
       );
     return events.on("motion:agents-open", open);
-  }, [events, openSettings]);
+  }, [events, openShellSettings, localAgentsEnabled, modelProvidersEnabled]);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 767px)");
     const mobileQuery = window.matchMedia("(max-width: 639px)");
@@ -567,7 +596,7 @@ function WorkspaceFrameInner({
     const key = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key === ",") {
         event.preventDefault();
-        openSettings("general");
+        void chrome?.openSettings({ section: "general" });
       }
       if (editorActive && event.altKey && event.key.toLowerCase() === "b") {
         event.preventDefault();
@@ -576,9 +605,10 @@ function WorkspaceFrameInner({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [editorActive, openSettings, toggleSidebar]);
+  }, [editorActive, chrome, toggleSidebar]);
   const standaloneSession = useStandaloneSession();
-  const { account: sessionAccount } = useSessionAccount({ eager: !standaloneSession });
+  const { account: sessionAccount } = useAccountSummary({ eager: !standaloneSession });
+  const hostedSignedIn = !standaloneSession && sessionAccount?.state === "signed-in";
   const guestMode = standaloneSession
     ? Boolean(workspace.authRequired)
     : sessionAccount?.state === "signed-out" && sessionAccount.guestMode === true;
@@ -605,19 +635,7 @@ function WorkspaceFrameInner({
     page.assets,
     page.studio,
   ]);
-  const startGuestSignIn = useCallback((intent: GuestSignInIntent) => {
-    const hookId =
-      intent.action === "use_template" || intent.action === "open_template_project"
-        ? "template_use"
-        : "header_signin";
-    void readPendingIntent().then((previous) =>
-      requestSignIn({
-        mode: "guest",
-        hookId,
-        intent: pendingIntent({ ...intent, autoResume: true }, previous),
-      }),
-    );
-  }, []);
+  const signInAsGuest = useGuestSignIn();
   const resumePendingDraft = useCallback(
     async (draft: ResumableDraft): Promise<boolean> => {
       if (draft.action === "open_template_project") {
@@ -678,9 +696,7 @@ function WorkspaceFrameInner({
   const [autoResumeRetry, setAutoResumeRetry] = useState(0);
   useEffect(() => () => window.clearTimeout(autoResumeTimer.current), []);
   const canResume =
-    Boolean(workspace.status) &&
-    !guestMode &&
-    (standaloneSession || sessionAccount?.state === "signed-in");
+    Boolean(workspace.status) && !guestMode && (standaloneSession || hostedSignedIn);
   const { busy, catalogLoaded } = workspace;
   useEffect(() => {
     if (!canResume || busy) return;
@@ -742,7 +758,7 @@ function WorkspaceFrameInner({
   const openMotionEditor = async (selection: "first" | "last") => {
     if (motionEditorDisabled) return;
     if (guestMode) {
-      startGuestSignIn({ action: "open_editor" });
+      void signInAsGuest({ action: "open_editor" });
       return;
     }
     if (canReturnToBlockedEditor) {
@@ -767,18 +783,11 @@ function WorkspaceFrameInner({
     }
   };
   const hostedArchiveCatalogAvailable =
-    !standaloneSession &&
-    sessionAccount?.state === "signed-in" &&
-    workspace.authRequired &&
-    workspace.catalogLoaded;
-  const archives = useProjectArchives(
-    workspace,
-    beforeViewChange,
-    libraryBusy || (workspaceUnavailable && !hostedArchiveCatalogAvailable),
-    () => {
-      if (narrow) setSidebarOpen(false);
-    },
-  );
+    hostedSignedIn && workspace.authRequired && workspace.catalogLoaded;
+  const archivesDisabled = libraryBusy || (workspaceUnavailable && !hostedArchiveCatalogAvailable);
+  const archives = useProjectArchives(workspace, flushEdits, archivesDisabled, () => {
+    if (narrow) setSidebarOpen(false);
+  });
   const reconnecting = Boolean(
     workspace.connectionError && isConnectionFailure(workspace.connectionError),
   );
@@ -825,24 +834,12 @@ function WorkspaceFrameInner({
     workspace,
     switchingDisabled,
     guestMode,
-    startGuestSignIn,
     saveState: editorState?.saveState || saveState,
-    registerEditor,
-    beforeViewChange,
     openLibrary,
     openConnections: (entry) => {
       connectionEntry.current = entry;
       navigatePage({ settings: "mcp", templates: false }, false, "from-page");
     },
-    openModelSettings: () => openSettings("providers"),
-    openProviderSettings: (provider) =>
-      navigatePage(
-        isCloudFeatureEnabled("modelProviders")
-          ? { settings: "providers", provider, assets: false, skills: false, templates: false }
-          : { settings: "models", provider: null, assets: false, skills: false, templates: false },
-      ),
-    openAccountSettings: () => openSettings("account"),
-    openSubscriptionSettings: () => openSettings("subscription"),
     openHome,
     openAssets,
     assetsOpen: assetsOpen && !settings && !templatesPage,
@@ -1108,15 +1105,15 @@ function WorkspaceFrameInner({
   };
   const desktopMenuHandlerRef = useRef<(action: DesktopMenuAction) => void>(() => {});
   desktopMenuHandlerRef.current = (action) => {
-    if (action === "open-settings") openSettings("general");
-    else if (action === "open-about") openSettings("about");
-    else if (action === "open-help") openSettings("help");
-    else if (action === "open-agent-runtimes") openSettings("local");
+    if (action === "open-settings") openShellSettings("general");
+    else if (action === "open-about") openShellSettings("about");
+    else if (action === "open-help") openShellSettings("help");
+    else if (action === "open-agent-runtimes") openShellSettings("local");
     else if (action === "open-mcp-connect") openMcp();
     else if (action === "new-project") navigatePage({ explore: true, templates: false });
     else if (action === "check-updates") {
       void getDesktopHostBridge()?.invoke(HOST_CAPABILITIES.UPDATER, "checkForUpdates");
-      openSettings("about");
+      openShellSettings("about");
     } else if (action === "export-logs") {
       void exportDesktopDiagnosticBundle().then((result) => {
         if (result.ok) {
@@ -1137,7 +1134,7 @@ function WorkspaceFrameInner({
     } else if (action === "join-community-discord") {
       void openExternalUrl(discord.href);
     } else if (action === "reload-app") {
-      window.location.reload();
+      navigationToast.showToast(t("Refresh this page in your browser."), "info", "feedback");
     }
   };
   useEffect(
@@ -1153,7 +1150,7 @@ function WorkspaceFrameInner({
   const openTemplateFromOverlay = (id: string) => {
     if (switchingDisabled) return;
     if (guestMode) {
-      startGuestSignIn({ action: "use_template", templateId: id });
+      void signInAsGuest({ action: "use_template", templateId: id });
       return;
     }
     void (sessionId
@@ -1172,7 +1169,7 @@ function WorkspaceFrameInner({
     switchingDisabled,
     guestMode,
     onGuestTemplateSignIn: (templateId: string, requestId: string, projectId?: string) =>
-      startGuestSignIn({
+      void signInAsGuest({
         action: projectId ? "open_template_project" : "use_template",
         templateId,
         projectId,
@@ -1183,7 +1180,7 @@ function WorkspaceFrameInner({
     libraryTrigger,
     collectionSkillTrigger,
     navigatePage,
-    beforeViewChange,
+    flushEdits,
     closeStandalonePreview,
     returnToExplore,
     openSkill,
@@ -1196,13 +1193,13 @@ function WorkspaceFrameInner({
     currentId: projectId,
     query: projectQuery,
     setQuery: setProjectQuery,
-    openSettings,
+    openSettings: openShellSettings,
     openTemplates: openMotionTemplates,
     portalContainer: mounted ? applicationRef : undefined,
   };
   const projectNavigation =
     !hostChrome && editorActive && !mobileEditorGate ? { applicationRef, narrow, sidebar } : null;
-  return (
+  const frame = (
     <WorkspaceChromeContext.Provider value={value}>
       <CreativeRouteArrival
         page={page}
@@ -1246,7 +1243,8 @@ function WorkspaceFrameInner({
             atExploreHome={page.explore && !page.community && !page.medium && !connectionsOpen}
             specialty={page.specialty}
             onChooseStudio={chooseStudio}
-            openSettings={openSettings}
+            openSettings={openShellSettings}
+            onBrandKit={brandKitEnabled ? () => openSettings("brand-kit") : undefined}
             openAsset={(assetId, assetVersion) =>
               navigatePage({ assets: true, assetId, assetVersion, templates: false })
             }
@@ -1358,8 +1356,6 @@ function WorkspaceFrameInner({
               skillBriefs={skillBriefs}
               libraryTrigger={libraryTrigger}
               openLibrary={value.openLibrary}
-              openModelSettings={value.openModelSettings}
-              openProviderSettings={value.openProviderSettings}
               navigatePage={navigatePage}
               openHome={openHome}
               openSettings={openSettings}
@@ -1392,6 +1388,7 @@ function WorkspaceFrameInner({
       />
     </WorkspaceChromeContext.Provider>
   );
+  return <WorkspaceEditsContext.Provider value={edits}>{frame}</WorkspaceEditsContext.Provider>;
 }
 
 export function WorkspaceGoogleOneTap({
@@ -1436,12 +1433,9 @@ export function WorkspaceGoogleOneTap({
         key: "onetap-go-login",
         label: t("Go to sign in"),
         onClick: () => {
-          const loginUrl = buildLoginUrl(undefined, { hookId: "header_signin" });
-          if (navigateToLogin) {
-            navigateToLogin(loginUrl);
-          } else {
-            window.location.assign(loginUrl);
-          }
+          if (navigateToLogin)
+            navigateToLogin(buildLoginUrl(undefined, { hookId: "header_signin" }));
+          else void requestSignIn({ hookId: "header_signin" });
         },
       });
     },
