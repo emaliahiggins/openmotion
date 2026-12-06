@@ -1,3 +1,4 @@
+import { useSessionClient } from "./sessionSdk";
 import { motionLocalStorage, motionSessionStorage } from "./storage";
 import { HOME_DRAFT_STORAGE_KEY, sessionErrorKey } from "./storageKeys";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,13 +33,13 @@ import {
 import { readWorkspacePage } from "./navigation/workspacePageRouting";
 import { hasCloudShellSignal } from "@/shell/runtime";
 import {
-  classifyAuthHttpError,
-  clearAuthPendingDraft,
-  notifyAuthRecovery,
-  readAuthPendingDraft,
-  saveAuthPendingDraft,
-  type AuthRecoveryDetail,
-} from "@/shell/authDrafts";
+  classifyAuthFailure,
+  clearPendingDraft,
+  readPendingIntent,
+  reportAuthFailure,
+  savePendingDraft,
+  type MotionAuthFailure,
+} from "./sessionIntents";
 import { clearPrivateSwrCache, readSwrCache, writeSwrCache } from "./swrCache";
 
 const WORKSPACE_CATALOG_CACHE_KEY = "workspace-catalog";
@@ -101,13 +102,13 @@ export async function motionApi<T>(
       code?: string;
       errorCode?: string;
       sessionExpired?: boolean;
-      authRecovery?: AuthRecoveryDetail;
+      authRecovery?: MotionAuthFailure;
     };
     error.status = response.status;
     if (typeof data.code === "string") error.code = data.code;
     if (typeof data.errorCode === "string") error.errorCode = data.errorCode;
     if (typeof data.sessionExpired === "boolean") error.sessionExpired = data.sessionExpired;
-    const authRecovery = classifyAuthHttpError(response.status, data, message);
+    const authRecovery = classifyAuthFailure(response.status, data, message);
     if (authRecovery) error.authRecovery = authRecovery;
     const method = (fetchInit.method ?? "GET").toUpperCase();
     const isMutating = method !== "GET" && method !== "HEAD";
@@ -115,7 +116,7 @@ export async function motionApi<T>(
       authRecovery &&
       (authRecovery.kind === "auth_unavailable" || (!suppressAuthRecovery && isMutating))
     ) {
-      notifyAuthRecovery(authRecovery);
+      void reportAuthFailure(authRecovery);
     }
     throw error;
   }
@@ -189,6 +190,7 @@ export function useWorkspace(
     return sessions.flatMap((session) => availableSession(session, trashed) ?? []);
   }, [projects, sessions]);
   const [status, setStatus] = useState<WorkspaceStatus | null>(null);
+  const session = useSessionClient();
   const [authRequired, setAuthRequired] = useState(false);
   const [catalogLoaded, setCatalogLoaded] = useState(() => Boolean(initialCachedCatalog.current));
   const [busy, setBusy] = useState(false);
@@ -223,7 +225,7 @@ export function useWorkspace(
     }
   }, [effectiveProjectId, sessionWithoutProject]);
   const request = useCallback(
-    <T>(path: string, init?: RequestInit) => motionApi<T>(path, init, effectiveProjectId),
+    <T>(path: string, init?: MotionApiRequestInit) => motionApi<T>(path, init, effectiveProjectId),
     [effectiveProjectId],
   );
   const updateCatalog = useCallback((catalog: ProjectCatalog) => {
@@ -464,14 +466,14 @@ export function useWorkspace(
       refreshStatus(0);
       refreshWorkspaceCatalog.current?.(0);
     };
-    window.addEventListener("motion:account-changed", handleAccountChanged);
+    const unsubscribe = session?.on("accountChanged", handleAccountChanged);
     return () => {
       controller.abort();
       unsubscribeSaves();
       unsubscribeActivity();
-      window.removeEventListener("motion:account-changed", handleAccountChanged);
+      unsubscribe?.();
     };
-  }, [effectiveProjectId, request, connectionCheck, sessionWithoutProject]);
+  }, [effectiveProjectId, request, connectionCheck, sessionWithoutProject, session]);
 
   const transition = useCallback(
     async (
@@ -499,6 +501,7 @@ export function useWorkspace(
         if (route.existing && navigate !== navigateWorkspace && hasCloudShellSignal("editorOpen")) {
           const opened = await request<OpenedPreview>(path + "?view=editor", {
             method: "POST",
+            suppressAuthRecovery: true,
             ...jsonBody(options ?? {}),
           });
           const target = route.existing;
@@ -521,7 +524,7 @@ export function useWorkspace(
                 Boolean(route.session && opened.projectId && (route.revealArtifact ?? true)),
               )
             : projectHref(opened.projectId!);
-          clearAuthPendingDraft();
+          await clearPendingDraft();
           if (opened.projectId) setActiveProjectId(opened.projectId);
           navigate(href, false, resolved ?? undefined);
           return true;
@@ -531,6 +534,7 @@ export function useWorkspace(
           throw new Error("当前项目已切换，请刷新后重试。");
         const next = await request<WorkspaceStatus>(path, {
           method: "POST",
+          suppressAuthRecovery: true,
           ...jsonBody({
             expectedRevision: current.revision,
             expectedProjectId: current.projectId,
@@ -540,7 +544,7 @@ export function useWorkspace(
         if (options?.instruction) {
           void motionLocalStorage.removeItem(HOME_DRAFT_STORAGE_KEY);
         }
-        clearAuthPendingDraft();
+        await clearPendingDraft();
         navigate(
           route.session && next.sessionId
             ? sessionHref(next.sessionId, next.projectId, route.revealArtifact ?? true)
@@ -553,18 +557,13 @@ export function useWorkspace(
           apiErr.status === 401 &&
           (apiErr.errorCode === "auth_required" || apiErr.code === "UNAUTHORIZED")
         ) {
-          const draft = saveAuthPendingDraft({
+          await savePendingDraft({
             action: options?.templateId ? "use_template" : "create_project",
             templateId: options?.templateId,
             instruction: options?.instruction,
             projectId: options?.projectId ?? effectiveProjectId,
           });
-          notifyAuthRecovery({
-            kind: "auth_required",
-            status: 401,
-            message: apiErr.message,
-            draft,
-          });
+          await reportAuthFailure({ status: 401, code: "auth_required", message: apiErr.message });
         }
         setError((err as Error).message);
         return false;
@@ -614,12 +613,12 @@ export function useWorkspace(
         ...(templateId ? { templateId } : {}),
       };
       const key = JSON.stringify(options);
-      const preserved = readAuthPendingDraft();
+      const preserved = await readPendingIntent();
       const preservedId =
         requestId ??
         (preserved &&
-        preserved.templateId === templateId &&
-        preserved.instruction === (instruction?.trim() || undefined)
+        preserved.data?.templateId === templateId &&
+        preserved.data?.instruction === (instruction?.trim() || undefined)
           ? preserved.idempotencyKey
           : undefined);
       if (
@@ -632,11 +631,15 @@ export function useWorkspace(
         await waitForSaves();
         const created = await motionApi<{ sessionId: string; session: CreativeSession }>(
           "/sessions",
-          { method: "POST", ...jsonBody({ ...options, id: pendingSession.current.id }) },
+          {
+            method: "POST",
+            suppressAuthRecovery: true,
+            ...jsonBody({ ...options, id: pendingSession.current.id }),
+          },
         );
         createdId = created.sessionId;
         void motionLocalStorage.removeItem(HOME_DRAFT_STORAGE_KEY);
-        clearAuthPendingDraft();
+        await clearPendingDraft();
         const existing =
           created.session?.artifacts.find((item) => item.id === created.session.activeArtifactId) ??
           created.session?.artifacts[0];
@@ -647,6 +650,7 @@ export function useWorkspace(
         const current = await request<WorkspaceStatus>(workspaceStatusPath);
         const next = await request<WorkspaceStatus>(`/sessions/${createdId}/artifacts`, {
           method: "POST",
+          suppressAuthRecovery: true,
           ...jsonBody({
             expectedRevision: current.revision,
             expectedProjectId: current.projectId,
@@ -662,18 +666,13 @@ export function useWorkspace(
           apiErr.status === 401 &&
           (apiErr.errorCode === "auth_required" || apiErr.code === "UNAUTHORIZED")
         ) {
-          const draft = saveAuthPendingDraft({
+          await savePendingDraft({
             action: templateId ? "use_template" : "start_session",
             idempotencyKey: pendingSession.current?.id,
             templateId,
             instruction: instruction?.trim() || undefined,
           });
-          notifyAuthRecovery({
-            kind: "auth_required",
-            status: 401,
-            message: apiErr.message,
-            draft,
-          });
+          await reportAuthFailure({ status: 401, code: "auth_required", message: apiErr.message });
         }
         if (createdId) {
           void motionSessionStorage.setItem(sessionErrorKey(createdId), (err as Error).message);

@@ -7,7 +7,9 @@ import { pageMetadata } from "../../../packages/design-system/metadata.js";
 import { I18nProvider, LOCALE_STORAGE_KEY, languages, useI18n } from "../i18n/I18n";
 import * as localeChunks from "../i18n/importLocaleChunk";
 import { preloadAllLocales, resetLoadedLocalesForTest } from "../i18n/messages";
+import * as recoveryStore from "../motion/authRecoveryStore";
 import { safeLocalStorage } from "../utils/safeStorage";
+import { notifyLegacyAccountChanged } from "./accountChanges";
 import { createLegacyHost } from "./bridge";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,7 +73,12 @@ it("exposes the runtime context and the standalone language through i18n@1", asy
       status: "available",
       methods: ["get", "set", "remove"],
     }),
-    expect.objectContaining({ name: "chrome", status: "degraded", methods: ["setTitle"] }),
+    expect.objectContaining({ name: "session", version: "1.0.0", status: "available" }),
+    expect.objectContaining({
+      name: "chrome",
+      status: "degraded",
+      methods: ["setTitle", "requestSignIn"],
+    }),
   ]);
   expect(await bridge.invoke("i18n@1", "listLocales")).toEqual({
     ok: true,
@@ -267,4 +274,117 @@ it("keeps the new host's locale and preference after an unmounted host finishes 
   expect(changed).toHaveBeenCalledExactlyOnceWith({ locale: "ja" });
   expect(document.documentElement.lang).toBe("ja");
   expect(storage.getItem(LOCALE_STORAGE_KEY)).toBe("ja");
+});
+
+it("round-trips the existing pending intent and reports an auth failure through the session SDK", async ({
+  onTestFinished,
+}) => {
+  const { connectShell } = await import("@opendesignai/shell-sdk");
+  const { context, dispose } = createLegacyHost();
+  onTestFinished(dispose);
+  const sdk = await connectShell(context.bridge);
+  const recovery = vi.spyOn(recoveryStore, "notifyAuthRecovery");
+  onTestFinished(() => recovery.mockRestore());
+  const intent = {
+    action: "use_template",
+    returnTo: "/explore?template=sample",
+    idempotencyKey: "request-1",
+    data: { templateId: "sample", autoResume: true },
+  };
+  expect(await sdk.session.savePendingIntent({ intent })).toEqual({ ok: true, data: null });
+  expect(await sdk.session.readPendingIntent()).toMatchObject({ ok: true, data: { intent } });
+  expect(await sdk.session.reportAuthFailure({ status: 401, code: "auth_required" })).toMatchObject(
+    {
+      ok: true,
+      data: { handled: true, kind: "auth_required" },
+    },
+  );
+  expect(recovery).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      draft: expect.objectContaining({ idempotencyKey: "request-1" }),
+      kind: "auth_required",
+    }),
+  );
+  expect(await sdk.session.clearPendingIntent()).toEqual({ ok: true, data: null });
+  expect(await sdk.session.readPendingIntent()).toEqual({ ok: true, data: { intent: null } });
+  expect(await sdk.chrome.requestSignIn({ returnTo: "//outside.example" })).toMatchObject({
+    ok: false,
+    error: { code: "INVALID_PARAMS" },
+  });
+});
+
+it("returns the latest account when a legacy refresh overtakes the SDK read", async ({
+  onTestFinished,
+}) => {
+  const { connectShell } = await import("@opendesignai/shell-sdk");
+  const { refreshAccountSummary, resetAccountSummaryCacheForTest } =
+    await import("../motion/AccountSettings");
+  const { context, dispose } = createLegacyHost();
+  resetAccountSummaryCacheForTest();
+  const stale = Promise.withResolvers<Response>();
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockReturnValueOnce(stale.promise)
+    .mockResolvedValueOnce(Response.json({ state: "signed-in", user: { id: "current" } }));
+  onTestFinished(() => {
+    fetch.mockRestore();
+    resetAccountSummaryCacheForTest();
+    dispose();
+  });
+  const sdk = await connectShell(context.bridge);
+  const firstRead = sdk.session.getAccount();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  await refreshAccountSummary(false);
+  stale.resolve(Response.json({ state: "signed-out" }));
+  expect(await firstRead).toMatchObject({
+    ok: true,
+    data: { state: "signed-in", user: { id: "current" } },
+  });
+});
+
+it("only shares ordinary account reads and keeps the newest account after a change", async ({
+  onTestFinished,
+}) => {
+  const { connectShell } = await import("@opendesignai/shell-sdk");
+  const { resetAccountSummaryCacheForTest } = await import("../motion/AccountSettings");
+  const { context, dispose } = createLegacyHost();
+  resetAccountSummaryCacheForTest();
+  const ordinary = Promise.withResolvers<Response>();
+  const forced = Promise.withResolvers<Response>();
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockReturnValueOnce(ordinary.promise)
+    .mockReturnValueOnce(forced.promise)
+    .mockResolvedValueOnce(Response.json({ state: "signed-in", user: { id: "current" } }));
+  onTestFinished(() => {
+    dispose();
+    fetch.mockRestore();
+    resetAccountSummaryCacheForTest();
+  });
+  const sdk = await connectShell(context.bridge);
+  const changed = vi.fn();
+  onTestFinished(sdk.session.on("accountChanged", changed));
+
+  const first = sdk.session.getAccount();
+  const duplicate = sdk.session.getAccount();
+  const refresh = sdk.session.getAccount({ refresh: true });
+  notifyLegacyAccountChanged();
+  await vi.waitFor(() =>
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      expect.stringMatching(/\/account\/summary$/),
+      expect.stringMatching(/\/account\/summary\?refresh=true$/),
+      expect.stringMatching(/\/account\/summary$/),
+    ]),
+  );
+  const current = { state: "signed-in", user: { id: "current" } };
+  await vi.waitFor(() =>
+    expect(changed).toHaveBeenLastCalledWith(expect.objectContaining(current)),
+  );
+  const notifications = changed.mock.calls.length;
+  forced.resolve(Response.json({ state: "signed-in", user: { id: "previous" } }));
+  ordinary.resolve(Response.json({ state: "signed-out" }));
+  for (const result of await Promise.all([first, duplicate, refresh, sdk.session.getAccount()])) {
+    expect(result).toMatchObject({ ok: true, data: current });
+  }
+  expect(changed).toHaveBeenCalledTimes(notifications);
 });
