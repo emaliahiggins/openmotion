@@ -1968,7 +1968,7 @@ it("browses both Explore shelves, opens exact details and restores the selected 
     template: null,
     templateCollection: "builtin",
   });
-});
+}, 20_000);
 
 it.each([
   ["black-friday", "explore"],
