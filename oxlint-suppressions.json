@@ -1204,7 +1204,7 @@
   },
   "shared/spa-routes.ts": {
     "od/no-api-path-literal": {
-      "count": 2
+      "count": 3
     }
   },
   "shared/studio-fonts.ts": {
@@ -5154,11 +5154,6 @@
   "studio/src/utils/editorOpeningValidation.test.ts": {
     "od/no-api-path-literal": {
       "count": 1
-    }
-  },
-  "studio/src/utils/editorOpeningValidation.ts": {
-    "od/no-api-path-literal": {
-      "count": 2
     }
   },
   "studio/src/utils/gsapSoftReload.test.ts": {

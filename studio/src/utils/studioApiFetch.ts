@@ -1,18 +1,19 @@
 import { workspaceEditorProjectId } from "@/shell/history";
+import { hasCloudShellSignal } from "@/shell/runtime";
 import { STUDIO_API_SAME_ORIGIN_CREDENTIALS } from "../components/editor/manualEditingAvailability";
 import { projectSourceReadUrl } from '../../../shared/project-source-url';
 import { parseProjectIdFromHash } from './projectRouting';
 import { diagnosticFetch } from '@/shell/diagnosticRequests';
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const prefetched = new Map<string, { response: Promise<Response | undefined>; controller: AbortController }>();
 
 function studioApiCredentials(): RequestCredentials {
   if (STUDIO_API_SAME_ORIGIN_CREDENTIALS) return "same-origin";
   const host = globalThis.location?.hostname;
   if (host && !LOOPBACK_HOSTS.has(host)) return "same-origin";
   // The cloud shell also authenticates with same-origin cookies when served locally.
-  const cloudShell = globalThis.document?.head?.querySelector('meta[name="openmotion-runtime"][content="cloud-diskless"]');
-  return cloudShell ? "same-origin" : "omit";
+  return hasCloudShellSignal("session") ? "same-origin" : "omit";
 }
 
 /** New cloud hosts advertise an extensionless route for current file responses.
@@ -20,7 +21,7 @@ function studioApiCredentials(): RequestCredentials {
 function hostedFileReadUrl(input: string, method = "GET"): string {
   if (!/^(GET|HEAD)$/i.test(method)) return input;
   const match = /^\/api\/projects\/([^/?#]+)\/files\/([^?#]+)(?:\?([^#]*))?$/.exec(input);
-  if (!match || !globalThis.document?.head?.querySelector?.('meta[name="openmotion-runtime"][data-file-source="query"]')) return input;
+  if (!match || !hasCloudShellSignal("fileSource")) return input;
   try {
     const read = projectSourceReadUrl(decodeURIComponent(match[1]), decodeURIComponent(match[2]));
     return match[3] ? read + "&" + match[3] : read;
@@ -29,9 +30,50 @@ function hostedFileReadUrl(input: string, method = "GET"): string {
   }
 }
 
-export function studioApiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+/** Starts a GET that the next plain `studioApiFetch` of the same URL consumes, like a document preload. */
+export function prefetchStudioApi(input: string): () => void {
+  const target = hostedFileReadUrl(studioProjectUrl(input));
+  let early = prefetched.get(target);
+  if (!early) {
+    const controller = new AbortController();
+    const discard = (): undefined => {
+      if (prefetched.get(target)?.controller === controller) prefetched.delete(target);
+      controller.abort();
+    };
+    const response = diagnosticFetch(target, { credentials: studioApiCredentials(), signal: controller.signal })
+      .then((result) => result.ok ? result : discard(), discard);
+    early = { response, controller };
+    prefetched.set(target, early);
+  }
+  return () => {
+    if (!early || prefetched.get(target) !== early) return;
+    prefetched.delete(target);
+    early.controller.abort();
+  };
+}
+
+export async function studioApiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const target = typeof input === "string" ? hostedFileReadUrl(studioProjectUrl(input), init?.method) : input;
-  return diagnosticFetch(target, { ...init, credentials: studioApiCredentials() });
+  const read = () => diagnosticFetch(target, { ...init, credentials: studioApiCredentials() });
+  if (typeof target !== "string" || init?.method || init?.headers || init?.body) return read();
+  const early = prefetched.get(target);
+  if (!early) return read();
+  const signal = init?.signal;
+  signal?.throwIfAborted();
+  prefetched.delete(target);
+  const response = await (signal ? new Promise<Response | undefined>((resolve, reject) => {
+    const abort = () => {
+      early.controller.abort(signal.reason);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    void early.response.then((result) => {
+      signal.removeEventListener("abort", abort);
+      resolve(result);
+    });
+  }) : early.response);
+  signal?.throwIfAborted();
+  return response ?? read();
 }
 
 export function studioProjectUrl(input: string, projectId?: string | null): string {

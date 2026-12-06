@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { buildProjectApiPath } from "./projectRouting";
 
 const project = "project-a", entry = "/api/projects/project-a/files/index.html";
 const source = (version: string) => ({ response: new Response(), data: { version, content: version } });
@@ -204,4 +205,62 @@ it("does not turn unrelated changes into repeated tree queries on an active proj
   });
   expect(tree.revision).toBe("r2");
   expect(calls).toBe(2);
+});
+
+it("prefers the mount's in-memory bootstrap and keeps the document preload as the fallback", async () => {
+  const boot = await import("./editorOpeningValidation");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+  try {
+    document.head.replaceChildren();
+    expect(boot.hasEditorOpeningPreload(project)).toBe(false);
+    const release = boot.prefetchEditorBootstrap(project);
+    expect(boot.hasEditorOpeningPreload(project)).toBe(true);
+    release();
+    expect(boot.hasEditorOpeningPreload(project)).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("retries failed bootstrap reads, honors cancellation, and discards them on leaving the project", async () => {
+  const boot = await import("./editorOpeningValidation");
+  const { studioApiFetch } = await import("./studioApiFetch");
+  const tree = buildProjectApiPath(project) + "?view=editor";
+  const hung = Promise.withResolvers<Response>();
+  let version = "fresh";
+  const fetcher = vi.fn(async () => Response.json({ version }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockReturnValueOnce(hung.promise);
+  vi.stubGlobal("fetch", fetcher);
+  document.head.replaceChildren();
+  const release = boot.prefetchEditorBootstrap(project);
+  try {
+    const response = await studioApiFetch(tree);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ version: "fresh" });
+
+    const controller = new AbortController();
+    const outcome = vi.fn();
+    void studioApiFetch(entry, { signal: controller.signal }).then(outcome, outcome);
+    controller.abort();
+    await vi.waitFor(() => expect(outcome).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "AbortError" }),
+    ));
+
+    release();
+    const releaseRevisit = boot.prefetchEditorBootstrap(project);
+    try {
+      expect(boot.hasEditorOpeningPreload(project)).toBe(true);
+      boot.leaveEditorOpening(project);
+      version = "reopened";
+      expect(boot.hasEditorOpeningPreload(project)).toBe(false);
+      expect(await (await studioApiFetch(entry)).json()).toEqual({ version: "reopened" });
+    } finally {
+      releaseRevisit();
+    }
+  } finally {
+    release();
+    hung.resolve(Response.json({ version: "stale" }));
+    vi.unstubAllGlobals();
+  }
 });
