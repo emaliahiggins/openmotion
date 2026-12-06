@@ -68,6 +68,20 @@ describe("embedded Studio theme before first paint", () => {
     new Function(boot)();
     expect(shownStudioTheme()).toBe("light");
   });
+
+  it.each([
+    ["/", "theme"],
+    ["/?embed=1", "embeddedTheme"],
+  ])("migrates the legacy paper preference at %s", (url, field) => {
+    history.replaceState(null, "", url);
+    const storage = safeLocalStorage()!;
+    storage.setItem(KEY, JSON.stringify({ [field]: "paper", audioVolume: 0.4 }));
+    expect(savedStudioThemePreference()).toBe("light");
+    new Function(boot)();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.themePreference).toBe("light");
+    expect(JSON.parse(storage.getItem(KEY)!)).toEqual({ [field]: "light", audioVolume: 0.4 });
+  });
 });
 
 describe("live embedded host theme", () => {

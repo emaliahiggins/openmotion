@@ -2,10 +2,20 @@ import { thumbnailScheduler } from "./lib/thumbnailScheduler";
 
 let reloading = false;
 let reloadRequested = false;
-let scriptWrites = 0;
+let scriptWrites = { pending: 0 };
+let mountedRoot: HTMLElement | null | undefined;
 const scriptWriteListeners = new Set<() => void>();
 
-export function previewScriptWritePending() { return scriptWrites > 0 && !givenUp; }
+export function bindMountedPreviewRoot(root: HTMLElement): () => void {
+  mountedRoot = root;
+  scriptWrites = { pending: 0 };
+  noteIdle(root);
+  return () => {
+    if (mountedRoot === root) mountedRoot = null;
+  };
+}
+
+export function previewScriptWritePending() { return scriptWrites.pending > 0 && !givenUp; }
 export function subscribePreviewScriptWrites(listener: () => void) {
   scriptWriteListeners.add(listener);
   return () => { scriptWriteListeners.delete(listener); };
@@ -13,16 +23,16 @@ export function subscribePreviewScriptWrites(listener: () => void) {
 // A press gave up on the change in progress (a save that never returns); later ones do not wait on it again.
 let givenUp = false;
 
-const changing = () => reloading || reloadRequested || scriptWrites > 0;
-const noteIdle = () => {
+const changing = () => reloading || reloadRequested || scriptWrites.pending > 0;
+const previewRoot = () => mountedRoot === undefined ? globalThis.document?.documentElement ?? null : mountedRoot;
+const noteIdle = (root = previewRoot()) => {
   if (!changing()) givenUp = false;
   // Scene swaps and pending saves use the same server as composition thumbnails.
   // Reserve it for the preview from the request through the final painted frame.
   thumbnailScheduler.setPreviewReloading(changing());
-  globalThis.document?.documentElement.toggleAttribute(
-    "data-preview-changing",
-    isPreviewChanging(),
-  );
+  if (root?.isConnected && root === previewRoot()) {
+    root.toggleAttribute("data-preview-changing", isPreviewChanging());
+  }
 };
 
 export function giveUpOnPreviewChange(): void {
@@ -49,15 +59,18 @@ export function previewReloadBegun(): void {
 
 /** A script write, scene swap or history step counts from its send until its preview update is applied, or it fails. */
 export async function whileScriptWrites<T>(write: (release: () => void) => Promise<T>): Promise<T> {
-  scriptWrites += 1;
-  noteIdle();
+  const root = previewRoot();
+  const writes = scriptWrites;
+  writes.pending += 1;
+  noteIdle(root);
   let active = true;
   const release = () => {
     if (!active) return;
     active = false;
-    scriptWrites -= 1;
-    noteIdle();
-    if (!scriptWrites) for (const listener of scriptWriteListeners) listener();
+    writes.pending -= 1;
+    if (writes !== scriptWrites) return;
+    noteIdle(root);
+    if (!writes.pending) for (const listener of scriptWriteListeners) listener();
   };
   try { return await write(release); }
   finally { release(); }

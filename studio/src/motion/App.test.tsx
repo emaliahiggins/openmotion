@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import type { MountHandle } from "@opendesignai/contracts";
@@ -6,9 +8,11 @@ import { validateManifest } from "@opendesignai/contracts";
 import { createFakeHost } from "@opendesignai/contracts/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import manifest from "../../../open-design.json";
+import { isPreviewChanging, whileScriptWrites } from "../player/previewReloading";
 import { preloadAllWorkspacePages } from "../router/lazyPages";
 import { StudioRouterProvider } from "../router/createAppRouter";
 import { setCachedCloudDisklessMode } from "../utils/cloudRuntime";
+import { safeLocalStorage } from "../utils/safeStorage";
 import {
   initializeWorkspaceHistory,
   moveWorkspaceHistory,
@@ -44,6 +48,158 @@ it("declares a mountable Motion product and gateway-reserved names are unavailab
   expect(validateManifest(manifest)).toEqual([]);
   for (const name of ["auth", "mcp", "motion-api"]) {
     expect(validateManifest({ ...manifest, name })).not.toEqual([]);
+  }
+});
+
+it("mirrors the shell theme on the mounted root and releases its observer", async () => {
+  history.replaceState(null, "", "/motion");
+  const html = document.documentElement;
+  const originalAttributes = [...html.attributes].map(({ name, value }) => [name, value] as const);
+  html.lang = "ja";
+  html.dataset.odUi = "";
+  html.dataset.theme = "light";
+  const storageKey = "hf-studio-ui-preferences";
+  const storage = safeLocalStorage()!;
+  const preferences = JSON.stringify({ theme: "dark", embeddedTheme: "system" });
+  storage.setItem(storageKey, preferences);
+  const styles = document.createElement("style");
+  styles.textContent = readFileSync(
+    resolve(__dirname, "../../../packages/design-system/tokens.css"),
+    "utf8",
+  );
+  const chrome = document.createElement("meta");
+  chrome.name = "theme-color";
+  chrome.content = "#ffffff";
+  chrome.dataset.dark = "#000000";
+  const scheme = document.createElement("meta");
+  scheme.name = "color-scheme";
+  scheme.content = "light";
+  document.head.append(styles, chrome, scheme);
+  const container = document.body.appendChild(document.createElement("div"));
+  const mutations: MutationRecord[] = [];
+  const htmlObserver = new MutationObserver((records) => mutations.push(...records));
+  htmlObserver.observe(html, { attributes: true });
+  const observe = vi.spyOn(MutationObserver.prototype, "observe");
+  const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+  let handle: MountHandle | undefined;
+  try {
+    await act(async () => {
+      handle = mount(container, createFakeHost({ product: "motion" }).context());
+    });
+    const root = container.querySelector<HTMLElement>(
+      ".om-root[data-motion-ui][data-motion-studio]",
+    )!;
+    expect(root.dataset.theme).toBe("light");
+    const probe = root.appendChild(document.createElement("div"));
+    probe.style.backgroundColor = "var(--motion-bg)";
+    const light = getComputedStyle(probe).backgroundColor;
+    expect(light).toBe("#ffffff");
+
+    html.dataset.theme = "dark";
+    await vi.waitFor(() => expect(root.dataset.theme).toBe("dark"));
+    expect(getComputedStyle(probe).backgroundColor).toBe("#191a1b");
+    expect(chrome.content).toBe("#ffffff");
+    expect(scheme.content).toBe("light");
+    expect(storage.getItem(storageKey)).toBe(preferences);
+    expect(root.hasAttribute("data-theme-preference")).toBe(false);
+
+    const observesHostTheme = observe.mock.calls.findIndex(
+      ([target, options]) => target === html && options?.attributeFilter?.join() === "data-theme",
+    );
+    expect(observesHostTheme).toBeGreaterThanOrEqual(0);
+    await act(async () => handle?.unmount());
+    handle = undefined;
+    expect(container.childNodes).toHaveLength(0);
+    expect(disconnect.mock.contexts).toContain(observe.mock.contexts[observesHostTheme]);
+    expect(
+      [...mutations, ...htmlObserver.takeRecords()].map((record) => record.attributeName),
+    ).toEqual(["data-theme"]);
+  } finally {
+    await act(async () => handle?.unmount());
+    htmlObserver.disconnect();
+    for (const name of html.getAttributeNames()) html.removeAttribute(name);
+    for (const [name, value] of originalAttributes) html.setAttribute(name, value);
+    container.remove();
+    styles.remove();
+    chrome.remove();
+    scheme.remove();
+    storage.removeItem(storageKey);
+  }
+});
+
+it("leaves host attributes alone when two pending writes finish after unmount", async () => {
+  history.replaceState(null, "", "/motion");
+  const html = document.documentElement;
+  const container = document.body.appendChild(document.createElement("div"));
+  const mutations: MutationRecord[] = [];
+  const observer = new MutationObserver((records) => mutations.push(...records));
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  let handle: MountHandle | undefined;
+  try {
+    await act(async () => {
+      handle = mount(container, createFakeHost({ product: "motion" }).context());
+    });
+    const firstWrite = whileScriptWrites(() => first.promise);
+    const secondWrite = whileScriptWrites(() => second.promise);
+    expect(container.querySelector(".om-root")?.hasAttribute("data-preview-changing")).toBe(true);
+    observer.observe(html, { attributes: true });
+    await act(async () => handle?.unmount());
+    handle = undefined;
+
+    first.resolve();
+    await firstWrite;
+    mutations.push(...observer.takeRecords());
+    expect.soft(mutations.map(({ attributeName }) => attributeName)).toEqual([]);
+
+    second.resolve();
+    await secondWrite;
+    mutations.push(...observer.takeRecords());
+    expect(mutations.map(({ attributeName }) => attributeName)).toEqual([]);
+  } finally {
+    first.resolve();
+    second.resolve();
+    await act(async () => handle?.unmount());
+    observer.disconnect();
+    container.remove();
+  }
+});
+
+it("clears the new preview marker when a write from the previous mount finishes last", async () => {
+  history.replaceState(null, "", "/motion");
+  const container = document.body.appendChild(document.createElement("div"));
+  const host = createFakeHost({ product: "motion" });
+  const previous = Promise.withResolvers<void>();
+  const current = Promise.withResolvers<void>();
+  const marker = "data-preview-changing";
+  let handle: MountHandle | undefined;
+  try {
+    await act(async () => {
+      handle = mount(container, host.context());
+    });
+    const previousWrite = whileScriptWrites(() => previous.promise);
+    await act(async () => {
+      handle?.unmount();
+      handle = mount(container, host.context());
+    });
+    const currentWrite = whileScriptWrites(() => current.promise);
+    const root = container.querySelector(".om-root")!;
+    expect(root.hasAttribute(marker)).toBe(true);
+    current.resolve();
+    await currentWrite;
+    previous.resolve();
+    await previousWrite;
+
+    expect({
+      changing: isPreviewChanging(),
+      root: root.hasAttribute(marker),
+      host: document.documentElement.hasAttribute(marker),
+    }).toEqual({ changing: false, root: false, host: false });
+  } finally {
+    previous.resolve();
+    current.resolve();
+    await act(async () => handle?.unmount());
+    container.remove();
   }
 });
 

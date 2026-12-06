@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { safeLocalStorage } from "../../utils/safeStorage";
 import {
   usePlayerStore,
   liveTime,
@@ -36,6 +37,23 @@ describe("usePlayerStore", () => {
       expect(state.manualZoomPercent).toBe(100);
       expect(state.expandedClipIds).toEqual(new Set());
     });
+  });
+
+  it("only changes the saved volume when legacy theme preferences are present", () => {
+    const key = "hf-studio-ui-preferences";
+    const storage = safeLocalStorage()!;
+    const previous = storage.getItem(key);
+    const { audioVolume, setAudioVolume } = usePlayerStore.getState();
+    const preferences = { theme: "paper", embeddedTheme: "paper", audioVolume: 0.42 };
+    storage.setItem(key, JSON.stringify(preferences));
+    try {
+      setAudioVolume(0.64);
+      expect(JSON.parse(storage.getItem(key)!)).toEqual({ ...preferences, audioVolume: 0.64 });
+    } finally {
+      usePlayerStore.setState({ audioVolume });
+      if (previous === null) storage.removeItem(key);
+      else storage.setItem(key, previous);
+    }
   });
 
   it("keeps the pending filename scoped to the current loading snapshot", () => {
