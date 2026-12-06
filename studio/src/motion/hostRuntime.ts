@@ -17,8 +17,9 @@ type HostedRuntime = {
   request?: Promise<RuntimeDescriptor | Error>;
 };
 
-let mountedEnv: RuntimeEnv | undefined;
+let mountedEnv: { env: RuntimeEnv } | undefined;
 let hosted: HostedRuntime | undefined;
+let disconnectActive: (() => void) | undefined;
 
 function requestDescriptor(runtime: HostedRuntime): Promise<RuntimeDescriptor | Error> {
   if (runtime.request) return runtime.request;
@@ -52,8 +53,8 @@ function requestDescriptor(runtime: HostedRuntime): Promise<RuntimeDescriptor | 
 const storedId = (id: string | null): id is string =>
   !!id && id !== "project" && validWorkspaceProject(id);
 
-function directEditorProject(): string | null {
-  const pathname = workspacePathname();
+function directEditorProject(basePath?: string): string | null {
+  const pathname = workspacePathname(location.pathname, basePath);
   const { search, hash } = location;
   const query = new URLSearchParams(search);
   const projectId = requestedProject(search, hash, pathname);
@@ -67,7 +68,7 @@ function directEditorProject(): string | null {
 }
 
 export function runtimeMode(): RuntimeEnv["mode"] | undefined {
-  return mountedEnv?.mode;
+  return mountedEnv?.env.mode;
 }
 
 export function isolatedPreviewOrigin(): string | undefined {
@@ -91,13 +92,35 @@ export function afterHostRuntime(callback: () => void): void {
   });
 }
 
-export function connectHostRuntime(env: RuntimeEnv, product: boolean): () => void {
-  mountedEnv = env;
-  if (!product) {
-    return () => {
-      if (mountedEnv === env) mountedEnv = undefined;
-    };
-  }
+export function connectHostRuntime(
+  env: RuntimeEnv,
+  product: boolean,
+  basePath?: string,
+): () => void {
+  const previous = disconnectActive;
+  const disconnect = product ? connectProduct(env, basePath) : connectEnv(env);
+  let connected = true;
+  const release = () => {
+    if (!connected) return;
+    connected = false;
+    if (disconnectActive === release) disconnectActive = undefined;
+    disconnect();
+  };
+  disconnectActive = release;
+  previous?.();
+  return release;
+}
+
+function connectEnv(env: RuntimeEnv): () => void {
+  const mounted = { env };
+  mountedEnv = mounted;
+  return () => {
+    if (mountedEnv === mounted) mountedEnv = undefined;
+  };
+}
+
+function connectProduct(env: RuntimeEnv, basePath?: string): () => void {
+  const releaseEnv = connectEnv(env);
   const diskless: unknown = env.features.diskless;
   if (typeof diskless !== "boolean" && import.meta.env.DEV) {
     console.warn("features.diskless is not set; Motion runs as diskless.");
@@ -107,13 +130,13 @@ export function connectHostRuntime(env: RuntimeEnv, product: boolean): () => voi
   hosted = runtime;
   if (diskless === false) runtime.descriptor = { previewOrigin: null };
   else void requestDescriptor(runtime);
-  const projectId = directEditorProject();
+  const projectId = directEditorProject(basePath);
   const releaseBootstrap = projectId ? prefetchEditorBootstrap(projectId) : undefined;
   return () => {
     releaseBootstrap?.();
     if (hosted === runtime) hosted = undefined;
     runtime.controller?.abort();
-    if (mountedEnv === env) mountedEnv = undefined;
+    releaseEnv();
     restoreMode();
   };
 }

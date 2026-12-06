@@ -17,6 +17,7 @@ import { bindMountedPreviewRoot } from "../player/previewReloading";
 import { readIconTokens } from "../styles/iconTokens";
 import { bindMountedStudioTheme, StudioThemeRoot } from "../utils/studioTheme";
 import { MotionDomScope } from "../utils/motionDom";
+import { startMotionStorage } from "./storage";
 
 function MotionNotFound() {
   const navigate = useNavigate();
@@ -54,9 +55,43 @@ type StandaloneMountOptions = {
   rootOptions: RootOptions;
   wrapRoot: (app: ReactNode) => ReactNode;
   overlay: ReactNode;
+  watchStorage?: Parameters<typeof startMotionStorage>[1];
+  beforeRender?: () => void;
 };
 
 export function mount(
+  el: HTMLElement,
+  ctx: MountContext,
+  standalone?: StandaloneMountOptions,
+): MountHandle & { ready: Promise<void> } {
+  let rendered: MountHandle | undefined;
+  let unmounting: Promise<void> | undefined;
+  const storage = startMotionStorage(ctx.bridge, standalone?.watchStorage);
+  const disconnectRuntime = connectHostRuntime(ctx.env, !standalone, ctx.basePath);
+  function unmount() {
+    return (unmounting ??= (async () => {
+      try {
+        rendered?.unmount();
+      } finally {
+        disconnectRuntime();
+        await storage.unmount();
+      }
+    })());
+  }
+  const ready = storage.ready
+    .then(() => {
+      if (unmounting || !storage.isCurrent()) return;
+      standalone?.beforeRender?.();
+      rendered = renderMotion(el, ctx, standalone);
+    })
+    .catch(async (error: unknown) => {
+      await unmount();
+      throw error;
+    });
+  return { unmount, ready };
+}
+
+function renderMotion(
   el: HTMLElement,
   ctx: MountContext,
   standalone?: StandaloneMountOptions,
@@ -76,7 +111,6 @@ export function mount(
     standalone ? { product: false, nativeHistoryFallback: false } : { product: true },
   );
   const disconnectTracker = tracker.connect(ctx);
-  const disconnectRuntime = connectHostRuntime(ctx.env, product);
   const mountRoot = standalone ? el : el.ownerDocument.createElement("div");
   let unbindMountRoot: (() => void) | undefined;
   if (!standalone) {
@@ -99,7 +133,6 @@ export function mount(
       root?.unmount();
     } finally {
       unbindMountRoot?.();
-      disconnectRuntime();
       disconnectTracker();
       disconnect();
     }

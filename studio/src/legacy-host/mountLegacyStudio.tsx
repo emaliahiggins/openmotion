@@ -4,12 +4,25 @@ import type { MountHandle } from "@opendesignai/contracts";
 import { ShowThemeToggle } from "../components/ThemeToggle";
 import { mount } from "../motion/App";
 import { createLegacyHost } from "./bridge";
+import { watchLegacyStorage } from "./storage";
 
-export function mountLegacyStudio(el: HTMLElement, inspector?: ReactNode): MountHandle {
+export function mountLegacyStudio(
+  el: HTMLElement,
+  inspector?: ReactNode,
+  beforeRender?: () => void,
+): MountHandle & { ready: Promise<void> } {
   const { context, dispose } = createLegacyHost();
+  let disposed = false;
+  const release = () => {
+    if (disposed) return;
+    disposed = true;
+    dispose();
+  };
   try {
     const motion = mount(el, context, {
       rootOptions: createReactRootErrorHandlers(),
+      watchStorage: watchLegacyStorage,
+      beforeRender,
       wrapRoot: (app) => (
         <StrictMode>
           <ShowThemeToggle.Provider value>{app}</ShowThemeToggle.Provider>
@@ -18,16 +31,20 @@ export function mountLegacyStudio(el: HTMLElement, inspector?: ReactNode): Mount
       overlay: inspector,
     });
     return {
-      unmount() {
+      ready: motion.ready.catch((error: unknown) => {
+        release();
+        throw error;
+      }),
+      async unmount() {
         try {
-          motion.unmount();
+          await motion.unmount();
         } finally {
-          dispose();
+          release();
         }
       },
     };
   } catch (error) {
-    dispose();
+    release();
     throw error;
   }
 }

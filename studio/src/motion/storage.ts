@@ -1,3 +1,5 @@
+import type { StorageArea, UniversalHostBridge } from "@opendesignai/contracts";
+import { createShellSdk, type ShellSdk } from "@opendesignai/shell-sdk";
 import { safeLocalStorage, safeSessionStorage } from "../utils/safeStorage";
 import {
   artifactBrowserKey,
@@ -14,9 +16,12 @@ type StoredValue = string | null | undefined;
 type StorageSnapshot = {
   values: Map<string, StoredValue>;
   pending: Set<() => void>;
+  reads: Map<string, Promise<string | null>>;
+  writes: Map<string, Promise<boolean>>;
+  client?: ShellSdk["storage"];
 };
 
-function createStorageArea(browserStorage: () => Storage | null) {
+function createStorageArea(area: StorageArea, browserStorage: () => Storage | null) {
   let snapshot: StorageSnapshot | undefined;
 
   function readBrowser(key: string): StoredValue {
@@ -27,13 +32,23 @@ function createStorageArea(browserStorage: () => Storage | null) {
     }
   }
 
-  async function load(key: string): Promise<string | null> {
-    const cache = snapshot?.values;
-    await Promise.resolve();
-    if (cache?.has(key)) return cache.get(key) ?? null;
-    const value = readBrowser(key);
-    cache?.set(key, value);
-    return value ?? null;
+  function load(key: string): Promise<string | null> {
+    const current = snapshot;
+    if (!current) return Promise.resolve(readBrowser(key) ?? null);
+    if (current.values.has(key)) return Promise.resolve(current.values.get(key) ?? null);
+    const pending = current.reads.get(key);
+    if (pending) return pending;
+    const client = current.client;
+    const result = client
+      ? client.get({ key, area }).then((reply) => (reply.ok ? reply.data?.value : undefined))
+      : Promise.resolve().then(() => readBrowser(key));
+    const read = result.then((value) => {
+      current.reads.delete(key);
+      if (!current.values.has(key) && value !== undefined) current.values.set(key, value);
+      return current.values.get(key) ?? null;
+    });
+    current.reads.set(key, read);
+    return read;
   }
 
   function write(key: string, value: string | null): Promise<boolean> {
@@ -50,8 +65,24 @@ function createStorageArea(browserStorage: () => Storage | null) {
     };
     // The embedded editor can run without Studio's mount entry point.
     const current = snapshot;
-    if (!current) return Promise.resolve(persist());
+    if (!current) return Promise.resolve(!draining && persist());
     current.values.set(key, value);
+    const client = current.client;
+    if (client) {
+      const previous = current.writes.get(key) ?? Promise.resolve();
+      const pending = previous.then(async () => {
+        const result =
+          value === null
+            ? await client.remove({ key, area })
+            : await client.set({ key, area, value });
+        return result.ok;
+      });
+      current.writes.set(key, pending);
+      void pending.then(() => {
+        if (current.writes.get(key) === pending) current.writes.delete(key);
+      });
+      return pending;
+    }
     return new Promise((resolve) => {
       const flush = () => {
         current.pending.delete(flush);
@@ -72,13 +103,20 @@ function createStorageArea(browserStorage: () => Storage | null) {
     setItem: (key: string, value: string) => write(key, value),
     removeItem: (key: string) => write(key, null),
     load,
-    mount(keys: readonly string[]) {
-      snapshot = { values: new Map(), pending: new Set() };
-      return Promise.all(keys.map(load));
+    mount(client?: ShellSdk["storage"]) {
+      snapshot = {
+        values: new Map(),
+        pending: new Set(),
+        reads: new Map(),
+        writes: new Map(),
+        client,
+      };
     },
     unmount() {
       for (const flush of snapshot?.pending ?? []) flush();
+      const writes = snapshot?.writes.values();
       snapshot = undefined;
+      return writes;
     },
     sync(event: StorageEvent) {
       const cache = snapshot?.values;
@@ -89,40 +127,117 @@ function createStorageArea(browserStorage: () => Storage | null) {
         cache.set(event.key, readBrowser(event.key));
       }
     },
+    syncLegacyValue(key: string | null, value: string | null) {
+      const current = snapshot;
+      if (!current) return;
+      const keys = key === null ? [...current.values.keys(), ...current.reads.keys()] : [key];
+      for (const changedKey of keys) {
+        if (
+          !current.writes.has(changedKey) &&
+          (current.values.has(changedKey) || current.reads.has(changedKey))
+        ) {
+          current.values.set(changedKey, value);
+        }
+      }
+    },
   };
 }
 
-const local = createStorageArea(safeLocalStorage);
-const session = createStorageArea(safeSessionStorage);
-type StorageArea = Pick<
+const local = createStorageArea("local", safeLocalStorage);
+const session = createStorageArea("session", safeSessionStorage);
+type StorageAccess = Pick<
   ReturnType<typeof createStorageArea>,
   "getItem" | "setItem" | "removeItem" | "load"
 >;
-export const motionLocalStorage: StorageArea = local;
-export const motionSessionStorage: StorageArea = session;
+export const motionLocalStorage: StorageAccess = local;
+export const motionSessionStorage: StorageAccess = session;
 
-let mounting: Promise<void> | undefined;
+type MountingStorage = {
+  bridge: UniversalHostBridge | undefined;
+  ready: Promise<void>;
+  isCurrent: () => boolean;
+  unmount: () => Promise<void>;
+  stopWatching?: () => void;
+};
+type WatchStorage = (
+  onChange: (area: StorageArea, key: string | null, value: string | null) => void,
+) => () => void;
+let mounted: MountingStorage | undefined;
+let draining: Promise<void> | undefined;
+const hydrationListeners = new Set<() => void>();
+
+export function onMotionStorageHydrated(listener: () => void): void {
+  hydrationListeners.add(listener);
+}
+
+export function usesShellStorage(): boolean {
+  return mounted?.bridge !== undefined;
+}
+
 function syncStorage(event: StorageEvent) {
   local.sync(event);
   session.sync(event);
 }
 
-export function mountMotionStorage(): Promise<void> {
-  if (!mounting) {
-    window.addEventListener("storage", syncStorage);
-    mounting = Promise.all([
-      local.mount(MOTION_STORAGE_MIGRATION_KEYS.local.static),
-      session.mount(MOTION_STORAGE_MIGRATION_KEYS.session.static),
-    ]).then(() => {});
-  }
-  return mounting;
+export function mountMotionStorage(
+  bridge?: UniversalHostBridge,
+  watch?: WatchStorage,
+): Promise<void> {
+  if (!bridge && mounted) return mounted.ready;
+  return startMotionStorage(bridge, watch).ready;
 }
 
-export function unmountMotionStorage(): void {
-  window.removeEventListener("storage", syncStorage);
-  local.unmount();
-  session.unmount();
-  mounting = undefined;
+export function startMotionStorage(bridge?: UniversalHostBridge, watch?: WatchStorage) {
+  void mounted?.unmount();
+  let unmounting: Promise<void> | undefined;
+  const current: MountingStorage = {
+    bridge,
+    ready: Promise.resolve(),
+    isCurrent: () => mounted === current,
+    unmount() {
+      if (unmounting) return unmounting;
+      mounted = undefined;
+      current.stopWatching?.();
+      const writes = [...(local.unmount() ?? []), ...(session.unmount() ?? [])];
+      if (writes.length) {
+        const pending = Promise.allSettled(writes).then(() => {
+          if (draining === pending) draining = undefined;
+        });
+        draining = pending;
+      }
+      return (unmounting = draining ?? Promise.resolve());
+    },
+  };
+  mounted = current;
+  current.ready = draining ? draining.then(hydrate) : hydrate();
+  return current;
+
+  async function hydrate() {
+    if (!current.isCurrent()) return;
+    const client = bridge && createShellSdk(bridge, []).storage;
+    local.mount(client);
+    session.mount(client);
+    if (watch) {
+      current.stopWatching = watch((area, key, value) => {
+        (area === "local" ? local : session).syncLegacyValue(key, value);
+      });
+    } else if (!bridge) {
+      window.addEventListener("storage", syncStorage);
+      current.stopWatching = () => window.removeEventListener("storage", syncStorage);
+    }
+    await Promise.all([
+      ...MOTION_STORAGE_MIGRATION_KEYS.local.static.map(local.load),
+      ...MOTION_STORAGE_MIGRATION_KEYS.session.static.map(session.load),
+    ]);
+    if (current.isCurrent() && bridge) {
+      for (const listener of hydrationListeners) listener();
+    }
+  }
+}
+
+export function unmountMotionStorage(bridge?: UniversalHostBridge): Promise<void> {
+  if (mounted && (!bridge || mounted.bridge === bridge)) return mounted.unmount();
+  return draining ?? Promise.resolve();
 }
 
 export async function prehydrateMotionRoute(projectId?: string | null, sessionId?: string | null) {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act } from "react";
 import type { MountHandle } from "@opendesignai/contracts";
-import { validateManifest } from "@opendesignai/contracts";
+import { hostOk, validateManifest } from "@opendesignai/contracts";
 import { createFakeHost } from "@opendesignai/contracts/testing";
 import { isBrowserObservabilityEnabled } from "@openmotion/observability/browser";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +26,8 @@ import {
 } from "../utils/workspaceHistory";
 import { mount } from "./App";
 import { campaignsEnabled, setCampaignsEnabled } from "./campaign";
+import { motionLocalStorage, usesShellStorage } from "./storage";
+import { HOME_DRAFT_STORAGE_KEY } from "./storageKeys";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -55,6 +57,69 @@ it("declares a mountable Motion product and gateway-reserved names are unavailab
   expect(validateManifest(manifest)).toEqual([]);
   for (const name of ["auth", "mcp", "motion-api"]) {
     expect(validateManifest({ ...manifest, name })).not.toEqual([]);
+  }
+});
+
+it.each([false, true])("waits for host storage before rendering (unmounted: %s)", async (stop) => {
+  history.replaceState(null, "", "/motion");
+  const container = document.body.appendChild(document.createElement("div"));
+  const pending = Promise.withResolvers<ReturnType<typeof hostOk<{ value: null }>>>();
+  const host = createFakeHost({
+    product: "motion",
+    handlers: { "storage@1": { get: () => pending.promise } },
+  });
+  const handle = mount(container, host.context());
+  try {
+    await act(async () => {});
+    expect(container.childElementCount).toBe(0);
+    if (stop) await handle.unmount();
+    await act(async () => pending.resolve(hostOk({ value: null })));
+    expect(container.childElementCount).toBe(stop ? 0 : 1);
+  } finally {
+    pending.resolve(hostOk({ value: null }));
+    await act(async () => handle.unmount());
+    container.remove();
+  }
+});
+
+it("keeps only the latest overlapping mount and reuses its unmount promise", async () => {
+  history.replaceState(null, "", "/motion");
+  for (const sameBridge of [true, false]) {
+    const firstContainer = document.body.appendChild(document.createElement("div"));
+    const nextContainer = document.body.appendChild(document.createElement("div"));
+    const pending = Promise.withResolvers<ReturnType<typeof hostOk<{ value: null }>>>();
+    const firstHost = createFakeHost({
+      product: "motion",
+      handlers: { "storage@1": { get: () => pending.promise } },
+    });
+    const nextHost = sameBridge ? firstHost : createFakeHost({ product: "motion" });
+    const first = mount(firstContainer, firstHost.context());
+    await act(async () => {});
+    const next = mount(nextContainer, nextHost.context());
+    try {
+      if (sameBridge) await act(async () => first.unmount());
+      await act(async () => pending.resolve(hostOk({ value: null })));
+      expect.soft(firstContainer.childElementCount).toBe(0);
+      expect.soft(nextContainer.childElementCount).toBe(1);
+      if (!sameBridge) await act(async () => first.unmount());
+      expect.soft(usesShellStorage()).toBe(true);
+      await motionLocalStorage.setItem(HOME_DRAFT_STORAGE_KEY, "host draft");
+      expect.soft(safeLocalStorage()?.getItem(HOME_DRAFT_STORAGE_KEY)).toBeNull();
+      await act(async () => {
+        const unmounting = next.unmount();
+        expect.soft(next.unmount()).toBe(unmounting);
+        await unmounting;
+      });
+    } finally {
+      pending.resolve(hostOk({ value: null }));
+      await act(async () => {
+        await first.unmount();
+        await next.unmount();
+      });
+      firstContainer.remove();
+      nextContainer.remove();
+      safeLocalStorage()?.removeItem(HOME_DRAFT_STORAGE_KEY);
+    }
   }
 });
 
