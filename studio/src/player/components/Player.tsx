@@ -733,6 +733,7 @@ const SameOriginPlayer = forwardRef<HTMLIFrameElement, PlayerProps>(
           <div
             className="absolute inset-0 z-40 flex items-center justify-center bg-black/90 px-6 text-center"
             data-hyperframes-ignore=""
+            data-preview-recovery={(trackAssets && !inert) || undefined}
             data-testid="composition-preview-error"
           >
             <div className="max-w-sm">
