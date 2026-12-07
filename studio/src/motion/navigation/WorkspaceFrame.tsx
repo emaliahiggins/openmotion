@@ -1267,7 +1267,7 @@ function WorkspaceFrameInner({
               pendingRevision={autoResumeRetry}
             />
           )}
-          <div className="motion-workspace" data-od-content="" tabIndex={-1}>
+          <section className="motion-workspace" data-od-content="" tabIndex={-1}>
             {isRoutePending && (
               <div className="motion-route-progress" role="progressbar" aria-hidden="true" />
             )}
@@ -1367,7 +1367,7 @@ function WorkspaceFrameInner({
               selectAssetRoute={selectAssetRoute}
             />
             <OverlayLayer {...overlaySharedProps} placement="in-workspace" />
-          </div>
+          </section>
         </div>
       </Dialog.Root>
       <OverlayLayer {...overlaySharedProps} placement="portal" />
