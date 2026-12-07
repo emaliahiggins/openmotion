@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { findBrowserGlobals } from "../scripts/boundary/ssr-browser-globals.mjs";
+import { findBrowserGlobals } from "./ssr-browser-globals.mjs";
 
 function fixture(t, files, allowlist) {
   const root = mkdtempSync(join(tmpdir(), "motion-ssr-"));

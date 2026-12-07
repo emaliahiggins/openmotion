@@ -134,7 +134,7 @@
     "extra": [
       {
         "id": "ssr-browser-globals",
-        "run": "node --test tests/ssr-browser-globals.test.mjs && node scripts/boundary/ssr-browser-globals.mjs \"$HARNESS_BASE_REF\"",
+        "run": "node --test scripts/boundary/ssr-browser-globals.test.mjs && node scripts/boundary/ssr-browser-globals.mjs \"$HARNESS_BASE_REF\"",
         "quick": true
       },
       {
