@@ -678,9 +678,23 @@ it.each([
   },
   {
     status: 403,
-    code: 'FORBIDDEN',
-    error: "Workspace role 'viewer' or higher is required",
+    code: 'WORKSPACE_FORBIDDEN',
+    error: 'No active workspace membership found.',
     heading: '你没有权限打开此项目',
+    action: '重试',
+  },
+  {
+    status: 403,
+    code: 'INSUFFICIENT_SCOPE',
+    error: "Missing required scope 'projects:read'",
+    heading: '你没有权限打开此项目',
+    action: '重试',
+  },
+  {
+    status: 403,
+    code: 'FORBIDDEN',
+    error: 'Cross-origin cookie mutation blocked (CSRF Origin check failed)',
+    heading: '无法打开项目',
     action: '重试',
   },
   {
@@ -690,7 +704,7 @@ it.each([
     heading: '无法打开项目',
     action: '重试',
   },
-])('shows localized project-open recovery for HTTP $status', async ({ status, code, error, heading, action }) => {
+])('shows localized project-open recovery for HTTP $status $code', async ({ status, code, error, heading, action }) => {
   const projectUuid = '96d90a40-7393-4041-8aa0-4752f676fadc';
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (String(url).includes('/preview/open')) {
@@ -715,6 +729,12 @@ it.each([
     expect(recovery?.textContent).toContain(action);
     expect(container.textContent).not.toContain(error);
     expect(container.querySelector('[data-viewer-project]')).toBeNull();
+    if (status === 403) {
+      const details = recovery?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
+      expect(details).not.toBeNull();
+      act(() => details?.click());
+      expect(recovery?.querySelector('pre')?.textContent).toBe(error);
+    }
   } finally {
     act(() => root.unmount());
     container.remove();
