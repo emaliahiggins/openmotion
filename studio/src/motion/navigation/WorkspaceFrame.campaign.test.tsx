@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import type { MountHandle } from "@opendesignai/contracts";
 import { createFakeHost } from "@opendesignai/contracts/testing";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -14,12 +13,11 @@ vi.mock("../campaign", async (load) => ({
   Magi2LaunchModal: welcome,
 }));
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
 let element: HTMLDivElement;
-let handle: MountHandle | undefined;
+let handle: ReturnType<typeof mount> | undefined;
 
 beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   element = document.createElement("div");
   document.body.append(element);
   setCachedCloudDisklessMode(false);
@@ -51,6 +49,8 @@ it.each([
       host.context(),
       basePath === "/"
         ? {
+            rootOptions: {},
+            overlay: null,
             wrapRoot: (app) => (
               <StandaloneSlotsContext.Provider value={{ magi2Modal: welcome }}>
                 {app}
