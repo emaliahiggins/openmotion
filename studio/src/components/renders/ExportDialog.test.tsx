@@ -62,3 +62,25 @@ it("traps focus without locking host scrolling when mounted, and keeps the stand
   expect(panel()).not.toBeNull();
   expect(hostDocumentState().body).not.toBe(unlocked.body);
 });
+
+it("dismisses Export from its tabs without forwarding editor shortcuts to the host", async () => {
+  const hosted = mountHostedMotion(<HeaderExport />);
+  const trigger = await openFrom(hosted.el);
+  const hostKey = vi.fn();
+  const tab = panel()!.querySelector<HTMLElement>('[role="tab"]')!;
+
+  window.addEventListener("keydown", hostKey);
+  try {
+    act(() => tab.focus());
+    for (const key of [" ", "Escape"]) {
+      act(() => tab.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+    }
+    await settleOverlays();
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(hostKey).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener("keydown", hostKey);
+    await hosted.unmount();
+  }
+});

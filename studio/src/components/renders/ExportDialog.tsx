@@ -33,7 +33,13 @@ export function ExportDialog({ open, onOpenChange, triggerRef }: {
           <Popover.Title className="text-step-14 font-semibold">{t("Export")}</Popover.Title>
           <Popover.Close render={<IconButton aria-label={t("Close")} icon={<RemixIcon name="close-line" size={16} />} />} />
         </div>
-        <Tabs defaultValue="file" className="flex min-h-0 flex-1 flex-col overflow-hidden" onKeyDown={event => event.stopPropagation()}>
+        <Tabs
+          defaultValue="file"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") event.stopPropagation();
+          }}
+        >
           <TabsList aria-label={t("Export method")} className="mx-3 mb-3 flex shrink-0">
             <Tab value="file" className="flex-1 gap-1.5"><RemixIcon name="download-2-line" size={14} />{t("Video")}</Tab>
             <Tab value="captions" onPointerEnter={() => void warmModule(loadCaptionExport)} onFocus={() => void warmModule(loadCaptionExport)} className="flex-1 gap-1.5"><RemixIcon name="closed-captioning-line" size={14} />{t("Captions")}</Tab>
