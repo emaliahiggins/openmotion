@@ -16,23 +16,14 @@ import { reportLeaderboardRegionChange } from "./gameTracking";
 
 const dispatchVisibility = document.dispatchEvent.bind(document);
 
-vi.mock("../motion/shell/tracking", async (original) => {
+vi.mock(import("../motion/shell/tracking"), async (original) => {
   const trackMotion = vi.fn(async () => "queued");
   return {
-    ...(await original<typeof import("../motion/shell/tracking")>()),
+    ...(await original()),
     trackMotion,
     send: trackMotion,
   };
 });
-vi.mock("@/shell/i18n", () => ({
-  useI18n: () => ({
-    t: (text: string, values?: Record<string, string | number>) =>
-      values
-        ? text.replace(/\{(\w+)\}/g, (match, key) => (key in values ? String(values[key]) : match))
-        : text,
-    locale: "en",
-  }),
-}));
 
 const externalGame = (id: string, url: string): GameCard => ({
   id,

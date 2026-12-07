@@ -9,6 +9,7 @@ import {
   listedFiles,
   occurrences,
   relativeModulePath,
+  testPattern,
 } from "./policy.ts";
 import { resolvedModuleSites, studioModuleResolver } from "./references.ts";
 
@@ -28,14 +29,10 @@ async function gameImportReferences(root: string) {
     "production",
   );
   const resolveModule = studioModuleResolver(config);
-  const studioAliases = config.resolve.alias.filter(({ replacement }) => {
-    const relative = path.relative(root, replacement);
-    return relative === "" || relative === "studio" || relative.startsWith("studio/");
-  });
   const resolve: typeof resolveModule = async (file, reference) => {
     if (reference.kind === "glob") return resolveModule(file, reference);
     const { specifier } = reference;
-    const alias = studioAliases.some(({ find }) =>
+    const alias = config.resolve.alias.some(({ find }) =>
       typeof find === "string"
         ? specifier === find || specifier.startsWith(find + "/")
         : find.test(specifier),
@@ -55,31 +52,34 @@ async function gameImportReferences(root: string) {
   };
   const paths = new Map<string, string>();
   const imports: { from: string; to: string; line: number }[] = [];
-  const deepImports: typeof imports = [];
+  const problems: string[] = [];
   for (const from of files) {
     if (!/\.(?:[cm]?[jt]sx?|css)$/.test(from)) continue;
     const file = path.join(root, from);
     if (!statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
     const game = from.startsWith(gameSourcePrefix);
+    const studio = from.startsWith("studio/src/") || from.startsWith("packages/motion/src/");
     for (const site of await resolvedModuleSites(file, resolve)) {
+      if (site.incomplete && studio && (site.usage !== "asset" || game || !testPattern.test(from)))
+        problems.push(
+          `${from}:${site.line}: Use a statically resolvable import or asset path so the Game boundary can check it.`,
+        );
       for (const target of site.targets) {
         const to = relativeModulePath(root, paths, target);
         const inside = to.startsWith(gameSourcePrefix);
         const reference = { from, to, line: site.line };
         if (game && !inside && to.startsWith("studio/src/")) imports.push(reference);
-        if (!game && inside && to !== gameSourcePrefix + "index.ts") deepImports.push(reference);
+        if (!game && inside && to !== gameSourcePrefix + "index.ts")
+          problems.push(`${from}:${site.line}: Import ${to} through ${gameSourcePrefix}index.ts.`);
       }
     }
   }
-  return { imports, deepImports };
+  return { imports, problems };
 }
 
 export async function gameBoundaryProblems(root: string) {
-  const { imports, deepImports } = await gameImportReferences(root);
+  const { imports, problems } = await gameImportReferences(root);
   const budget = occurrences(listedFiles(root, gameImportBaselineFile));
-  const problems = deepImports.map(
-    ({ from, to, line }) => `${from}:${line}: Import ${to} through ${gameSourcePrefix}index.ts.`,
-  );
   for (const { from, to, line } of imports) {
     if (!consume(budget, `${from}\t${to}`))
       problems.push(`${from}:${line}: Game import of ${to} exceeds ${gameImportBaselineFile}.`);

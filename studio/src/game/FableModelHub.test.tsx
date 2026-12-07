@@ -23,15 +23,15 @@ import { findModelHub } from "../motion/modelHubs";
 
 const dispatchVisibility = document.dispatchEvent.bind(document);
 
-vi.mock("../motion/sessionSdk", async (original) => ({
-  ...(await original<typeof import("../motion/sessionSdk")>()),
+vi.mock(import("../motion/sessionSdk"), async (original) => ({
+  ...(await original()),
   useAccountSummary: () => ({ account: { state: "signed-out" }, error: false }),
 }));
 
 const trackedEvents: Array<{ event: string; properties: Record<string, unknown> }> = [];
 
-vi.mock("../motion/shell/reporting", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../motion/shell/reporting")>();
+vi.mock(import("../motion/shell/reporting"), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
     send: (event: string, properties: Record<string, unknown>) => {
