@@ -2,7 +2,7 @@ import { Button } from 'open-design-ui/button';
 import { IconButton } from 'open-design-ui/icon-button';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { gameGenres, gameSettings, gameStyles, type GameCard, type GameCreated, type GameGenre, type GameSetting, type GameStyle } from '../../../../shared/game-contract';
+import { gameCatalogGenre, gameGenres, gameSettings, gameStyles, type GameCard, type GameCreated, type GameGenre, type GameSetting, type GameStyle } from '../../../../shared/game-contract';
 import { preservePresentation } from '../../../../shared/workspace-url';
 import { StudioToastViewport } from '../../components/StudioToastViewport';
 import { Popover } from '../../components/ui/Popover';
@@ -36,6 +36,7 @@ import {
   genreCovers,
   genreFigures,
   genreLabels,
+  catalogGenreLabels,
   genrePlaceholders,
   getRuntimeGamePlayOrigin,
   isCrossOriginPlayableUrl,
@@ -128,6 +129,7 @@ export function GameStudio({
   const deferredRef = useRef(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<MarketCategory>('all');
+  const [tag, setTag] = useState('');
   const [sort, setSort] = useState<MarketSort>('relevance');
   const [launchModal, setLaunchModal] = useState<GameAgentLaunchTarget | null>(null);
 
@@ -315,14 +317,15 @@ export function GameStudio({
   const openedTitle = opened ? (opened.i18n?.[locale]?.title ?? opened.title) : null;
   useRouteDocumentTitle(openedTitle ? `${openedTitle} · ${t('Game Studio')} — OpenDesign` : `${t('Game Studio')} — OpenDesign`);
   const published = useMemo(() => all.filter(game => game.source !== 'mine' && game.status === 'published'), [all]);
+  const taggedPublished = useMemo(() => tag ? published.filter(game => game.tagIds?.includes(tag)) : published, [published, tag]);
   const mine = useMemo(() => games.filter(game => game.source === 'mine').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [games]);
   const marketCategory = category === 'mine' && !cloudHostedGames ? 'all' : category;
   const searchOutcome = useMemo(() => {
     const scoped = marketCategory === 'mine' ? mine
-      : marketCategory === 'all' ? published
-        : published.filter(game => marketCategory === 'top-earning' ? isTopEarningGame(game)
-          : marketCategory === 'portrait' ? game.orientation === 'portrait' : game.genre === marketCategory);
-    const result = searchGamesWithFallback(scoped, published, query, {
+      : marketCategory === 'all' ? taggedPublished
+        : taggedPublished.filter(game => marketCategory === 'top-earning' ? isTopEarningGame(game)
+          : marketCategory === 'portrait' ? game.orientation === 'portrait' : gameCatalogGenre(game) === marketCategory);
+    const result = searchGamesWithFallback(scoped, taggedPublished, query, {
       locale, t, isFilteredCategory: marketCategory !== 'all' && marketCategory !== 'mine',
     });
     const matches = marketCategory === 'mine' ? result.matches
@@ -330,7 +333,7 @@ export function GameStudio({
         : sort === 'newest' ? [...result.matches].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
           : query.trim() ? result.matches : interleavePortrait(result.matches);
     return { ...result, matches };
-  }, [published, mine, marketCategory, query, sort, t, locale]);
+  }, [taggedPublished, mine, marketCategory, query, sort, t, locale]);
 
   // Report settled search queries (debounced 400ms, never per keystroke) for #supply zero-result analytics.
   const lastReportedSearch = useRef<string>('');
@@ -574,21 +577,24 @@ export function GameStudio({
         <h2 className="om-title om-game-explore-title">{t('Explore templates')}</h2>
         <GameMarketBar
           published={published}
+          taggedPublished={taggedPublished}
           mine={cloudHostedGames ? mine : undefined}
           category={marketCategory}
           onCategoryChange={setCategory}
+          tag={tag}
+          onTagChange={setTag}
           query={query}
           onQueryChange={setQuery}
           sort={sort}
           onSortChange={setSort}
           onRandom={() => {
-            const game = published[Math.floor(Math.random() * published.length)];
+            const game = taggedPublished[Math.floor(Math.random() * taggedPublished.length)];
             if (game) open(game);
           }}
           scrollRoot={root}
         />
         {cloudHostedGames && offline && <p className="om-muted om-game-note">{t('Showing the built-in games. Your games appear once the local game service is running.')}</p>}
-        {onOpenModelHub && marketCategory === 'all' && !query.trim() && (
+        {onOpenModelHub && marketCategory === 'all' && !tag && !query.trim() && (
           <FableCollectionSpotlight
             variant="banner"
             onImpression={reportGameFableBannerView}
@@ -676,7 +682,7 @@ export function useGameTitle() {
   return (game: GameCardWithMeta) => game.i18n?.[locale]?.title ? game.i18n[locale]!.title!
     : game.source === 'mine' && /^Make an original game in the spirit of "([^"]+)"/.test(game.title) ? t('Make one like this') + ' · ' + /"([^"]+)"/.exec(game.title)![1]
     : game.source === 'mine' && /\b(style|setting)\b|with multiplayer/.test(game.title)
-    ? [game.setting && t(settingLabels[game.setting] ?? game.setting), game.style && t(styleLabels[game.style] ?? game.style), t(genreLabels[game.genre] ?? game.genre), game.multiplayer && t('Multiplayer')].filter(Boolean).join(' · ')
+    ? [game.setting && t(settingLabels[game.setting] ?? game.setting), game.style && t(styleLabels[game.style] ?? game.style), t(catalogGenreLabels[gameCatalogGenre(game)]), game.multiplayer && t('Multiplayer')].filter(Boolean).join(' · ')
     : game.title;
 }
 
@@ -890,7 +896,7 @@ function GameProject({
         {status && <p className="om-game-status-line" data-tone={game.status}>{game.status === 'building' && <RemixIcon name="loader-4-line" size={14} />}{t(status)}</p>}
         {(gameTitle(game) === game.title || game.i18n?.[locale]?.title) && <p>{localized(game, 'description', locale)}</p>}
         <dl className="om-game-facts">
-          <div><dt>{t('Genre')}</dt><dd>{t(genreLabels[game.genre] ?? game.genre)}</dd></div>
+          <div><dt>{t('Genre')}</dt><dd>{t(catalogGenreLabels[gameCatalogGenre(game)])}</dd></div>
           {game.style && <div><dt>{t('Style')}</dt><dd>{t(styleLabels[game.style] ?? game.style)}</dd></div>}
           {game.setting && <div><dt>{t('Setting')}</dt><dd>{t(settingLabels[game.setting] ?? game.setting)}</dd></div>}
           <div><dt>{t('Players')}</dt><dd>{game.multiplayer ? t('{count} players', { count: game.maxPlayers }) : t('Single player')}</dd></div>

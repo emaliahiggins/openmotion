@@ -85,6 +85,35 @@ describe('Game Studio market', () => {
     expect(document.querySelector(`[data-game-id="${portrait.id}"] .om-game-tile-meta`)?.textContent).toContain('1,200');
   });
 
+  it('uses imported catalog genres and intersects them with the selected tag', async () => {
+    const arcade = { ...railway, id: 'test-arcade', genre: 'casual', genreId: 'arcade', tagIds: ['platform-wechat'] } satisfies GameCardWithMeta;
+    const cooking = { ...railway, id: 'test-cooking', genre: 'casual', genreId: 'simulation', tagIds: ['platform-douyin'] } satisfies GameCardWithMeta;
+    fetchMock.mockImplementation(async (input: string) => input === '/motion-api/games'
+      ? Response.json({ games: [...catalog, arcade, cooking] })
+      : Response.json({}, { status: 404 }));
+    await mount();
+    expect(count('arcade')).toBe(1);
+    expect(count('simulation')).toBe(1);
+    const genreCounts = [...gameGenres, 'arcade', 'simulation'].map(count);
+    expect(genreCounts.reduce((sum, value) => sum + value, 0)).toBe(count('all'));
+    await click(tab('arcade'));
+    expect(tiles()).toEqual([arcade.id]);
+
+    const select = document.querySelector<HTMLSelectElement>('select[aria-label="Game tags"]')!;
+    expect([...select.options].map(option => option.text)).toContain('WeChat Mini Games');
+    await act(async () => {
+      select.value = 'platform-douyin';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(count('arcade')).toBe(0);
+    expect(tiles()).toEqual([]);
+    await click(tab('all'));
+    expect(count('all')).toBe(1);
+    expect(tiles()).toEqual([cooking.id]);
+    await enterQuery(arcade.id);
+    expect(tiles()).not.toContain(arcade.id);
+  });
+
   it('exposes My games only behind the cloudHostedGames flag', async () => {
     setCloudFeatureOverridesForTest({ gameStudio: true, cloudHostedGames: true });
     await mount();

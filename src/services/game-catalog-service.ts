@@ -5,6 +5,8 @@ import {
   compareGameCatalogOrder,
   GAME_BUNDLE_OBJECT_PREFIX,
   GAME_TEMPLATE_ID_PATTERN,
+  gameCatalogGenre,
+  gameCatalogGenres,
   gameGenres,
   gameSettings,
   gameStyles,
@@ -14,6 +16,7 @@ import {
   WITHDRAWN_GAME_TEMPLATES,
   type GameCard,
   type GameCatalog,
+  type GameCatalogGenre,
   type GameGenre,
   type GameKitSummary,
   type GameSetting,
@@ -30,6 +33,8 @@ export type GameKitId = typeof GAME_KIT_IDS[number];
 
 const GAME_ID_RE = GAME_TEMPLATE_ID_PATTERN;
 const SHA256_RE = /^[a-f0-9]{64}$/;
+const GAME_TAG_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const catalogGenreIds = new Set<string>(gameCatalogGenres);
 // The original Stickman Race archive stalls at 15% in a local preview.
 const BROKEN_STICKMAN_BUNDLE = '0f6952935d1091ead7f32635441eed661f52a6aa29f43cde5cee369d9bbbb34f';
 const MAX_KIT_TEXT_BYTES = 512 * 1024;
@@ -105,6 +110,8 @@ interface RawGameJson {
   dislikes?: number;
   controls?: string;
   tags?: string[];
+  genreId?: string;
+  tagIds?: string[];
   i18n?: Record<string, { title?: string; description?: string; controls?: string }>;
   createdAt?: string;
   updatedAt?: string;
@@ -351,6 +358,12 @@ export class GameCatalogService {
       const tags = Array.isArray(raw.tags)
         ? raw.tags.filter((tag): tag is string => typeof tag === 'string' && tag.trim().length > 0)
         : undefined;
+      const genreId = typeof raw.genreId === 'string' && catalogGenreIds.has(raw.genreId)
+        ? raw.genreId as GameCatalogGenre
+        : undefined;
+      const tagIds = Array.isArray(raw.tagIds)
+        ? [...new Set(raw.tagIds.filter(id => typeof id === 'string' && id.length <= 64 && GAME_TAG_ID_RE.test(id)))]
+        : [];
       const topEarning = isTopEarningGameTags(tags);
       if (topEarning) topEarningCount += 1;
 
@@ -383,6 +396,8 @@ export class GameCatalogService {
         controls: typeof raw.controls === 'string' ? raw.controls : '',
         ...(raw.i18n && typeof raw.i18n === 'object' ? { i18n: raw.i18n } : {}),
         ...(tags && tags.length > 0 ? { tags } : {}),
+        ...(genreId ? { genreId } : {}),
+        ...(tagIds.length > 0 ? { tagIds } : {}),
         createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '2026-11-25T00:00:00.000Z',
         updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '2026-11-25T00:00:00.000Z',
       };
@@ -440,19 +455,17 @@ export class GameCatalogService {
     const setting = options.setting?.trim().toLowerCase();
     const orientation = options.orientation?.trim().toLowerCase();
     const tagFilter = options.tag?.trim().toLowerCase();
-    const requireTopEarning =
-      options.topEarning === true || tagFilter === TOP_EARNING_GAME_TAG.toLowerCase();
+    const topEarningTag = tagFilter === TOP_EARNING_GAME_TAG.toLowerCase();
+    const requireTopEarning = options.topEarning === true || topEarningTag;
 
     const filtered = snapshot.records.filter(({ card }) => {
-      if (genre && genre !== 'all' && card.genre !== genre) return false;
+      if (genre && genre !== 'all' && gameCatalogGenre(card) !== genre) return false;
       if (style && style !== 'all' && card.style !== style) return false;
       if (setting && setting !== 'all' && card.setting !== setting) return false;
       if (orientation && orientation !== 'all' && card.orientation !== orientation) return false;
       if (requireTopEarning && !card.topEarning) return false;
-      if (tagFilter && !requireTopEarning) {
-        const hasTag = (card.tags ?? []).some((t) => t.trim().toLowerCase() === tagFilter);
-        if (!hasTag) return false;
-      }
+      if (tagFilter && !topEarningTag && !card.tagIds?.includes(tagFilter)
+        && !card.tags?.some(tag => tag.trim().toLowerCase() === tagFilter)) return false;
       if (searchQuery) {
         const zh = card.i18n?.['zh-CN'];
         const haystack = [
@@ -463,6 +476,8 @@ export class GameCatalogService {
           card.style ?? '',
           card.setting ?? '',
           ...(card.tags ?? []),
+          ...(card.tagIds ?? []),
+          card.genreId ?? '',
           zh?.title ?? '',
           zh?.description ?? '',
         ]

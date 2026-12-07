@@ -1,4 +1,4 @@
-import { CURATED_TOP_EARNING_ORDER, TOP_EARNING_GAME_TAG, compareGameCatalogOrder, gameGenres, gameSettings, gameStyles, isListedGameTemplate, isTopEarningGameTags, type GameBrief, type GameCard, type GameCatalog, type GameCreated, type GameGenre, type GameSetting, type GameStyle, type GameTrailer, type GameHandoff } from '../../../../shared/game-contract';
+import { CURATED_TOP_EARNING_ORDER, TOP_EARNING_GAME_TAG, compareGameCatalogOrder, gameGenres, gameSettings, gameStyles, isListedGameTemplate, isTopEarningGameTags, type GameBrief, type GameCard, type GameCatalog, type GameCatalogGenre, type GameCreated, type GameGenre, type GameSetting, type GameStyle, type GameTrailer, type GameHandoff } from '../../../../shared/game-contract';
 import { motionApi } from '../useWorkspace';
 
 export type GameCardWithMeta = GameCard & {
@@ -33,6 +33,31 @@ export function isTopEarningGame(game: Pick<GameCardWithMeta, 'tags' | 'topEarni
 }
 
 export const genreLabels: Record<GameGenre, string> = { shooter: 'Shooter', platformer: 'Platformer', story: 'Visual novel', casual: 'Casual', racing: 'Racing', horror: 'Horror', strategy: 'Strategy' };
+
+export const catalogGenreLabels: Record<GameCatalogGenre, string> = {
+  ...genreLabels,
+  puzzle: 'Puzzle',
+  simulation: 'Simulation',
+  arcade: 'Arcade',
+  rpg: 'RPG',
+  roguelike: 'Roguelike',
+};
+
+const catalogTagLabels = new Map([
+  ['platform-wechat', 'WeChat Mini Games'],
+  ['platform-douyin', 'Douyin Mini Games'],
+  ['format-2d', '2D'],
+  ['format-3d', '3D'],
+  ['format-anime', 'Anime'],
+  ['format-portrait', 'Portrait'],
+  ['format-landscape', 'Landscape'],
+  ['mechanic-action-arcade', 'Arcade Drift & Dash'],
+  ...Object.entries(catalogGenreLabels).map(([id, label]) => ['genre-' + id, label] as const),
+]);
+
+export function catalogTagLabel(id: string): string {
+  return catalogTagLabels.get(id) ?? id;
+}
 export const styleLabels: Record<GameStyle, string> = { pixel: 'Pixel art', minimal: 'Minimalist', ascii: 'ASCII art', voxel: 'Voxel', anime: 'Anime', '3d': '3D' };
 export const settingLabels: Record<GameSetting, string> = { medieval: 'Medieval', cyberpunk: 'Cyberpunk', retro: 'Retro', modern: 'Modern', space: 'Outer space', fantasy: 'Fantasy' };
 /** Example briefs shown as the input placeholder for each genre. */

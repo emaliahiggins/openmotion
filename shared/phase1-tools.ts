@@ -10,7 +10,7 @@ import { cloudProjectArchiveTool, projectArchiveTool } from './project-archive.t
 import { projectManagementTool } from './project-management.ts';
 import { assetLibraryTool, workspaceAssetUseTool } from './asset-tools.ts';
 import { designTools } from './design-tools.ts';
-import { gameGenres, gameSettings, gameStyles } from './game-contract.ts';
+import { gameCatalogGenres, gameSettings, gameStyles } from './game-contract.ts';
 import { FREE_GAME_ASSET_ALL_PROVIDERS, GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH, GAME_ASSET_SEARCH_MAX_QUERY_LENGTH } from './model-catalog.ts';
 import { providerSetupEntries } from './workspace-url.ts';
 import { canvasPresets } from './composition-canvas.ts';
@@ -162,11 +162,11 @@ export const opendesignCatalogTool = {
     studio: { enum: ['game', 'design', 'motion'], description: 'Studio scope. Cloud P1 serves game; omit or pass "game".' },
     id: { type: 'string', pattern: gameCatalogIdPattern, description: 'Template ID (kind=templates), kit ID (kind=kits) or workflow section such as "game/start" (kind=workflows) for action=get.' },
     query: { type: 'string', maxLength: 200, description: 'Search keywords across id, title, description, tags and zh-CN translations (templates), or asset keywords such as tree, knight, dungeon tileset (models).' },
-    genre: { enum: [...gameGenres] },
+    genre: { enum: [...gameCatalogGenres] },
     style: { enum: [...gameStyles] },
     setting: { enum: [...gameSettings] },
     orientation: { enum: ['landscape', 'portrait'] },
-    tag: { type: 'string', maxLength: 64, description: 'Optional template tag filter (e.g. TOP赚钱).' },
+    tag: { type: 'string', maxLength: 64, description: 'Optional template tag or tag ID (e.g. TOP赚钱, platform-wechat).' },
     topEarning: { type: 'boolean', description: 'When true, filter templates strictly to curated TOP赚钱 entries.' },
     category: { enum: ['model', 'sprite', 'ui'], description: 'Optional asset category for kind=models_3d (model) or models_2d (sprite, ui).' },
     provider: { enum: [...FREE_GAME_ASSET_ALL_PROVIDERS], description: 'Optional single asset provider filter for kind=models_2d or models_3d.' },
@@ -189,11 +189,11 @@ export const legacyGameCatalogTools = [
       path: { type: 'string', minLength: 1, maxLength: 240, description: 'Optional kit-relative file path when action=get_kit.' },
       q: { type: 'string', maxLength: 200, description: 'Optional search keyword across id, title, description, tags, and zh-CN translations.' },
       query: { type: 'string', maxLength: 200, description: 'Alias of q.' },
-      genre: { enum: [...gameGenres] },
+      genre: { enum: [...gameCatalogGenres] },
       style: { enum: [...gameStyles] },
       setting: { enum: [...gameSettings] },
       orientation: { enum: ['landscape', 'portrait'] },
-      tag: { type: 'string', maxLength: 64, description: 'Optional tag filter (e.g. TOP赚钱).' },
+      tag: { type: 'string', maxLength: 64, description: 'Optional tag or tag ID filter (e.g. TOP赚钱, platform-wechat).' },
       topEarning: { type: 'boolean', description: 'When true, filter strictly to curated TOP赚钱 templates.' },
       offset: { type: 'integer', minimum: 0, maximum: 1000 },
       limit: { type: 'integer', minimum: 1, maximum: 300 },

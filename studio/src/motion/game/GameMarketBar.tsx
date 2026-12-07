@@ -1,21 +1,24 @@
 import { Button } from 'open-design-ui/button';
 import { IconButton } from 'open-design-ui/icon-button';
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { gameGenres, type GameGenre } from '../../../../shared/game-contract';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { gameCatalogGenre, gameCatalogGenres, gameGenres, type GameCatalogGenre } from '../../../../shared/game-contract';
 import { useI18n } from '../../i18n/I18n';
 import { RemixIcon } from '../../icons/RemixIcons';
-import { genreLabels, isTopEarningGame, type GameCardWithMeta } from './gameCatalog';
+import { catalogGenreLabels, catalogTagLabel, isTopEarningGame, type GameCardWithMeta } from './gameCatalog';
 
-export type MarketCategory = GameGenre | 'all' | 'leaderboard' | 'top-earning' | 'portrait' | 'mine';
+export type MarketCategory = GameCatalogGenre | 'all' | 'leaderboard' | 'top-earning' | 'portrait' | 'mine';
 export type MarketSort = 'relevance' | 'plays' | 'newest';
 
 export function GameMarketBar({
-  published, mine, category, onCategoryChange, query, onQueryChange, sort, onSortChange, onRandom, scrollRoot,
+  published, taggedPublished, mine, category, onCategoryChange, tag, onTagChange, query, onQueryChange, sort, onSortChange, onRandom, scrollRoot,
 }: {
   published: readonly GameCardWithMeta[];
+  taggedPublished: readonly GameCardWithMeta[];
   mine?: readonly GameCardWithMeta[];
   category: MarketCategory;
   onCategoryChange: (category: MarketCategory) => void;
+  tag: string;
+  onTagChange: (tag: string) => void;
   query: string;
   onQueryChange: (query: string) => void;
   sort: MarketSort;
@@ -40,13 +43,18 @@ export function GameMarketBar({
   const [overflow, setOverflow] = useState({ start: false, end: false });
   // As in OpenGame, searching or sorting from the Leaderboards tab goes back to All games.
   const leaveLeaderboards = () => { if (category === 'leaderboard') onCategoryChange('all'); };
+  const availableTags = useMemo(() => [...new Set(published.flatMap(game => game.tagIds ?? []))].sort(), [published]);
+  const genres = useMemo(() => {
+    const present = new Set(published.map(gameCatalogGenre));
+    return gameCatalogGenres.filter(id => gameGenres.some(genre => genre === id) || present.has(id));
+  }, [published]);
   const tabs: { id: MarketCategory; label: string; count?: number }[] = [
-    { id: 'all', label: 'All games', count: published.length },
+    { id: 'all', label: 'All games', count: taggedPublished.length },
     { id: 'leaderboard', label: 'Leaderboards' },
-    { id: 'top-earning', label: 'Top Earning', count: published.filter(isTopEarningGame).length },
+    { id: 'top-earning', label: 'Top Earning', count: taggedPublished.filter(isTopEarningGame).length },
     ...(mine ? [{ id: 'mine' as const, label: 'My games', count: mine.length }] : []),
-    ...gameGenres.map(id => ({ id, label: genreLabels[id], count: published.filter(game => game.genre === id).length })),
-    { id: 'portrait', label: 'Playable ads', count: published.filter(game => game.orientation === 'portrait').length },
+    ...genres.map(id => ({ id, label: catalogGenreLabels[id], count: taggedPublished.filter(game => gameCatalogGenre(game) === id).length })),
+    { id: 'portrait', label: 'Playable ads', count: taggedPublished.filter(game => game.orientation === 'portrait').length },
   ];
 
   useEffect(() => {
@@ -73,7 +81,7 @@ export function GameMarketBar({
     observer.observe(element);
     for (const tab of element.children) observer.observe(tab);
     return () => observer.disconnect();
-  }, [mine !== undefined]);
+  }, [genres, mine !== undefined]);
 
   return <>
     <div ref={sentinel} className="om-game-market-sentinel" aria-hidden="true" />
@@ -113,7 +121,13 @@ export function GameMarketBar({
             <option value="newest">{t('Newest')}</option>
           </select>
         </label>}
-        <Button variant="plain" type="button" className="om-game-random" disabled={!published.length} onClick={onRandom}>
+        {category !== 'mine' && availableTags.length > 0 && <label className="om-field om-game-sort">
+          <select value={tag} aria-label={t('Game tags')} onChange={event => { onTagChange(event.target.value); leaveLeaderboards(); }}>
+            <option value="">{t('All tags')}</option>
+            {availableTags.map(id => <option key={id} value={id}>{t(catalogTagLabel(id))}</option>)}
+          </select>
+        </label>}
+        <Button variant="plain" type="button" className="om-game-random" disabled={!taggedPublished.length} onClick={onRandom}>
           <RemixIcon name="sparkling-fill" size={14} />
           <span>{t('Play a random game')}</span>
         </Button>

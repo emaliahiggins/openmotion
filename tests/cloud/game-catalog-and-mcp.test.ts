@@ -256,6 +256,33 @@ function createMockAssetFetcher(calls: string[]): typeof fetch {
 }
 
 describe('OpenGame Stage 1 — Official Templates, 4 Kits, Blacklist & Public Guest HTTP API', () => {
+  it('exposes and filters imported genre and tag IDs while preserving the legacy genre', async () => {
+    const { app } = await createMockApiFixture();
+
+    const detail = await app.request('/motion-api/games/stickman-race');
+    assert.equal(detail.status, 200);
+    const { game } = await detail.json();
+    assert.equal(game.genre, 'casual');
+    assert.equal(game.genreId, 'arcade');
+    assert.ok(game.tagIds.includes('platform-wechat'));
+
+    const list = async (query: string) => {
+      const res = await app.request(`/motion-api/games?${query}`);
+      assert.equal(res.status, 200);
+      return res.json();
+    };
+    const wechat = await list('tag=platform-wechat');
+    assert.equal(wechat.total, 101);
+    assert.ok(wechat.games.every((card: { tagIds?: string[] }) => card.tagIds?.includes('platform-wechat')));
+    assert.equal((await list('tag=FORMAT-PORTRAIT')).total, 61);
+    assert.equal((await list('q=platform-wechat')).total, 101);
+    const arcade = await list('genre=arcade&tag=platform-wechat');
+    assert.equal(arcade.total, 4);
+    assert.ok(arcade.games.some((card: { id: string }) => card.id === 'stickman-race'));
+    assert.equal((await list('genre=casual&q=stickman-race')).total, 0);
+    assert.equal((await list('topEarning=true&tag=platform-wechat')).total, 0);
+  });
+
   it('serves 375 official templates, preserves TOP赚钱, and excludes the three withdrawn templates', async () => {
     const { app } = await createMockApiFixture({
       authMode: 'oidc',
@@ -473,6 +500,24 @@ describe('OpenGame Stage 1 — Cloud MCP Tools (opendesign_catalog + hidden open
     assert.notEqual(catListBody.result.isError, true);
     assert.equal(catListBody.result.structuredContent.total, 243);
     assert.equal(catListBody.result.structuredContent.templates.length, 10);
+
+    const importedRes = await mcpPost(
+      {
+        jsonrpc: '2.0',
+        id: 20,
+        method: 'tools/call',
+        params: { name: 'opendesign_catalog', arguments: { kind: 'templates', action: 'list', genre: 'arcade', tag: 'platform-wechat' } },
+      },
+      fullPat.token,
+      sid,
+    );
+    assert.equal(importedRes.status, 200);
+    const { result: imported } = await importedRes.json();
+    assert.notEqual(imported.isError, true);
+    assert.equal(imported.structuredContent.total, 4);
+    assert.ok(imported.structuredContent.templates.every(
+      (card: { genreId: string; tagIds: string[] }) => card.genreId === 'arcade' && card.tagIds.includes('platform-wechat'),
+    ));
 
     // 3. Call openmotion_game_catalog: get_template rejects withdrawn template
     const withdrawnRes = await mcpPost(
