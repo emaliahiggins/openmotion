@@ -12,10 +12,6 @@ import { mediaOrigin } from "./repository-media.ts";
 import { isLoopbackHost, validateStaticPlayOrigin } from "./opendesign-urls.ts";
 
 export { GAME_BUNDLE_OBJECT_PREFIX, isTopEarningGameTags };
-export {
-  assertDistinctCookielessPlayOrigin,
-  normalizeStaticPlayOrigin,
-} from "./opendesign-urls.ts";
 
 /**
  * Shared contract and pure utilities for OpenGame Stage 1 static playable hosting
