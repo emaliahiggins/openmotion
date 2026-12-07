@@ -16,7 +16,6 @@ import { usePreviewReadOnly } from "../editor/previewReadOnlyContext";
 import { useCompositionDimensions } from "../../hooks/useCompositionDimensions";
 import { useStudioPlaybackContext, useStudioShellContext } from "../../contexts/StudioContext";
 import { useDomEditSelectionContext } from "../../contexts/DomEditContext";
-import { usePlayerStore } from "../../player/store/playerStore";
 import type { BlockPreviewInfo } from "../sidebar/BlocksTab";
 import type { GestureRecordingState } from "../editor/GestureRecordControl";
 import type { ReactNode } from "react";
@@ -45,7 +44,6 @@ export function PreviewOverlays({
   const { captionEditMode, compositionLoading, isPlaying } = useStudioPlaybackContext();
   const compositionDimensions = useCompositionDimensions(previewIframeRef);
   const readOnly = usePreviewReadOnly();
-  const previewLoadError = usePlayerStore((state) => state.previewLoadError);
   const previewCaptionEditMode = captionEditMode && !readOnly;
 
   // Caption edit mode is entered automatically when captions are detected;
@@ -96,8 +94,6 @@ export function PreviewOverlays({
       </>
     );
   }
-
-  if (previewLoadError) return null;
 
   if (previewCaptionEditMode) {
     return (

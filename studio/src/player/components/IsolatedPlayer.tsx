@@ -396,7 +396,7 @@ export const IsolatedPlayer = forwardRef<HTMLIFrameElement, PlayerProps & { orig
             assetGeneration={tracksAssets ? assetReadinessGenRef : undefined}
           />
         )}
-        {error && !passive && <div data-testid="composition-preview-error" className="absolute inset-0 flex flex-col items-center justify-center bg-studio-surface text-center">
+        {error && !passive && <div data-testid="composition-preview-error" data-preview-recovery={(props.trackAssets && !props.inert) || undefined} className="absolute inset-0 flex flex-col items-center justify-center bg-studio-surface text-center">
           <p>{t(error)}</p>
           <Button variant="plain" onClick={() => {
             busyRetries.current = 0;
