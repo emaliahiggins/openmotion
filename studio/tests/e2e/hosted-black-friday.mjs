@@ -39,10 +39,14 @@ async function verifyCampaign(signedIn) {
     });
     const page = await context.newPage();
     await page.clock.install({ time: end - 60_000 });
-    await page.goto("/motion/explore");
-
     const modal = page.getByTestId("magi2-launch-modal-backdrop");
     const banner = page.getByRole("complementary", { name: "Black Friday campaign banner" });
+    await page.goto("/motion/editor");
+    await expect(banner).toBeVisible();
+    await page.clock.runFor(500);
+    await expect(modal).toHaveCount(0);
+
+    await page.goto("/motion/explore");
     const hero = page.getByRole("heading", { name: "Create Unlimited" });
     const heroClaim = page.getByRole("link", { name: "Claim 50% Off", exact: true });
     await expect(modal).toBeAttached();
