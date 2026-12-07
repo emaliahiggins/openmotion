@@ -3,9 +3,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSync, Visitor } from "rolldown/utils";
-import manifest from "@opendesignai/motion/open-design.json" with { type: "json" };
 import { assertBuiltCssScope } from "./check-built-css.mjs";
 import { assertNoBundledReact } from "./check-bundled-react.mjs";
+import manifest from "./open-design.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
 
 const dist =

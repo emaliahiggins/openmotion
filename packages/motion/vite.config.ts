@@ -7,6 +7,7 @@ import { defineConfig, type Plugin } from "vite";
 import { motionPackageGraph } from "../../scripts/boundary/motion-package-graph.ts";
 import { createStudioBrowserConfig } from "../../studio/vite.config.ts";
 import pkg from "./package.json" with { type: "json" };
+import { startupManifest } from "./startup.ts";
 
 const entry = fileURLToPath(new URL("./src/App.ts", import.meta.url));
 const peers = Object.keys(pkg.peerDependencies).map((peer) => new RegExp(`^${peer}(?:/|$)`));
@@ -69,6 +70,7 @@ export default defineConfig({
     ...shared.plugins,
     esmExternalRequirePlugin({ external: peers }),
     packageEntry(),
+    startupManifest(),
     motionPackageGraph(),
   ],
   worker: { plugins: () => [motionPackageGraph(true)] },
