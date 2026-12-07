@@ -134,6 +134,25 @@ test("bundled raster images and A/V assets ship as files", () => {
   }
 });
 
+test("the hosted entry ships its additional fonts as separate files", () => {
+  const entry = readOutput("App.js");
+  for (const font of [
+    "IBMPlexMono-Regular.woff2",
+    "instrument-serif-latin-400-normal.woff2",
+    "instrument-serif-latin-400-italic.woff2",
+  ]) {
+    assert.ok(files.includes(font), `missing font asset: ${font}`);
+    assert.ok(entry.includes(`${font}?no-inline`), `missing entry URL: ${font}`);
+  }
+  const styles = files
+    .filter((file) => file.endsWith(".css"))
+    .map(readOutput)
+    .find((css) => css.includes("OpenMotion Instrument Serif"));
+  assert.match(styles, /Copyright © 2017 IBM Corp\./u);
+  assert.match(styles, /Copyright 2022 The Instrument Serif Project Authors/u);
+  assert.match(styles, /SIL OPEN FONT LICENSE Version 1\.1/u);
+});
+
 test("the Explore startup manifest points to the emitted hero poster", () => {
   const url = new URL(pkg.exports["./explore-startup.json"], import.meta.url);
   const { poster, width, height } = JSON.parse(readFileSync(url, "utf8"));

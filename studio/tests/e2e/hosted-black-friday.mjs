@@ -47,6 +47,30 @@ async function verifyCampaign(signedIn) {
     const heroClaim = page.getByRole("link", { name: "Claim 50% Off", exact: true });
     await expect(modal).toBeAttached();
     await expect(modal).toBeVisible();
+    for (const style of ["serifRoman", "serifItalic"]) {
+      await expect(hero.locator(`[class*=${style}]`)).toHaveCSS(
+        "font-family",
+        /^"OpenMotion Instrument Serif"/u,
+      );
+    }
+    await expect(modal.locator('[class*="countdownTime"]')).toHaveCSS(
+      "font-family",
+      /^"OpenMotion IBM Plex Mono"/u,
+    );
+    const loadedFaces = await page.evaluate(async () => {
+      const requested = [
+        '400 16px "Albert Sans"',
+        '400 16px "OpenMotion IBM Plex Mono"',
+        '400 32px "OpenMotion Instrument Serif"',
+        'italic 400 32px "OpenMotion Instrument Serif"',
+      ];
+      return Promise.all(
+        requested.map(async (face) =>
+          (await document.fonts.load(face)).some((font) => font.status === "loaded"),
+        ),
+      );
+    });
+    assert.deepEqual(loadedFaces, [true, true, true, true]);
     const modalLink = modal.getByRole("link", { name: "Start Unlimited" });
     await expect(modalLink).toHaveAttribute("href", /\/cloud\/dashboard\?billing=plan&/u);
     await expect(modalLink).toHaveAttribute(

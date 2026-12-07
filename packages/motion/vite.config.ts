@@ -6,13 +6,14 @@ import ts from "typescript-5";
 import { defineConfig, type Plugin } from "vite";
 import { motionPackageGraph } from "../../scripts/boundary/motion-package-graph.ts";
 import { createStudioBrowserConfig } from "../../studio/vite.config.ts";
+import { hostedFontLicenses, hostedFontTokens } from "./hosted-fonts.ts";
 import pkg from "./package.json" with { type: "json" };
 import { startupManifest } from "./startup.ts";
 
 const entry = fileURLToPath(new URL("./src/App.ts", import.meta.url));
 const peers = Object.keys(pkg.peerDependencies).map((peer) => new RegExp(`^${peer}(?:/|$)`));
 const isPeer = (id: string) => peers.some((peer) => peer.test(id));
-const mediaExtension = String.raw`\.(?:avif|gif|jpe?g|png|webp|mp4|webm|m4a)`;
+const mediaExtension = String.raw`\.(?:avif|gif|jpe?g|png|webp|mp4|webm|m4a|woff2)`;
 const mediaFile = new RegExp(`${mediaExtension}$`, "i");
 
 function emitImportedMedia(): Plugin {
@@ -84,9 +85,11 @@ export default defineConfig({
   ...shared,
   base: "./",
   publicDir: false,
+  css: { ...shared.css, postcss: { plugins: [...shared.css.postcss.plugins, hostedFontTokens] } },
   plugins: [
     ...shared.plugins,
     emitImportedMedia(),
+    hostedFontLicenses(),
     esmExternalRequirePlugin({ external: peers }),
     packageEntry(),
     startupManifest(),
