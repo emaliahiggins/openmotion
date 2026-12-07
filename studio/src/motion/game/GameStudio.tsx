@@ -27,6 +27,7 @@ import {
   communityBriefFor,
   communityGames,
   communityRemixPrompt,
+  canRemixGame,
   composeBrief,
   coverUrl,
   formatPlays,
@@ -272,6 +273,7 @@ export function GameStudio({
   };
 
   const remix = async (game: GameCardWithMeta) => {
+    if (!canRemixGame(game)) return;
     // Stage 1: open unified multi-client modal with official template ID or community inspiration remake prompt.
     if (!cloudHostedGames) {
       if (game.external) {
@@ -910,7 +912,7 @@ function GameProject({
       {/* Single consolidated Remix / Share footer (zero duplicate buttons). Social reactions gated behind cloudHostedGames. */}
       {playable && !mine && (
         <footer className="om-game-actions" role="toolbar" aria-label={t('Game actions')}>
-          <Button
+          {canRemixGame(game) && <Button
             variant="ghost"
             className="om-button h-auto"
             data-primary
@@ -922,7 +924,7 @@ function GameProject({
           >
             <RemixIcon name="add-line" size={16} />
             {t('Make one like this')}
-          </Button>
+          </Button>}
           {cloudHostedGames && !game.external && (
             <>
               <IconButton variant="ghost" className="motion-icon-button" aria-pressed={game.favorite} aria-label={game.favorite ? t('Remove from favorites') : t('Add to favorites')} onClick={() => act(() => gameApi.favorite(game.id, !game.favorite))} icon={<RemixIcon name={game.favorite ? 'bookmark-fill' : 'bookmark-line'} size={17} />} />

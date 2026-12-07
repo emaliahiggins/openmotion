@@ -16,6 +16,11 @@ export type GameCatalogResponse = Omit<GameCatalog, 'games'> & {
   topEarningCount?: number;
 };
 
+// Older catalog responses omit bundleUrl; null explicitly means no download.
+export function canRemixGame(game: GameCard): boolean {
+  return game.source !== 'template' || game.bundleUrl !== null;
+}
+
 // Withdrawal list, TOP赚钱 tag, curated order and comparator have one source: the shared game contract.
 export { CURATED_TOP_EARNING_ORDER, compareGameCatalogOrder, isListedGameTemplate };
 

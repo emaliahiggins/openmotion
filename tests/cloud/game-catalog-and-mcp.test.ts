@@ -328,6 +328,13 @@ describe('OpenGame Stage 1 — Official Templates, 4 Kits, Blacklist & Public Gu
     assert.ok(hosted.i18n?.['pt-BR']?.controls);
     assert.equal(hosted.i18n?.['pt-br'], undefined);
 
+    const stickman = catalog.games.find((game) => game.id === 'stickman-race');
+    assert.ok(stickman);
+    assert.equal(stickman.playUrl, 'https://play.opengame.example/games/stickman-race/index.html');
+    assert.equal(stickman.bundleUrl, null);
+    assert.equal(stickman.bundleSha256, null);
+    assert.equal(stickman.bundleBytes, null);
+
     // Guest filter by topEarning=1 returns exact 243
     const topRes = await app.request('/api/games?topEarning=1');
     assert.equal(topRes.status, 200);

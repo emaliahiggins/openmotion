@@ -21,7 +21,7 @@ import {
   type GameStyle,
 } from '../../shared/game-contract.ts';
 import { buildGameBundleUrl as buildSharedGameBundleUrl } from '../../shared/game-static-play.ts';
-import { mediaOrigin } from '../../shared/repository-media.ts';
+import { isPublicCmsFileUrl, mediaOrigin } from '../../shared/repository-media.ts';
 import { CloudError } from '../contracts/errors.ts';
 
 export const GAME_BUNDLE_BASE_URL = `${mediaOrigin}/${GAME_BUNDLE_OBJECT_PREFIX.replace(/\/+$/, '')}`;
@@ -30,7 +30,8 @@ export type GameKitId = typeof GAME_KIT_IDS[number];
 
 const GAME_ID_RE = GAME_TEMPLATE_ID_PATTERN;
 const SHA256_RE = /^[a-f0-9]{64}$/;
-const PRISM_GAME_COVER_RE = /^https:\/\/r\.open-design\.ai\/files\/[a-f0-9]{64}$/;
+// The original Stickman Race archive stalls at 15% in a local preview.
+const BROKEN_STICKMAN_BUNDLE = '0f6952935d1091ead7f32635441eed661f52a6aa29f43cde5cee369d9bbbb34f';
 const MAX_KIT_TEXT_BYTES = 512 * 1024;
 
 const KIT_METADATA: Readonly<Record<GameKitId, { title: string; description: string; license: string }>> = {
@@ -333,13 +334,14 @@ export class GameCatalogService {
 
       const rawCover = typeof raw.cover === 'string' && isSafeRelativeAssetPath(raw.cover) ? raw.cover : null;
       const resolvedCover = rawCover ? await resolveContainedFile(templateDir, rawCover) : null;
-      const hostedCover = typeof raw.cover === 'string' && PRISM_GAME_COVER_RE.test(raw.cover) ? raw.cover : null;
+      const hostedCover = isPublicCmsFileUrl(raw.cover) ? raw.cover : null;
       const hasInRepoIndex = Boolean(await resolveContainedFile(templateDir, 'index.html'));
       const downloadEntry = Object.hasOwn(downloads, id) ? downloads[id] : undefined;
       const validBundle =
         downloadEntry &&
         typeof downloadEntry.sha256 === 'string' &&
         SHA256_RE.test(downloadEntry.sha256) &&
+        !(id === 'stickman-race' && downloadEntry.sha256 === BROKEN_STICKMAN_BUNDLE) &&
         typeof downloadEntry.bytes === 'number' &&
         Number.isSafeInteger(downloadEntry.bytes) &&
         downloadEntry.bytes > 0

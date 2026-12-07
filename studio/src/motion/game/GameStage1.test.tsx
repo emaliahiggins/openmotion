@@ -427,6 +427,34 @@ describe('OpenGame Stage 1 — Game Studio 288+ Market, Guest Zero-Error & Indep
     expect(isTopEarningGame(sampleCommunityGame)).toBe(false);
   });
 
+  it('keeps a play-only template available without offering its broken remix download', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (input.toString() === '/motion-api/games') {
+        return Response.json({
+          games: [{ ...sampleOfficialTemplate, bundleUrl: null }],
+          playOrigin: 'https://play.example.test',
+        });
+      }
+      return Response.json({}, { status: 404 });
+    }));
+
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio onExplore={vi.fn()} onOpenMcp={vi.fn()} onOpenAccountTokens={vi.fn()} onOpenSuperAgent={vi.fn()} />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+
+    const card = document.querySelector<HTMLButtonElement>('button[aria-label="Play Stack Tower"]')!;
+    await act(async () => card.click());
+    expect(document.querySelector('.om-game-stage iframe')?.getAttribute('src'))
+      .toBe('https://play.example.test/games/stack-tower/index.html');
+    expect(document.querySelector('[data-testid="game-detail-remix-btn"]')).toBeNull();
+    expect(document.querySelector('[data-testid="game-detail-share-btn"]')).not.toBeNull();
+  });
+
   it('runs guest zero-error flow, routes New Game & Remix to modal, hides reactions, and points iframe to static play domain', async () => {
     const meta = document.createElement('meta');
     meta.name = 'openmotion-game-play-origin';
