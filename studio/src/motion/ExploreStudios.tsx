@@ -9,15 +9,11 @@ import {
   lazy,
   Suspense,
   useCallback,
-  useEffect,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react";
-import { scheduleIdlePreloads } from "../utils/idlePreload";
-import { preloadMotionProjectEditor } from "./MotionProjectEditor";
-import { useStudioHost } from "./StudioHost";
 import {
   exploreCommunities,
   findMediaStudio,
@@ -1412,7 +1408,6 @@ function ExploreCollection({
 export function ExploreStudios(props: ExploreProps) {
   const { t, locale } = useI18n();
   const { openLibrary, openSkills } = useWorkspaceChrome();
-  const preloadHost = useStudioHost()?.preloadEditorHost;
   const root = useRef<HTMLElement>(null);
   const [firstPages] = useState(() => new Map<string, TemplatePage>());
   const [heroPainted, setHeroPainted] = useState(false);
@@ -1422,10 +1417,6 @@ export function ExploreStudios(props: ExploreProps) {
   const isExploreHome = !community && !props.filters.medium;
   const showBlackFridayHero = isExploreHome && showHero;
   const secondaryReady = !isExploreHome || showBlackFridayHero || heroPainted;
-  useEffect(() => {
-    if (props.active && isExploreHome && secondaryReady && preloadHost)
-      return scheduleIdlePreloads([preloadMotionProjectEditor, preloadHost]);
-  }, [isExploreHome, preloadHost, props.active, secondaryReady]);
   return (
     <main
       ref={root}

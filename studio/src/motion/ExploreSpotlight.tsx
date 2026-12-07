@@ -316,6 +316,7 @@ export function ExploreSpotlight({
                 <ExploreCoverImage
                   src={i === 0 || current || firstPosterPainted ? slide.poster : undefined}
                   eager={current}
+                  elementTiming={i === 0 ? "motion-explore-hero" : undefined}
                   onSettled={i === 0 ? () => setPosterSettled(true) : undefined}
                 />
                 {current && active && visible && slide.clip && (

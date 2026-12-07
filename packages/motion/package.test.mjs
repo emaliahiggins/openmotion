@@ -134,6 +134,16 @@ test("bundled raster images and A/V assets ship as files", () => {
   }
 });
 
+test("the Explore startup manifest points to the emitted hero poster", () => {
+  const url = new URL(pkg.exports["./explore-startup.json"], import.meta.url);
+  const { poster, width, height } = JSON.parse(readFileSync(url, "utf8"));
+  assert.equal(poster, "bubble-field.webp");
+  const image = readFileSync(new URL(poster, url));
+  assert.equal(image.toString("ascii", 12, 16), "VP8 ");
+  assert.equal(width, image.readUInt16LE(26) & 0x3fff);
+  assert.equal(height, image.readUInt16LE(28) & 0x3fff);
+});
+
 for (const route of ["ExploreStudios", "GameStudio"]) {
   test(`keeps the mount and ${route} static imports within a compressed JS budget`, (t) => {
     const chunks = files.filter((file) => file.startsWith(`${route}-`) && file.endsWith(".js"));

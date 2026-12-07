@@ -149,7 +149,7 @@ it("keeps the previous Explore layout before 2026-11-25 20:00 +08:00", () => {
   expect(container.querySelector("h1.om-explore-title")).not.toBeNull();
 });
 
-it("waits for the first Explore poster before starting the featured card, Fable and editor preload", async () => {
+it("waits for the first Explore poster before starting the featured card and Fable", async () => {
   setCampaignsEnabled(false);
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
   const idle = vi.fn(() => 42);
@@ -158,7 +158,8 @@ it("waits for the first Explore poster before starting the featured card, Fable 
   templatePages.pages = [
     { items: [{ id: "study", title: "Study", posterUrl: "/assets/study.webp" }] },
   ];
-  renderExplore(vi.fn(), { showHero: false, expire: vi.fn() }, vi.fn());
+  const preloadEditorHost = vi.fn();
+  renderExplore(vi.fn(), { showHero: false, expire: vi.fn() }, preloadEditorHost);
 
   const featuredCard = () => container.querySelector("[data-featured-template]");
   const firstPoster = container.querySelector(".om-feature-camera img")!;
@@ -174,7 +175,8 @@ it("waits for the first Explore poster before starting the featured card, Fable 
   });
   expect(featuredCard()?.getAttribute("src")).toBe("/assets/study.webp");
   expect(loadFable).toHaveBeenCalledOnce();
-  expect(idle).toHaveBeenCalledOnce();
+  expect(idle).not.toHaveBeenCalled();
+  expect(preloadEditorHost).not.toHaveBeenCalled();
 });
 
 it("uses the standard Explore layout with campaigns disabled even if the supplied campaign is active", () => {

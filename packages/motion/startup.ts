@@ -14,7 +14,7 @@ function inlineBrandGraphic(path: string) {
 export function startupManifest(): Plugin {
   return {
     name: "motion:startup-manifest",
-    generateBundle() {
+    generateBundle(_options, bundle) {
       const standalone = readFileSync(new URL("../../studio/index.html", import.meta.url), "utf8");
       const chinese = standalone.match(/class="motion-loading-label">([^<]+)<\/span>/)?.[1];
       const english = standalone.match(
@@ -56,6 +56,14 @@ export function startupManifest(): Plugin {
           },
         }),
       });
+      const poster = bundle["bubble-field.webp"];
+      if (poster?.type === "asset") {
+        this.emitFile({
+          type: "asset",
+          fileName: "explore-startup.json",
+          source: JSON.stringify({ poster: poster.fileName, width: 1280, height: 720 }),
+        });
+      }
     },
   };
 }

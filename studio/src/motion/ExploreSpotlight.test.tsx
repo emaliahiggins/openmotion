@@ -88,6 +88,7 @@ it("gives only the first poster a request before paint and releases loading on a
   act(() => intersect(true));
   const poster = slide().querySelector("img")!;
   expect(poster.getAttribute("fetchpriority")).toBe("high");
+  expect(poster.getAttribute("elementtiming")).toBe("motion-explore-hero");
   expect(host.querySelectorAll(".om-feature-camera img")).toHaveLength(1);
   expect(video()?.hasAttribute("src")).toBe(false);
   act(() => poster.dispatchEvent(new Event("error")));

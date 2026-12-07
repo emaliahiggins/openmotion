@@ -5,11 +5,13 @@ export function ExploreCoverImage({
   src,
   position,
   eager,
+  elementTiming,
   onSettled,
 }: {
   src?: string;
   position?: CSSProperties["objectPosition"];
   eager?: boolean;
+  elementTiming?: string;
   onSettled?: () => void;
 }) {
   const [loadedSrc, setLoadedSrc] = useState<string>();
@@ -19,6 +21,7 @@ export function ExploreCoverImage({
       {!loaded && <CoverPlaceholder fill />}
       {src && (
         <img
+          {...(elementTiming && { elementtiming: elementTiming })}
           src={src}
           style={{ objectPosition: position, opacity: loaded ? undefined : 0 }}
           loading={eager ? "eager" : "lazy"}
