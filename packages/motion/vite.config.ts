@@ -12,14 +12,15 @@ import { startupManifest } from "./startup.ts";
 const entry = fileURLToPath(new URL("./src/App.ts", import.meta.url));
 const peers = Object.keys(pkg.peerDependencies).map((peer) => new RegExp(`^${peer}(?:/|$)`));
 const isPeer = (id: string) => peers.some((peer) => peer.test(id));
-const mediaFile = /\.(?:avif|gif|jpe?g|png|webp|mp4|webm|m4a)$/i;
+const mediaExtension = String.raw`\.(?:avif|gif|jpe?g|png|webp|mp4|webm|m4a)`;
+const mediaFile = new RegExp(`${mediaExtension}$`, "i");
 
 function emitImportedMedia(): Plugin {
   return {
     name: "motion:emit-imported-media",
     enforce: "pre",
     resolveId: {
-      filter: { id: /\.(?:avif|gif|jpe?g|png|webp|mp4|webm|m4a)(?:\?url)?$/i },
+      filter: { id: new RegExp(String.raw`${mediaExtension}(?:\?url)?$`, "i") },
       handler(source, importer, options) {
         // Vite's library build ignores assetsInlineLimit. Keep its normal asset
         // emission and relative URL handling so the shell can re-bundle the files.

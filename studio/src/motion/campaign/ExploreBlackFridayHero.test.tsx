@@ -217,6 +217,8 @@ it("removes the Black Friday hero and restores the previous Explore layout right
 
   expect(container.querySelector("[data-bf-hero]")).not.toBeNull();
   expect(container.querySelector("[data-bf-spotlight]")).not.toBeNull();
+  const feedFooter = container.querySelector(".om-capability-index");
+  expect(feedFooter).not.toBeNull();
 
   await act(async () => {
     vi.advanceTimersByTime(1000);
@@ -224,6 +226,7 @@ it("removes the Black Friday hero and restores the previous Explore layout right
   expect(container.querySelector("[data-bf-hero]")).toBeNull();
   expect(container.querySelector("[data-bf-spotlight]")).toBeNull();
   expect(container.querySelector("h1.om-explore-title")).not.toBeNull();
+  expect(container.querySelector(".om-capability-index")).toBe(feedFooter);
 });
 
 it("keeps the Black Friday 3D corridor artwork deck bounded to GPT Image 2.0 & Seedance 2.5 hub covers and lazy-loads deeper rings", () => {

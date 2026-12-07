@@ -9,6 +9,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -1410,13 +1411,17 @@ export function ExploreStudios(props: ExploreProps) {
   const { openLibrary, openSkills } = useWorkspaceChrome();
   const root = useRef<HTMLElement>(null);
   const [firstPages] = useState(() => new Map<string, TemplatePage>());
-  const [heroPainted, setHeroPainted] = useState(false);
-  const onFirstPosterPaint = useCallback(() => setHeroPainted(true), []);
+  const [feedOpened, setFeedOpened] = useState(false);
+  const onFirstPosterPaint = useCallback(() => setFeedOpened(true), []);
   const { showHero, expire } = campaign.useExploreCampaign(props.filters, props.campaign);
   const community = exploreCommunities.find((item) => item.id === props.filters.community);
   const isExploreHome = !community && !props.filters.medium;
   const showBlackFridayHero = isExploreHome && showHero;
-  const secondaryReady = !isExploreHome || showBlackFridayHero || heroPainted;
+  const skipPosterGate = !isExploreHome || showBlackFridayHero;
+  useEffect(() => {
+    if (props.active && skipPosterGate) setFeedOpened(true);
+  }, [props.active, skipPosterGate]);
+  const secondaryReady = skipPosterGate || feedOpened;
   return (
     <main
       ref={root}
