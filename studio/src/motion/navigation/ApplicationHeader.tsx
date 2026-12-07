@@ -1,3 +1,4 @@
+import "./hostedHeader.css";
 import { useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ExploreCommunity } from "../../../../shared/studio-catalog";
 import { StandaloneSlotsContext } from "../StandaloneSlotsContext";

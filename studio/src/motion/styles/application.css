@@ -20,30 +20,6 @@
   padding: 0 var(--motion-space-8);
   min-width: 0;
 }
-.om-app-header [data-od-header-slot]:empty {
-  display: none;
-}
-@media (max-width: 560px) {
-  .om-app-header:has(> [data-od-header-slot="brand"]:not(:empty)) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-content: center;
-    gap: 0 var(--motion-space-8);
-    flex-basis: auto;
-    height: auto;
-
-    > .om-app-header-actions {
-      grid-column: 2;
-      grid-row: 1;
-      justify-self: end;
-    }
-
-    > .om-creative-navigation {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
-  }
-}
 .om-application > :not(.om-app-header):not(.motion-workspace) {
   flex: 0 0 auto;
 }
