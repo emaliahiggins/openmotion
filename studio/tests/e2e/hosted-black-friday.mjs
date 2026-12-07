@@ -25,7 +25,11 @@ async function verifyCampaign(signedIn) {
           authenticated: signedIn,
           authMode: "oidc",
           upgradeHandoffEnabled: true,
-          ...(signedIn && { user: { id: "test-user", appUserId: "test-app-user" } }),
+          ...(signedIn && {
+            user: { id: "test-user", appUserId: "test-app-user" },
+            activeWorkspace: { id: "test-workspace", name: "Test workspace", role: "owner" },
+            billing: { plan: "free" },
+          }),
         },
       }),
     );
@@ -84,7 +88,35 @@ async function verifyCampaign(signedIn) {
         url.searchParams.get("od_entry_id") === href.searchParams.get("od_entry_id"),
     );
     await expect(page).toHaveURL(/\/motion\/explore$/u);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("DOMStorage.enable");
+    const storedCheckout = async () => {
+      const { entries } = await cdp.send("DOMStorage.getDOMStorageItems", {
+        storageId: { securityOrigin: endpoint.origin, isLocalStorage: false },
+      });
+      return entries.find(([key]) => key === "od.shell.v1.billing.pending-checkout")?.[1];
+    };
+    await expect.poll(storedCheckout).toBeDefined();
+    const pending = JSON.parse(await storedCheckout());
+    await cdp.detach();
+    assert.equal(pending?.fields.entry_id, href.searchParams.get("od_entry_id"));
+    assert.equal(pending.fields.placement, "motion:explore.hero");
+    assert.equal(pending.fields.campaign_id, "black_friday_2026");
+    assert.deepEqual(
+      pending.scope,
+      signedIn ? { accountId: "test-user", workspaceId: "test-workspace" } : undefined,
+    );
     await pricing.close();
+    await context.route("**/auth/upgrade-handoff?*", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>Billing handoff</title>" }),
+    );
+    await heroClaim.click();
+    await expect(page).toHaveTitle("Billing handoff");
+    const handoff = new URL(page.url()).searchParams;
+    assert.equal(handoff.get("targetPath"), "/pricing");
+    assert.equal(handoff.get("utm_campaign"), "black_friday_2026");
+    assert.equal(handoff.get("utm_medium"), "hero");
+    assert.equal(handoff.get("expectedAppUserId"), signedIn ? "test-app-user" : null);
 
     await page.goto("/motion/model-hub/seedance-2-5");
     const hubOffer = page.getByRole("link", { name: "Black Friday 50% Off", exact: true });

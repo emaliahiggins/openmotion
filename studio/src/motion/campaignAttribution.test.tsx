@@ -1,11 +1,20 @@
 // @vitest-environment happy-dom
 import { act } from "react";
+import { createHostBridge, hostOk } from "@opendesignai/contracts";
+import { createFakeHost } from "@opendesignai/contracts/testing";
+import { ShellProvider } from "@opendesignai/shell-sdk/react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "../legacy-shell/i18n/I18n";
 import { consumeExternalCheckoutPending } from "./runtime/entitlementModalBus";
 import { setCampaignsEnabled } from "./campaign";
-import { campaignPricingUrl } from "./campaignAttribution";
+import { campaignPricingUrl, openCampaignCheckout } from "./campaignAttribution";
+import {
+  campaignPlacement,
+  HostedCampaignProvider,
+  useHostedCampaign,
+} from "./campaign/hostedCampaign";
+import { connectMotionSession } from "./sessionSdk";
 import { PricingEntry } from "../legacy-shell/billing/PricingEntry";
 import { trackMotion } from "../legacy-shell/tracking/tracking";
 
@@ -51,6 +60,79 @@ afterEach(() => {
 const render = (node: React.ReactNode) =>
   act(() => root.render(<I18nProvider initialLocale="zh-CN">{node}</I18nProvider>));
 const params = (href: string) => new URL(href).searchParams;
+
+it.for([false, true])(
+  "leaves native links to the browser and remembers them when campaigns is available: %s",
+  async (available, { onTestFinished }) => {
+    const rememberCheckout = vi.fn<(params: Record<string, unknown>) => ReturnType<typeof hostOk>>(
+      () => hostOk(null),
+    );
+    const host = createFakeHost({
+      product: "motion",
+      capabilities: available ? ["campaigns@1"] : [],
+      handlers: { "campaigns@1": { rememberCheckout } },
+    });
+    onTestFinished(connectMotionSession(host.bridge, false));
+    render(
+      <a
+        href="https://pricing.example.test/pricing"
+        onClick={(event) => openCampaignCheckout(event, "bf_hero", "entry", "black_friday_2026")}
+      >
+        Start offer
+      </a>,
+    );
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+    await act(async () => {
+      container.querySelector("a")!.dispatchEvent(click);
+    });
+    expect(click.defaultPrevented).toBe(false);
+    expect(rememberCheckout).toHaveBeenCalledTimes(available ? 1 : 0);
+    if (available) {
+      expect(rememberCheckout.mock.calls[0]?.[0]).toMatchObject({
+        hookId: "bf_hero",
+        entryId: "entry",
+        campaignId: "black_friday_2026",
+        placement: "motion:explore.hero",
+      });
+    }
+  },
+);
+
+it("projects the host clock and removes the offer when the host stops publishing the placement", async () => {
+  const serverTime = "2026-12-11T15:59:59Z";
+  const endsAt = "2026-12-11T16:00:00Z";
+  const href = "https://pricing.example.test/pricing";
+  const placement = {
+    campaignId: "black_friday_2026",
+    placement: campaignPlacement.hero,
+    endsAt,
+    href,
+  };
+  const list = vi.fn(() => hostOk({ serverTime, placements: [placement] }));
+  const fixture = createFakeHost({ product: "motion" });
+  const host = createHostBridge({
+    info: await fixture.bridge.info(),
+    providers: [{ id: "campaigns@1", methods: { list }, events: ["changed"] }],
+  });
+  function HeroOffer() {
+    const campaign = useHostedCampaign(campaignPlacement.hero);
+    return campaign ? <a href={campaign.href}>{campaign.end - campaign.time()}</a> : null;
+  }
+  await act(async () =>
+    render(
+      <ShellProvider context={{ ...fixture.context(), bridge: host.bridge }}>
+        <HostedCampaignProvider>
+          <HeroOffer />
+        </HostedCampaignProvider>
+      </ShellProvider>,
+    ),
+  );
+  expect(container.querySelector("a")?.href).toBe(href);
+  expect(container.textContent).toBe("1000");
+  list.mockReturnValue(hostOk({ serverTime: endsAt, placements: [] }));
+  await act(async () => host.emit("campaigns@1", "changed", null));
+  expect(container.querySelector("a")).toBeNull();
+});
 
 it("preserves an explicit hosted Pricing destination when adding campaign fields", () => {
   const url = new URL(

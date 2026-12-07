@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { connectShell } from "@opendesignai/shell-sdk";
 import { isDesktopApp } from "@/shell/host";
 import { markExternalCheckoutPending as markNativeCheckoutPending } from "./runtime/entitlementModalBus";
 import type { EntitlementHookId } from "../../../shared/entitlement-hooks";
@@ -43,12 +44,16 @@ export function openCampaignCheckout(
         event.altKey));
   if (nativeLink) {
     if (standalone) markNativeCheckoutPending(hookId, entryId);
-    else if (!event.defaultPrevented && campaignId) {
-      void sdk?.bridge.invoke("campaigns@1", "rememberCheckout", {
-        hookId,
-        entryId,
-        campaignId,
-        placement: hostedPlacement,
+    else if (!event.defaultPrevented && campaignId && sdk) {
+      void connectShell(sdk.bridge).then((host) => {
+        if (host.available("campaigns@1")) {
+          return host.bridge.invoke("campaigns@1", "rememberCheckout", {
+            hookId,
+            entryId,
+            campaignId,
+            placement: hostedPlacement,
+          });
+        }
       });
     }
     return;
