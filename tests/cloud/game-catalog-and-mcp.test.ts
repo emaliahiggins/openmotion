@@ -30,7 +30,7 @@ import {
   validateFreeAssetListingLinks,
 } from '../../src/services/game-asset-search-service.ts';
 import { GameCatalogService } from '../../src/services/game-catalog-service.ts';
-import { WITHDRAWN_GAME_TEMPLATES } from '../../shared/game-contract.ts';
+import { gameCatalogGenre, WITHDRAWN_GAME_TEMPLATES, type GameCard } from '../../shared/game-contract.ts';
 import {
   FREE_GAME_ASSET_ALL_PROVIDERS,
   GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH,
@@ -281,6 +281,35 @@ describe('OpenGame Stage 1 — Official Templates, 4 Kits, Blacklist & Public Gu
     assert.ok(arcade.games.some((card: { id: string }) => card.id === 'stickman-race'));
     assert.equal((await list('genre=casual&q=stickman-race')).total, 0);
     assert.equal((await list('topEarning=true&tag=platform-wechat')).total, 0);
+  });
+
+  it('matches the published OpenGame genre taxonomy for the official catalog', async () => {
+    const { app } = await createMockApiFixture();
+    const response = await app.request('/motion-api/games');
+    assert.equal(response.status, 200);
+    const { games, total } = await response.json() as { games: GameCard[]; total: number };
+    const counts: Record<string, number> = {};
+    for (const game of games) {
+      const genre = gameCatalogGenre(game);
+      counts[genre] = (counts[genre] ?? 0) + 1;
+    }
+    assert.equal(games.length, total);
+    assert.deepEqual(counts, {
+      shooter: 38, platformer: 26, story: 10, casual: 105, racing: 17, horror: 2,
+      strategy: 20, puzzle: 99, simulation: 25, arcade: 30, rpg: 1, roguelike: 2,
+    });
+
+    for (const [genre, count, exampleId] of [
+      ['puzzle', 99, '3d-mahjong'],
+      ['rpg', 1, 'idle-big-boss'],
+      ['roguelike', 2, 'backpack-hero'],
+    ] as const) {
+      const filtered = await app.request(`/motion-api/games?genre=${genre}`);
+      assert.equal(filtered.status, 200);
+      const result = await filtered.json() as { games: GameCard[]; total: number };
+      assert.equal(result.total, count);
+      assert.ok(result.games.some(game => game.id === exampleId && game.genreId === genre));
+    }
   });
 
   it('serves 375 official templates, preserves TOP赚钱, and excludes the three withdrawn templates', async () => {

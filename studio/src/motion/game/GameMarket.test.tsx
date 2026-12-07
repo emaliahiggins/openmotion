@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gameGenres } from '../../../../shared/game-contract';
+import { gameCatalogGenre, gameCatalogGenres } from '../../../../shared/game-contract';
 import { I18nProvider } from '../../i18n/I18n';
 import { setCloudFeatureOverridesForTest } from '../../utils/cloudFeatures';
 import { setCachedCloudDisklessMode } from '../../utils/cloudRuntime';
@@ -68,9 +68,11 @@ describe('Game Studio market', () => {
   it('counts every published category and filters portrait, genre and top-earning tabs', async () => {
     await mount();
     expect(tab('all').textContent).toContain('All games');
+    for (const genre of ['puzzle', 'rpg', 'roguelike']) expect(count(genre)).toBe(0);
+    expect(gameCatalogGenres.map(count).reduce((sum, value) => sum + value, 0)).toBe(count('all'));
     expect(count('all')).toBe(published.length);
     expect(count('top-earning')).toBe(published.filter(isTopEarningGame).length);
-    for (const genre of gameGenres) expect(count(genre)).toBe(published.filter(game => game.genre === genre).length);
+    for (const genre of gameCatalogGenres) expect(count(genre)).toBe(published.filter(game => gameCatalogGenre(game) === genre).length);
     expect(tab('portrait').textContent).toContain('Playable ads');
     expect(count('portrait')).toBe(published.filter(game => game.orientation === 'portrait').length);
     expect(tab('mine')).toBeNull();
@@ -78,7 +80,7 @@ describe('Game Studio market', () => {
     expect(tiles().sort()).toEqual(sortedIds(published.filter(game => game.orientation === 'portrait')));
     expect(tiles()).toContain(portrait.id); // Portrait counts even with playableAd=false.
     await click(tab('platformer'));
-    expect(tiles().sort()).toEqual(sortedIds(published.filter(game => game.genre === 'platformer')));
+    expect(tiles().sort()).toEqual(sortedIds(published.filter(game => gameCatalogGenre(game) === 'platformer')));
     await click(tab('top-earning'));
     expect(tiles().sort()).toEqual(sortedIds(published.filter(isTopEarningGame)));
     expect(document.querySelector('.om-game-tag-featured')?.textContent).toContain('Top Earning');
@@ -94,7 +96,7 @@ describe('Game Studio market', () => {
     await mount();
     expect(count('arcade')).toBe(1);
     expect(count('simulation')).toBe(1);
-    const genreCounts = [...gameGenres, 'arcade', 'simulation'].map(count);
+    const genreCounts = gameCatalogGenres.map(count);
     expect(genreCounts.reduce((sum, value) => sum + value, 0)).toBe(count('all'));
     await click(tab('arcade'));
     expect(tiles()).toEqual([arcade.id]);

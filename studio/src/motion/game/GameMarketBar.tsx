@@ -1,7 +1,7 @@
 import { Button } from 'open-design-ui/button';
 import { IconButton } from 'open-design-ui/icon-button';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { gameCatalogGenre, gameCatalogGenres, gameGenres, type GameCatalogGenre } from '../../../../shared/game-contract';
+import { gameCatalogGenre, gameCatalogGenres, type GameCatalogGenre } from '../../../../shared/game-contract';
 import { useI18n } from '../../i18n/I18n';
 import { RemixIcon } from '../../icons/RemixIcons';
 import { catalogGenreLabels, catalogTagLabel, isTopEarningGame, type GameCardWithMeta } from './gameCatalog';
@@ -44,16 +44,12 @@ export function GameMarketBar({
   // As in OpenGame, searching or sorting from the Leaderboards tab goes back to All games.
   const leaveLeaderboards = () => { if (category === 'leaderboard') onCategoryChange('all'); };
   const availableTags = useMemo(() => [...new Set(published.flatMap(game => game.tagIds ?? []))].sort(), [published]);
-  const genres = useMemo(() => {
-    const present = new Set(published.map(gameCatalogGenre));
-    return gameCatalogGenres.filter(id => gameGenres.some(genre => genre === id) || present.has(id));
-  }, [published]);
   const tabs: { id: MarketCategory; label: string; count?: number }[] = [
     { id: 'all', label: 'All games', count: taggedPublished.length },
     { id: 'leaderboard', label: 'Leaderboards' },
     { id: 'top-earning', label: 'Top Earning', count: taggedPublished.filter(isTopEarningGame).length },
     ...(mine ? [{ id: 'mine' as const, label: 'My games', count: mine.length }] : []),
-    ...genres.map(id => ({ id, label: catalogGenreLabels[id], count: taggedPublished.filter(game => gameCatalogGenre(game) === id).length })),
+    ...gameCatalogGenres.map(id => ({ id, label: catalogGenreLabels[id], count: taggedPublished.filter(game => gameCatalogGenre(game) === id).length })),
     { id: 'portrait', label: 'Playable ads', count: taggedPublished.filter(game => game.orientation === 'portrait').length },
   ];
 
@@ -81,7 +77,7 @@ export function GameMarketBar({
     observer.observe(element);
     for (const tab of element.children) observer.observe(tab);
     return () => observer.disconnect();
-  }, [genres, mine !== undefined]);
+  }, [mine !== undefined]);
 
   return <>
     <div ref={sentinel} className="om-game-market-sentinel" aria-hidden="true" />

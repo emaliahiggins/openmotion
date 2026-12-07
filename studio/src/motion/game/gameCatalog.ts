@@ -40,7 +40,7 @@ export const catalogGenreLabels: Record<GameCatalogGenre, string> = {
   simulation: 'Simulation',
   arcade: 'Arcade',
   rpg: 'RPG',
-  roguelike: 'Roguelike',
+  roguelike: 'Roguelike games',
 };
 
 const catalogTagLabels = new Map([
