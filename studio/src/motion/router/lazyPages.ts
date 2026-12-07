@@ -16,13 +16,13 @@ export const LAZY_PAGE_MODULE_PATHS = [
   "design/DesignProjectEditor.tsx",
   "scenario/ScenarioHub.tsx",
   "scenario/ScenarioWorkspace.tsx",
-  "motion/game/GameStudio.tsx",
-  "motion/SuperAgentPromptPage.tsx",
+  "game/GameStudio.tsx",
+  "game/SuperAgentPromptPage.tsx",
   "motion/AssetsPage.tsx",
   "motion/SkillsPage.tsx",
   "motion/ModelOverview.tsx",
   "motion/ModelHub.tsx",
-  "motion/FableModelHub.tsx",
+  "game/FableModelHub.tsx",
   "legacy-shell/settings/SettingsCenter.tsx",
   "motion/McpConnectionPage.tsx",
   "motion/BrandKitPage.tsx",
@@ -178,17 +178,15 @@ export const LazyScenarioWorkspace = lazyPage("scenario", () =>
 );
 
 export const LazyFableModelHub = lazyPage("fableModelHub", () =>
-  import("../FableModelHub").then((module) => ({ default: module.FableModelHub })),
+  import("../../game").then(({ loadFableModelHub }) => loadFableModelHub()),
 );
 
 export const LazyGameStudio = lazyPage("game", () =>
-  import("../game/GameStudio").then((module) => ({ default: module.GameStudio })),
+  import("../../game").then(({ loadGameStudio }) => loadGameStudio()),
 );
 
 export const LazySuperAgentPromptPage = lazyPage("agent", () =>
-  import("../SuperAgentPromptPage").then((module) => ({
-    default: module.SuperAgentPromptPage,
-  })),
+  import("../../game").then(({ loadSuperAgentPromptPage }) => loadSuperAgentPromptPage()),
 );
 
 export const LazyAssetsPage = lazyPage("assets", () =>

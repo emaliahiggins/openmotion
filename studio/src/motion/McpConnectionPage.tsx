@@ -35,7 +35,7 @@ import { HorizontalRail } from "./HorizontalRail";
 import { McpClientAvatar } from "./McpClientAvatar";
 import { McpDeveloperDrawer } from "./McpDeveloperDrawer";
 import { McpFeatureCarousels } from "./McpFeatureCarousels";
-import { McpGameStudioLink } from "./McpGameStudioLink";
+import { McpGameStudioLink } from "../game";
 import { McpHeroAmbientCanvas } from "./McpHeroAmbientCanvas";
 import { McpHeroShowcaseStage } from "./McpHeroShowcaseStage";
 import { McpManualConfiguration } from "./McpManualConfiguration";

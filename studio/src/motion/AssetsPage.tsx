@@ -26,7 +26,7 @@ import {
 import { Menu, MenuRadioGroup, MenuRadioItem } from "../components/ui/Menu";
 import { IconButton } from "open-design-ui/icon-button";
 import { Tooltip } from "../components/ui/Tooltip";
-import { GameAssetsView, GameAssetsShelf, useMyGames } from "./game/GameAssetsSection";
+import { GameAssetsView, GameAssetsShelf, useMyGames } from "../game";
 import { AssetTaskMenu } from "./AssetTaskHistory";
 import {
   assetTasks,

@@ -17,18 +17,18 @@ This runbook covers the deterministic, idempotent pipelines for OpenGame Stage 1
 | Listed official templates | **274** | 27 in-repo + 247 R2-hosted (`243` tagged `TOP赚钱`; `223` portrait, `51` landscape) |
 | In-repo official templates | **27** | Local `index.html` (`castle-crush`, `comet-guard`, `drift-dash`, `fruit-gym`, `gate-legion`, `glyph-garden`, `harbor-skirmish`, `jingyang-ridge`, `lane-turret`, `lantern-hop`, `last-light`, `lighthouse-log`, `merge-bakery`, `neon-drift`, `night-train`, `periscope-depth`, `pin-rescue`, `rooftop-roast`, `sky-runner`, `skyline-courier`, `slacking-evo`, `slime-swell`, `sort-stack`, `stack-the-moon`, `starlight-bastion`, `tidebreaker`, `tilt-temple`). **27/27** are live at HTTP 200 on R2 and recorded in `templates/game-downloads.json`. |
 | R2-hosted official templates | **274 / 274** | **100% uniform CDN parity**: all 274 listed official templates (plus 3 withdrawn = 277 total entries in `templates/game-downloads.json`) are verified HTTP 200 with exact `content-length` on `open-game/games/objects/<sha256>.zip`. |
-| Community external games | **23** | 17 in `studio/src/motion/game/community/more-games.json` + 6 in `gameCatalog.ts` (all verified HTTP 200) |
+| Community external games | **23** | 17 in `studio/src/game/community/more-games.json` + 6 in `gameCatalog.ts` (all verified HTTP 200) |
 | **Total playable catalog** | **297** | **288+ playable games** |
 
 ### Root Cause & Fix of the 3 Historical 503 Games
 
-All 3 historical 503 games were external community Vercel deployments authored by `@kevin_t_ngo` that were listed in `studio/src/motion/game/community/more-games.json`:
+All 3 historical 503 games were external community Vercel deployments authored by `kevin_t_ngo` that were listed in `studio/src/game/community/more-games.json`:
 
 1. `what-the-water-keeps` (`https://what-the-water-keeps.vercel.app/`) — HTTP **503** (`x-vercel-error: DEPLOYMENT_PAUSED`)
 2. `evensong` (`https://evensong-phi.vercel.app/`) — HTTP **503** (`x-vercel-error: DEPLOYMENT_PAUSED`)
 3. `gilt-and-gutter` (`https://gilt-and-gutter.vercel.app/`) — HTTP **503** (`x-vercel-error: DEPLOYMENT_PAUSED`)
 
-**Resolution**: Removed from `studio/src/motion/game/community/more-games.json` (matching `opengame` PR #182) and enforced by `HISTORICAL_503_COMMUNITY_GAME_IDS` in `shared/game-static-play.ts` and `scripts/verify-static-game-templates.ts`.
+**Resolution**: Removed from `studio/src/game/community/more-games.json` (matching `opengame` PR #182) and enforced by `HISTORICAL_503_COMMUNITY_GAME_IDS` in `shared/game-static-play.ts` and `scripts/verify-static-game-templates.ts`.
 
 ---
 

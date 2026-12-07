@@ -97,6 +97,12 @@ export default defineConfig({
         // the AST parsers etc. would be folded into `vendor-hyperframes`.
         codeSplitting: {
           groups: [
+            // Keep existing chrome dependencies together when lazy routes also share them.
+            {
+              name: "chromeActions",
+              test: /[\\/]studio[\\/]src[\\/](?:utils[\\/]clipboard\.ts|motion[\\/](?:shell[\\/]chromeActions\.ts|McpClientAvatar\.tsx))$/,
+              includeDependenciesRecursively: false,
+            },
             // Vite's empty stand-in for Node built-ins is shared by mediabunny, HyperFrames and the
             // AST parsers. Captured into `vendor-mediabunny`, it made `vendor-hyperframes` import that
             // whole chunk statically, so keep it on its own.

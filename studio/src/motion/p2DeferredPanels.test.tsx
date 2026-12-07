@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "../legacy-shell/i18n/I18n";
 import { DesignProjectList } from "../design/DesignProjectList";
 import { BrandKitPage } from "./BrandKitPage";
-import { GameStudio } from "./game/GameStudio";
+import { loadGameStudio } from "../game";
 import { ScenarioHub } from "../scenario/ScenarioHub";
 import { useReviewComments } from "./useReviewComments";
 import { isDeferredP2Error, isDeferredP2Payload } from "./p2Deferred";
@@ -121,6 +121,7 @@ it("marks useReviewComments as deferred and stops polling on 501 FEATURE_DEFERRE
 });
 
 it("renders a graceful Phase 2 notice in GameStudio and stops polling on 501 FEATURE_DEFERRED_P2", async () => {
+  const { default: GameStudio } = await loadGameStudio();
   vi.useFakeTimers();
   const fetcher = vi.fn(async () => deferredResponse());
   vi.stubGlobal("fetch", fetcher);

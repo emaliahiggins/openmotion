@@ -135,7 +135,7 @@ function isLocaleJsonFile(absolutePath: string): boolean {
   const relative = path.relative(repoRoot, absolutePath).split(path.sep).join("/");
   return (
     relative === "shared/asset-name-ui.json" ||
-    /^studio\/src\/(?:motion\/)?i18n\/.*\.json$/.test(relative)
+    /^studio\/src\/(?:(?:motion|game)\/)?i18n\/.*\.json$/.test(relative)
   );
 }
 

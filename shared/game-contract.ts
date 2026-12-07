@@ -1,5 +1,5 @@
 /**
- * Game Studio contract shared by Studio (studio/src/motion/game), the local
+ * Game Studio contract shared by Studio (studio/src/game), the local
  * service (game-projects.ts), and the Cloud read-only Game Catalog API/MCP.
  *
  * Flow: pick genre / style / setting → one-line single-player brief → the Agent

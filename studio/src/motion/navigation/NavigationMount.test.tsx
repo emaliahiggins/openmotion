@@ -406,6 +406,22 @@ it("opens Super Agent and the MCP catalogue link within the Motion mount", async
     expect(location.search).toBe("?embed=1");
     expect(shell.state.title).toContain("Super Agent");
 
+    const workbuddy = element.querySelector<HTMLButtonElement>(
+      '[data-testid="superagent-client-chip-workbuddy"]',
+    );
+    expect(workbuddy).not.toBeNull();
+    await act(async () => workbuddy!.click());
+    const patSettings = element.querySelector<HTMLButtonElement>(
+      '[data-testid="workbuddy-pat-settings-link"]',
+    );
+    expect(patSettings).not.toBeNull();
+    await act(async () => patSettings!.click());
+    expect(shell.state.chrome).toContainEqual({
+      method: "openSettings",
+      params: { section: "account" },
+    });
+    expect(location.pathname).toBe("/motion/agent");
+
     await act(async () => navigateWorkspaceHistory("/mcp-setup"));
     const gameStudioLink = [...element.querySelectorAll("button")].find(
       (button) => button.textContent === "Explore 274+ OpenGame templates",

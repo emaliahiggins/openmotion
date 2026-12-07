@@ -77,7 +77,7 @@ import { ScenarioHighlights } from "./ScenarioHighlights";
 import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
 import "./sceneDiscovery.css";
 
-const LazyExploreFableSpotlight = lazy(() => import("./ExploreFableSpotlight"));
+const LazyFableSpotlight = lazy(async () => (await import("../game")).loadExploreFableSpotlight());
 
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (
@@ -1147,7 +1147,7 @@ function ExploreCollection({
             />
           )}
           <Suspense fallback={null}>
-            <LazyExploreFableSpotlight active={active} onModelHub={props.onModelHub} />
+            <LazyFableSpotlight active={active} onModelHub={props.onModelHub} />
           </Suspense>
           <ExploreHighlights
             onChooseStudio={onChooseStudio}

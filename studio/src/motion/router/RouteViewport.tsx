@@ -226,6 +226,7 @@ export function RouteViewport({
     ...(assetsOpen && !settings && !templatesPage ? (["assets"] as const) : []),
   ]);
   const chrome = useShellChrome();
+  const openGameAccountTokens = () => void chrome?.openSettings({ section: "account" });
   const { settingsPage: SettingsPage } = useContext(StandaloneSlotsContext);
   const openProviders = (provider?: string) =>
     void chrome?.openSettings({ section: "providers", provider });
@@ -423,10 +424,10 @@ export function RouteViewport({
                   fromGameStudio ? t("Back to {studio}", { studio: t("Game Studio") }) : undefined
                 }
                 onExplore={returnFromModelHub}
-                onSettings={openSettings}
+                onSettings={(section) => void chrome?.openSettings({ section })}
                 onUse={() => chooseStudio(motionStudio)}
                 onPlayGame={openGameStudioDetail}
-                onOpenAccountTokens={() => openSettings("account")}
+                onOpenAccountTokens={openGameAccountTokens}
               />
             ) : (
               <LazyModelHub
@@ -615,7 +616,7 @@ export function RouteViewport({
           <RouteSurface>
             <LazySuperAgentPromptPage
               onOpenMcpPage={() => openMcp(undefined, undefined, true)}
-              onOpenAccountTokens={() => openSettings("account")}
+              onOpenAccountTokens={openGameAccountTokens}
             />
           </RouteSurface>
         </div>
@@ -632,7 +633,7 @@ export function RouteViewport({
                 requestedGameId={requestedGameId}
                 onConsumeRequestedGame={consumeRequestedGame}
                 onExplore={returnToExplore}
-                onOpenAccountTokens={() => openSettings("account")}
+                onOpenAccountTokens={openGameAccountTokens}
                 onOpenSuperAgent={() => navigatePage({ superAgent: true, templates: false })}
                 onOpenModelHub={openModelHub}
               />

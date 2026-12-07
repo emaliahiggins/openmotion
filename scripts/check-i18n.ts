@@ -107,6 +107,7 @@ export async function checkI18n(): Promise<void> {
     "studio/src/i18n",
     "studio/src/i18n/skill-library",
     "studio/src/motion/i18n",
+    "studio/src/game/i18n",
   ]) {
     for (const entry of await readdir(path.join(root, dir))) {
       if (!entry.endsWith(".json")) continue;

@@ -8,6 +8,7 @@ import { assetRequest } from "./assetClient";
 import { gatewayRequest } from "./gatewayClient";
 import type { LibraryAsset } from "../../../shared/asset-library";
 import type { GenerationJob } from "../../../shared/gateway";
+import { gameCatalogPath } from "../../../shared/game-contract";
 
 vi.mock("@/shell/i18n", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shell/i18n")>()),
@@ -21,10 +22,6 @@ vi.mock("./ResizablePane", () => ({
 }));
 vi.mock("./assetClient", () => ({ assetRequest: vi.fn(), uploadLibraryAsset: vi.fn() }));
 vi.mock("./gatewayClient", () => ({ gatewayRequest: vi.fn() }));
-vi.mock("./game/gameCatalog", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./game/gameCatalog")>();
-  return { ...actual, gameApi: { ...actual.gameApi, catalog: async () => ({ games: [] }) } };
-});
 vi.mock("./AssetComposer", () => ({
   AssetComposer: (props: ComponentProps<typeof AssetComposer>) => {
     composer = props;
@@ -104,6 +101,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  const fetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === gameCatalogPath
+      ? Promise.resolve(Response.json({ games: [] }))
+      : fetch(input, init),
+  );
   jobs = [];
   offline = false;
   delayedJobs = undefined;
@@ -152,6 +155,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 async function flush() {
   await act(async () => {

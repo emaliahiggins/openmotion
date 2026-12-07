@@ -623,7 +623,7 @@ function parseCliArgs(argv: string[]): VerifyStaticGameTemplatesOptions & { json
   let fallbackSourceDir: string | undefined;
   let stagedDir: string | undefined;
   let communityManifestPath: string | undefined = path.resolve(
-    "studio/src/motion/game/community/more-games.json",
+    "studio/src/game/community/more-games.json",
   );
   let playOrigin: string | null | undefined;
   let appOrigin: string | null | undefined;

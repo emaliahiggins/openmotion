@@ -13,18 +13,8 @@ const { DomUtils, parseDocument } = createRequire(
   import.meta.resolve("@hyperframes/lint/package.json"),
 )("htmlparser2") as typeof import("htmlparser2");
 const needle = "var(--motion-";
-const gameCatalogs = new Set([
-  "studio/src/i18n/game-studio-ui.json",
-  "studio/src/i18n/opengame-stage1-ui.json",
-]);
-
 function motionSource(file: string, shell: ReadonlySet<string>) {
-  return (
-    file.startsWith("studio/src/") &&
-    !shell.has(file) &&
-    !file.startsWith("studio/src/motion/game/") &&
-    !gameCatalogs.has(file)
-  );
+  return file.startsWith("studio/src/") && !shell.has(file) && !file.startsWith("studio/src/game/");
 }
 
 function trackedCandidates(root: string, shell: ReadonlySet<string>) {

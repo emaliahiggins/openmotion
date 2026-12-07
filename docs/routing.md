@@ -28,6 +28,12 @@ External mounts disable campaigns. The standalone SPA calls the shared mount imp
 
 Motion renders creative navigation, workspace search, project navigation, and a lightweight 404 fallback. The standalone entry supplies header branding and actions, connection and desktop update notices, login recovery, Google One Tap, the entitlement host, the launch promotion, and the lazy Settings and 404 surfaces. Hosted settings and navigation across products go through `chrome@1`.
 
+## Temporary Game frontend
+
+The Motion cutover copy lives in [`studio/src/game/`](../studio/src/game/), including Game Studio, the Super Agent prompt page, the Fable showcase, and their feature-owned assets, translations, and tests. Consumers import only [`game/index.ts`](../studio/src/game/index.ts). Game routes and the Explore spotlight load asynchronously. Assets uses lightweight game display and API helpers, so it can render the Games category when enabled without pulling in the bundled template and community catalog.
+
+`npm run check` rejects deep imports from outside Game and checks imports from Game into the rest of Studio against the [Game import baseline](../scripts/boundary/game-import-baseline.tsv). Each row records one import site by source and target. The CI inventory check prevents adding rows to the baseline. Shared contracts, the shell SDK, and design system packages sit outside the Studio import budget. Removing the cutover copy also requires removing its Motion route and navigation wiring, locale registrations, and references in asset verification tooling.
+
 ## Canonical URL contract
 
 Every workspace destination has a canonical semantic pathname. Do not add new `/?page=...` query destinations.
