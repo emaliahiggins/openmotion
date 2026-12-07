@@ -152,9 +152,26 @@ async function testExport(browser, title, progress) {
     const download = dialog + ` button[aria-label=${JSON.stringify(downloadLabel)}]:not(:disabled)`;
     if (progress === "reopen") {
       assert(progressRequests > 0);
+      await page.waitForFunction(
+        (selector) =>
+          document
+            .querySelector(selector)
+            ?.textContent.includes("The export result is not confirmed."),
+        {},
+        dialog,
+      );
+      assert(!(await page.$(download)));
       await page.click(dialog + ' button[aria-label="Close"]');
       await page.waitForSelector(dialog, { hidden: true });
-      await openExport(page);
+      await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.request().method() === "GET" &&
+            response.ok() &&
+            new URL(response.url()).pathname === project + "/renders",
+        ),
+        openExport(page),
+      ]);
     }
     await page.waitForSelector(download, { visible: true, timeout: 30_000 });
     assert(

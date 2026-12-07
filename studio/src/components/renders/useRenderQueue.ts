@@ -202,14 +202,14 @@ export function useRenderQueue(
 
   const loadRenders = useCallback(async () => {
     if (!projectId) return;
-    const request = ++historyRequest.current;
+    const request = { id: ++historyRequest.current, jobs: jobsRef.current };
     setChecking(true);
     try {
       const res = await studioApiFetch(buildProjectApiPath(projectId, `/renders`));
-      if (currentProject.current !== projectId || request !== historyRequest.current) return;
+      if (currentProject.current !== projectId || request.id !== historyRequest.current) return;
       if (!res.ok) throw new Error(`Couldn't load render history (server error ${res.status}).`);
       const data = await res.json();
-      if (currentProject.current !== projectId || request !== historyRequest.current) return;
+      if (currentProject.current !== projectId || request.id !== historyRequest.current) return;
       if (!Array.isArray(data.renders)) throw new Error("Couldn't read render history. Check the original export.");
       const hidden = readHiddenIds(projectId);
       const incoming = serverRenderJobs(data.renders).filter(job => !hidden.has(job.id));
@@ -217,16 +217,15 @@ export function useRenderQueue(
         const settings = job.requestId && requestSettings.current.get(job.requestId);
         if (settings) sessionJobs.current.set(job.id, settings);
       }
-      setJobs(previous => mergeRenderJobs(previous, incoming));
+      setJobs(previous => mergeRenderJobs(previous, incoming, request.jobs));
       setLoadError(null);
-      setActionError(null);
       return incoming;
     } catch (error) {
-      if (currentProject.current === projectId && request === historyRequest.current) {
+      if (currentProject.current === projectId && request.id === historyRequest.current) {
         setLoadError(error instanceof Error ? error.message : "Couldn't load render history. Is the studio server running?");
       }
     } finally {
-      if (currentProject.current === projectId && request === historyRequest.current) setChecking(false);
+      if (currentProject.current === projectId && request.id === historyRequest.current) setChecking(false);
     }
   }, [projectId, setJobs]);
 
@@ -237,6 +236,7 @@ export function useRenderQueue(
     rechecking.current = true;
     const finish = beginStudioIo("recheck_render");
     try {
+      setActionError(null);
       const incoming = await loadRenders();
       const requestId = jobId && jobsRef.current.find(old => old.id === jobId)?.requestId;
       const target = jobId ? incoming?.find(job => job.id === jobId || Boolean(requestId && requestId === job.requestId))
@@ -249,7 +249,6 @@ export function useRenderQueue(
     } finally { rechecking.current = false; }
   }, [projectId, loadRenders, setJobs]);
 
-  // Start a render and track progress via SSE
   // Pre-existing branchy fetch/poll flow — the variables passthrough added one branch.
   const startRender = useCallback(
     // fallow-ignore-next-line complexity

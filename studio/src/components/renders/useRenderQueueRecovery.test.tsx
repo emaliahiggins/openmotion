@@ -70,6 +70,13 @@ async function start() {
   return queue;
 }
 
+function holdHistory() {
+  const response = json({ renders: history });
+  let finish!: (value: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+  return () => finish(response);
+}
+
 describe("export attempt recovery", () => {
   it("keeps the accepted native attempt ID instead of using its output filename", async () => {
     const mounted = await start();
@@ -79,8 +86,12 @@ describe("export attempt recovery", () => {
   it("keeps the editor unlocked while progress reconnects and applies the final filename to the same job", async () => {
     const mounted = await start();
     const stream = ProgressStream.instances[0];
+    const finishHistory = holdHistory();
+    let reload!: Promise<unknown>;
+    await act(async () => { reload = mounted.api().reloadRenders(); });
     stream.readyState = ProgressStream.CONNECTING;
     act(() => stream.onerror?.());
+    await act(async () => { finishHistory(); await reload; });
     expect(mounted.api().jobs[0].status).toBe("unknown");
     expect(mounted.api().isRendering).toBe(false);
     expect(stream.closed).toBe(false);
@@ -252,6 +263,17 @@ describe("export attempt recovery", () => {
     await act(async () => { finish(json({ status: "cancelling" })); await cancel; });
     act(() => { ProgressStream.instances.at(-1)!.progress({ status: "cancelled", progress: 10 }); });
     expect(mounted.api().jobs[0].status).toBe("cancelled");
+  });
+
+  it("preserves cancellation and progress that overtake a render history refresh", async () => {
+    const mounted = await start();
+    const finishHistory = holdHistory();
+    let reload!: Promise<unknown>;
+    await act(async () => { reload = mounted.api().reloadRenders(); });
+    await act(async () => { await mounted.api().cancelRender("native-1"); });
+    act(() => ProgressStream.instances[0].progress({ status: "rendering", progress: 60 }));
+    await act(async () => { finishHistory(); await reload; });
+    expect(mounted.api().jobs[0]).toMatchObject({ status: "cancelling", progress: 60 });
   });
 
   it("does not let a late cancel acknowledgement undo a completed result", async () => {
