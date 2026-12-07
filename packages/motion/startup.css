@@ -46,8 +46,17 @@
 
 :where([data-od-startup="motion"]) .om-startup-brand {
   flex: 0 0 154px;
-  font-size: 14px;
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+}
+
+:where([data-od-startup="motion"]) .om-startup-brand svg {
+  width: 104px;
+  height: auto;
+}
+
+:where([data-od-startup="motion"]) .om-startup-brand svg:last-child {
+  display: none;
 }
 
 :where([data-od-startup="motion"]) .om-startup-nav,
@@ -115,6 +124,17 @@
   .om-startup-workspace
   [lang="zh-CN"] {
   display: block;
+}
+
+@media (max-width: 700px) {
+  :where([data-od-startup="motion"]) .om-startup-brand svg:first-child {
+    display: none;
+  }
+
+  :where([data-od-startup="motion"]) .om-startup-brand svg:last-child {
+    display: block;
+    width: 16px;
+  }
 }
 
 @media (max-width: 560px) {

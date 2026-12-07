@@ -2,6 +2,14 @@ import { readFileSync } from "node:fs";
 import type { Plugin } from "vite";
 import manifest from "./open-design.json" with { type: "json" };
 
+function inlineBrandGraphic(path: string) {
+  return readFileSync(new URL(`../design-system/${path}`, import.meta.url), "utf8")
+    .replace(/^<!--[\s\S]*?-->\s*/, "")
+    .replace(/fill="(?:#202020|white)"/g, 'fill="currentColor"')
+    .replace("<svg ", '<svg aria-hidden="true" ')
+    .trim();
+}
+
 export function startupManifest(): Plugin {
   return {
     name: "motion:startup-manifest",
@@ -13,23 +21,18 @@ export function startupManifest(): Plugin {
       )?.[1];
       if (!chinese || !english) this.error("Cannot read the standalone Motion startup labels.");
       const css = readFileSync(new URL("./startup.css", import.meta.url), "utf8");
-      const mark = readFileSync(
-        new URL("../design-system/brand/loading-mark.svg", import.meta.url),
-        "utf8",
-      )
-        .replace(/^<!--[\s\S]*?-->\s*/, "")
-        .replaceAll('fill="#202020"', 'fill="currentColor"')
-        .replace("<svg ", '<svg aria-hidden="true" ');
+      const mark = inlineBrandGraphic("brand/loading-mark.svg");
+      const wordmark = inlineBrandGraphic("opendesign-dark.svg");
       const html = `<div class="om-startup-frame">
   <div class="om-startup-header" aria-hidden="true">
-    <span class="om-startup-brand">OpenDesign</span>
+    <span class="om-startup-brand">${wordmark}${mark}</span>
     <div class="om-startup-nav">
       <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
     </div>
     <div class="om-startup-actions"><span></span><span></span><span></span></div>
   </div>
-  <div class="om-startup-workspace">
-    <div class="om-startup-mark">${mark.trim()}</div>
+  <div class="om-startup-workspace" data-od-startup-content>
+    <div class="om-startup-mark">${mark}</div>
     <span lang="en">${english}</span>
     <span lang="zh-CN">${chinese}</span>
   </div>

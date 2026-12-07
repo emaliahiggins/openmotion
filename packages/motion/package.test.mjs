@@ -58,6 +58,8 @@ test("the built manifest provides the Motion startup surface and its mount prelo
   assert.equal(loading.providesHeader, true);
   assert.deepEqual(preload, [mount.expose]);
   assert.match(loading.html, /class="om-startup-header"/);
+  assert.match(loading.html, /class="om-startup-brand"><svg [^>]*viewBox="0 0 1705 291"/);
+  assert.match(loading.html, /class="om-startup-workspace" data-od-startup-content>/);
   assert.match(loading.html, /class="om-startup-mark">\s*<svg .*viewBox="0 0 291 291"/);
   assert.match(loading.css, /prefers-reduced-motion/);
   assert.ok(loading.css.includes(':where([data-od-startup="motion"]) .om-startup-mark'));
