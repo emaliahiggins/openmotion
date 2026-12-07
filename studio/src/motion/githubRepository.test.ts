@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { GalleryTemplate } from "../../../shared/catalog";
+import { safeLocalStorage } from "../utils/safeStorage";
 import {
   createRepositoryStarsReader,
   GITHUB_REPOSITORY,
@@ -24,6 +25,16 @@ it("shares a single public star request and reuses persisted counts across reade
     "https://api.github.com/repos/nexu-io/openmotion",
     expect.objectContaining({ credentials: "omit" }),
   );
+});
+
+it("keeps hosted star counts in memory without touching the legacy browser cache", async () => {
+  const fetcher = vi.fn(async () => Response.json({ stargazers_count: 9796 }));
+  vi.stubGlobal("fetch", fetcher);
+  const read = createRepositoryStarsReader(false);
+  expect(await read()).toBe(9796);
+  expect(await read()).toBe(9796);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(safeLocalStorage()?.getItem("openmotion.github-stars")).toBeNull();
 });
 
 it("hides an expired count when GitHub is unavailable, then retries after the cooldown", async () => {

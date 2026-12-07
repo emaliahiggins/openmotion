@@ -2,8 +2,6 @@ import { requestSignIn, useStandaloneSession } from "../../motion/sessionSdk";
 import { notifyLegacyAccountChanged } from "../../legacy-host/accountChanges";
 import { Button } from "open-design-ui/button";
 import { IconButton } from "open-design-ui/icon-button";
-import { BrandLogo } from "../../../../packages/design-system/react/BrandLogo";
-import { brand } from "../../../../packages/design-system/index.js";
 import { RemixIcon } from "../../icons/RemixIcons";
 import {
   Menu,
@@ -13,7 +11,6 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
 } from "../../components/ui/Menu";
-import { Tooltip } from "../../components/ui/Tooltip";
 import { languages, useI18n, type Locale } from "../i18n/I18n";
 import { setStudioTheme, StudioThemeRoot, useStudioThemePreference } from "../../utils/studioTheme";
 import {
@@ -56,31 +53,7 @@ import { preloadWorkspacePage } from "../../motion/router/lazyPages";
 const avatarSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const themeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
 
-export function StandaloneHeaderBrand({
-  atExploreHome,
-  openHome,
-}: {
-  atExploreHome: boolean;
-  openHome: () => void;
-}) {
-  const { t } = useI18n();
-  const homeHint = atExploreHome ? undefined : t("Back to Explore");
-  return (
-    <Tooltip label={homeHint} side="bottom">
-      <Button
-        variant="plain"
-        type="button"
-        className="om-nav-item om-app-brand"
-        onPointerEnter={() => preloadWorkspacePage("explore")}
-        onFocus={() => preloadWorkspacePage("explore")}
-        onClick={openHome}
-        aria-label={homeHint ? `${brand.editorName} · ${homeHint}` : brand.editorName}
-      >
-        <BrandLogo variant="editor" compact />
-      </Button>
-    </Tooltip>
-  );
-}
+export { WorkspaceHeaderBrand as StandaloneHeaderBrand } from "../../motion/navigation/WorkspaceHeaderBrand";
 
 export function StandaloneHeaderActions({
   settings,

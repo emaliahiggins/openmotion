@@ -1,12 +1,14 @@
-import "./hostedHeader.css";
 import { useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ExploreCommunity } from "../../../../shared/studio-catalog";
 import { StandaloneSlotsContext } from "../StandaloneSlotsContext";
 import { useWorkspaceChrome } from "../runtime/WorkspaceChromeContext";
 import { useDesktopChrome } from "@/shell/host";
 import { WorkspaceResourceActions } from "../WorkspaceResourceActions";
+import { GitHubLink } from "../billing/GitHubLink";
+import { CommunityLink } from "../runtime/CommunityLink";
 import { CreativeNavigation, type CreativeNavigationProps } from "./CreativeNavigation";
 import { WorkspaceSearch } from "./WorkspaceSearch";
+import { WorkspaceHeaderBrand } from "./WorkspaceHeaderBrand";
 import type { SettingsSection } from "./workspacePageRouting";
 
 export function ApplicationHeader({
@@ -35,6 +37,7 @@ export function ApplicationHeader({
   const header = useRef<HTMLElement>(null);
   const { headerBrand: HeaderBrand, headerActions: HeaderActions } =
     useContext(StandaloneSlotsContext);
+  const hosted = shellSlots && !HeaderBrand && !HeaderActions;
   const desktopChrome = useDesktopChrome(Boolean(HeaderActions));
   const [compactActions, setCompactActions] = useState(false);
   const desktopInsetTotal = desktopChrome ? desktopChrome.insetLeft + desktopChrome.insetRight : 0;
@@ -73,8 +76,13 @@ export function ApplicationHeader({
   }
 
   return (
-    <header ref={header} className="om-app-header">
-      {shellSlots && <div data-od-header-slot="brand" />}
+    <header
+      ref={header}
+      className="om-app-header"
+      data-od-header-variant={hosted ? "account-menu" : undefined}
+    >
+      {hosted && <WorkspaceHeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
+      {hosted && <div data-od-header-slot="brand" />}
       {HeaderBrand && <HeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
       <CreativeNavigation
         {...navigation}
@@ -83,7 +91,13 @@ export function ApplicationHeader({
       />
       <div className="om-app-header-actions">
         {!compactActions && workspaceActions()}
-        {shellSlots && <div data-od-header-slot="actions" />}
+        {hosted && (
+          <div className="om-app-header-links">
+            <CommunityLink />
+            <GitHubLink />
+          </div>
+        )}
+        {hosted && <div data-od-header-slot="actions" />}
         {HeaderActions && (
           <HeaderActions
             settings={settings}

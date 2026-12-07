@@ -45,133 +45,6 @@
   color-scheme: normal;
   background: transparent;
 }
-.om-app-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--motion-space-8);
-  flex: 0 0 auto;
-}
-.om-app-brand .motion-brand-lockup {
-  height: var(--motion-space-16);
-}
-@container (width > 700px) {
-  .om-app-brand .motion-brand-lockup {
-    width: 104px;
-    height: auto;
-  }
-}
-.om-app-header-links {
-  display: flex;
-  align-items: center;
-  gap: var(--motion-space-8);
-}
-.om-account-trigger .om-avatar {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--motion-radius-step-9);
-}
-[data-motion-studio] .om-app-header .motion-github-link {
-  height: 30px;
-  min-height: 30px;
-  border: 1px solid color-mix(in srgb, var(--motion-black-friday-ink-light) 18%, transparent);
-  border-radius: var(--motion-radius-step-9) !important;
-  background: transparent;
-  color: color-mix(in srgb, var(--motion-black-friday-ink-light) 72%, transparent);
-  box-sizing: border-box;
-  transition:
-    background var(--motion-duration-fast) var(--motion-ease-out),
-    border-color var(--motion-duration-fast) var(--motion-ease-out),
-    color var(--motion-duration-fast) var(--motion-ease-out);
-}
-[data-motion-studio] .om-app-header .motion-github-link > svg {
-  color: currentColor;
-  transition: color var(--motion-duration-fast) var(--motion-ease-out);
-}
-[data-motion-studio] .om-app-header .motion-github-link:is(:hover, :focus-visible) {
-  background: var(--motion-header-pill-hover-bg);
-  border-color: color-mix(in srgb, var(--motion-black-friday-ink-light) 34%, transparent);
-  color: var(--motion-black-friday-ink-light);
-}
-[data-motion-studio] .om-app-header .om-nav-item.om-account-trigger {
-  min-height: 30px;
-  border-radius: var(--motion-radius-step-9) !important;
-}
-[data-motion-studio] .om-app-header .om-account-trigger .om-avatar {
-  position: relative;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--motion-radius-step-9) !important;
-  box-sizing: border-box;
-  transition:
-    background var(--motion-duration-fast) var(--motion-ease-out),
-    border-color var(--motion-duration-fast) var(--motion-ease-out),
-    color var(--motion-duration-fast) var(--motion-ease-out);
-}
-[data-motion-studio] .om-app-header .om-account-trigger .om-default-avatar-icon {
-  color: currentColor;
-}
-/* Silent OpenDesign sign-in in progress: the shared skeleton fills the avatar slot until the page navigates. */
-[data-motion-studio] .om-app-header .om-account-trigger .om-avatar-skeleton {
-  width: 100%;
-  height: 100%;
-}
-[data-motion-studio] .om-app-header .om-account-trigger .om-default-avatar-icon-solid {
-  display: none;
-}
-[data-motion-studio]
-  .om-app-header
-  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
-  .om-avatar {
-  background: var(--motion-header-pill-hover-bg);
-  border-color: color-mix(in srgb, var(--motion-black-friday-ink-light) 34%, transparent);
-  color: var(--motion-black-friday-ink-light);
-}
-[data-motion-studio]
-  .om-app-header
-  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
-  .om-default-avatar-icon-outline {
-  display: none;
-}
-[data-motion-studio]
-  .om-app-header
-  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
-  .om-default-avatar-icon-solid {
-  display: block;
-}
-[data-motion-studio][data-theme="light"] .om-app-header .motion-github-link {
-  border-color: var(--color-border-input);
-  color: var(--motion-dim);
-}
-[data-motion-studio][data-theme="light"]
-  .om-app-header
-  .motion-github-link:is(:hover, :focus-visible),
-[data-motion-studio][data-theme="light"]
-  .om-app-header
-  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
-  .om-avatar {
-  background: var(--color-hover);
-  border-color: var(--motion-border-strong);
-  color: var(--motion-strong);
-}
-.om-account-menu {
-  width: 258px;
-  max-width: calc(100vw - 24px);
-}
-/* Signed in: a round avatar framed by the remaining-credits ring, with no tile behind it in any state. */
-[data-motion-studio] .om-app-header .om-account-trigger .om-avatar[data-round],
-[data-motion-studio]
-  .om-app-header
-  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
-  .om-avatar[data-round] {
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50% !important;
-  background: transparent;
-}
-[data-motion-studio] .om-app-header .om-nav-item.om-account-trigger:has(.om-avatar[data-round]) {
-  border-radius: 50% !important;
-}
 .om-settings-center {
   --om-settings-nav-width: clamp(216px, 18vw, 248px);
   display: flex;
@@ -964,9 +837,6 @@
   }
 }
 @media (max-width: 680px) {
-  .om-app-header-links a span {
-    display: none;
-  }
   .om-provider-list {
     flex: 1;
   }
@@ -1107,16 +977,6 @@
   .om-agent-choice-fields,
   .om-default-param-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-@container (max-width: 560px) {
-  .om-app-header-links {
-    display: none;
-  }
-}
-@media (max-width: 420px) {
-  [data-motion-studio] .om-app-header .om-app-brand {
-    padding-inline: var(--motion-space-4);
   }
 }
 [data-motion-studio] .om-card.om-plan-guide {

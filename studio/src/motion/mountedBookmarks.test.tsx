@@ -11,6 +11,8 @@ import {
   workspacePagePathname,
 } from "./runtime/workspaceHistory";
 import { mount } from "./App";
+import * as localeChunks from "./i18n/importLocaleChunk";
+import { isLocaleLoaded, preloadAllLocales, resetLoadedLocalesForTest } from "./i18n/messages";
 import { currentWorkspacePageHref } from "./navigation/workspacePageRouting";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,6 +68,30 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
 });
+
+it.each([false, true])(
+  "keeps the hosted header available with locale load failure %s",
+  async (fails) => {
+    resetLoadedLocalesForTest();
+    const load = vi.spyOn(localeChunks, "importLocaleChunk");
+    if (fails) load.mockRejectedValue(new Error("Locale unavailable"));
+    history.replaceState(null, "", "/motion/explore");
+    const host = createFakeHost({ product: "motion", state: { locale: "zh-Hans-CN" } });
+    try {
+      await act(async () => {
+        const mounted = mount(container, host.context());
+        handle = mounted;
+        await mounted.ready;
+      });
+      expect(load).toHaveBeenCalledWith("zh-CN");
+      expect(isLocaleLoaded("zh-CN")).toBe(!fails);
+      expect(container.querySelector(".om-app-header")).not.toBeNull();
+    } finally {
+      load.mockRestore();
+      await preloadAllLocales();
+    }
+  },
+);
 
 it.each([
   ["/motion/?page=motion&embed=1&q=%E7%94%BB#notes", "/motion?embed=1&q=%E7%94%BB#notes"],
