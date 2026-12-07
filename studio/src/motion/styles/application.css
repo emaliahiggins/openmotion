@@ -20,6 +20,9 @@
   padding: 0 var(--motion-space-8);
   min-width: 0;
 }
+.om-app-header [data-od-header-slot]:empty {
+  display: none;
+}
 .om-application > :not(.om-app-header):not(.motion-workspace) {
   flex: 0 0 auto;
 }

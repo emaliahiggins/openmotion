@@ -10,6 +10,7 @@ import type { SettingsSection } from "./workspacePageRouting";
 
 export function ApplicationHeader({
   portalContainer,
+  shellSlots,
   settings,
   atExploreHome,
   onSkill,
@@ -21,6 +22,7 @@ export function ApplicationHeader({
 }: CreativeNavigationProps & {
   onSkill: (id: string) => void;
   atExploreHome: boolean;
+  shellSlots: boolean;
   portalContainer?: RefObject<HTMLDivElement | null>;
   settings: SettingsSection | null;
   openSettings: (section: SettingsSection) => void;
@@ -70,7 +72,8 @@ export function ApplicationHeader({
   }
 
   return (
-    <header ref={header} className="om-app-header">
+    <header ref={header} className="om-app-header" role={shellSlots ? "banner" : undefined}>
+      {shellSlots && <div data-od-header-slot="brand" />}
       {HeaderBrand && <HeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
       <CreativeNavigation
         {...navigation}
@@ -79,6 +82,7 @@ export function ApplicationHeader({
       />
       <div className="om-app-header-actions">
         {!compactActions && workspaceActions()}
+        {shellSlots && <div data-od-header-slot="actions" />}
         {HeaderActions && (
           <HeaderActions
             settings={settings}
