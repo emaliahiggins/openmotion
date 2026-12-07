@@ -163,12 +163,14 @@ async function testExport(browser, title, progress) {
       assert(!(await page.$(download)));
       await page.click(dialog + ' button[aria-label="Close"]');
       await page.waitForSelector(dialog, { hidden: true });
+      const historyRequest = page.waitForRequest(
+        (request) =>
+          request.method() === "GET" && new URL(request.url()).pathname === project + "/renders",
+      );
       await Promise.all([
+        historyRequest,
         page.waitForResponse(
-          (response) =>
-            response.request().method() === "GET" &&
-            response.ok() &&
-            new URL(response.url()).pathname === project + "/renders",
+          async (response) => response.ok() && response.request() === (await historyRequest),
         ),
         openExport(page),
       ]);
