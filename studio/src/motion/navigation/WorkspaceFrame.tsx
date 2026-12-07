@@ -1267,7 +1267,7 @@ function WorkspaceFrameInner({
               pendingRevision={autoResumeRetry}
             />
           )}
-          <div className="motion-workspace">
+          <div className="motion-workspace" data-od-content="" tabIndex={-1}>
             {isRoutePending && (
               <div className="motion-route-progress" role="progressbar" aria-hidden="true" />
             )}
