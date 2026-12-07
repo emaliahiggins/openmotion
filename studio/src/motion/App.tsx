@@ -2,13 +2,13 @@ import { Suspense, type ReactNode } from "react";
 import { createRoot, type Root, type RootOptions } from "react-dom/client";
 import { IconContext } from "@phosphor-icons/react";
 import { createShellSdk } from "@opendesignai/shell-sdk";
-import type { MountContext, MountHandle } from "@opendesignai/contracts";
+import { negotiateLocale, type MountContext, type MountHandle } from "@opendesignai/contracts";
 import { Outlet, RouterProvider, useLocation, useNavigate } from "react-router";
 import { MotionApp } from "./MotionApp";
 import { MotionShellProvider } from "./MotionShellProvider";
 import { createStudioLoad, StudioLoadContext } from "./pageViews";
 import { MotionAppShell } from "./runtime/MotionAppShell";
-import { ensureLocaleLoaded, I18nProvider, isLocale } from "@/shell/i18n";
+import { ensureLocaleLoaded, I18nProvider, languages } from "@/shell/i18n";
 import { tracker } from "@/shell/tracking";
 import { setCampaignsEnabled } from "./campaign";
 import { connectWorkspaceRouter, createAppRouter } from "./router/createAppRouter";
@@ -86,8 +86,17 @@ export function mount(
       }
     })());
   }
+  const locale = standalone
+    ? undefined
+    : negotiateLocale(
+        ctx.locale,
+        languages.map(({ locale }) => locale),
+      );
   const localeReady =
-    !standalone && isLocale(ctx.locale) ? ensureLocaleLoaded(ctx.locale) : undefined;
+    locale &&
+    ensureLocaleLoaded(locale).catch(() => {
+      // fail-open: The language provider can render English when its dictionary cannot load.
+    });
   const ready = Promise.all([storage.ready, localeReady])
     .then(() => {
       if (unmounting || !storage.isCurrent()) return;

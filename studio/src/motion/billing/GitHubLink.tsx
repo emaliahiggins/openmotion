@@ -2,6 +2,7 @@ import { Tooltip } from "../../components/ui/Tooltip";
 import { useEffect, useState } from "react";
 import { GitHubMark } from "../../../../packages/design-system/react/GitHubMark";
 import { useI18n } from "@/shell/i18n";
+import { useHostedMotion } from "../../utils/motionDom";
 import {
   createRepositoryStarsReader,
   GITHUB_REPOSITORY,
@@ -11,30 +12,9 @@ import styles from "./GitHubLink.module.css";
 
 const readSessionStars = createRepositoryStarsReader(false);
 
-export function GitHubLink({
-  className = "",
-  hosted = false,
-}: { className?: string; hosted?: boolean } = {}) {
-  const language = useI18n();
-  return (
-    <GitHubLinkView
-      className={className}
-      language={language}
-      readStars={hosted ? readSessionStars : readRepositoryStars}
-    />
-  );
-}
-
-export function GitHubLinkView({
-  className = "",
-  language,
-  readStars = readRepositoryStars,
-}: {
-  className?: string;
-  language: Pick<ReturnType<typeof useI18n>, "t" | "formatNumber">;
-  readStars?: () => Promise<number | null>;
-}) {
-  const { t, formatNumber } = language;
+export function GitHubLink({ className = "" }: { className?: string } = {}) {
+  const { t, formatNumber } = useI18n();
+  const readStars = useHostedMotion() ? readSessionStars : readRepositoryStars;
   const [stars, setStars] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;

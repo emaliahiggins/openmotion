@@ -94,7 +94,7 @@ export function ApplicationHeader({
         {hosted && (
           <div className="om-app-header-links">
             <CommunityLink />
-            <GitHubLink hosted />
+            <GitHubLink />
           </div>
         )}
         {hosted && <div data-od-header-slot="actions" />}
