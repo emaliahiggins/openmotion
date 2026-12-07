@@ -428,7 +428,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
 
     const rawIndex = fileMap.get('index.html');
     assert(rawIndex, `Template ${item.id} is missing index.html`);
-    const prepared = prepareStaticPlayHtml(rawIndex);
+    const prepared = prepareStaticPlayHtml(rawIndex, item.id);
     fileMap.set('index.html', prepared.html);
 
     const audit = auditStaticGameFiles(item.id, fileMap, { checkCover: true, requireViewport: true });

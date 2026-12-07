@@ -47,6 +47,21 @@ function makeLfsPointer(realBytes: Buffer): Buffer {
 }
 
 describe('shared/game-static-play contract & helpers', () => {
+  test('uses native XHR for the embedded data in Stickman Race only', () => {
+    const input = `<html><head><script data-single-file-assets="1">
+function data(url) { return url === 'level.json' ? 'data:application/json,%7B%7D' : null; }
+var ox=XMLHttpRequest.prototype.open,os=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__u=u;return ox.apply(this,arguments)};
+XMLHttpRequest.prototype.send=function(){this.status=200;this.responseText='{}'};
+function guard(proto,prop){}
+</script></head><body><canvas></canvas></body></html>`;
+    const original = prepareStaticPlayHtml(input, 'another-game').html.toString();
+    assert.match(original, /this\.status=200/);
+    const { html } = prepareStaticPlayHtml(input, 'stickman-race');
+    assert.match(html.toString(), /nativeXhrOpen\.call\(this, method, data\(url\) \|\| url, \.\.\.options\)/);
+    assert.doesNotMatch(html.toString(), /this\.status=200/);
+    assert.deepEqual(prepareStaticPlayHtml(html, 'stickman-race').html, html);
+  });
+
   test('prepares single-file exports without optional PWA files or parent navigation', () => {
     const raw = `<!doctype html><html><head>
       <script data-single-file-assets="1" data-note="A > B">

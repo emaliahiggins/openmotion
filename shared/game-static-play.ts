@@ -443,13 +443,22 @@ function insertAfterHeadOpen(html: string, snippet: string): string {
 
 const STATIC_HTML_REGIONS = /<!--[\s\S]*?(?:-->|$)|(<(script|style|textarea|title|xmp)(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/\2\s*>|$)|(<link(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>)/gi;
 const PARENT_NAVIGATION = /(?<![\w$.])(?:window\s*\.\s*)?(?:top|parent)\s*\.\s*location(?=\s*(?:(?:\.\s*href\s*)?=(?!=|>)|\.\s*(?:assign|replace)\s*\())/g;
+const INLINE_ASSET_SCRIPT = /\sdata-single-file-assets\s*=\s*["']1["']/i;
+const LEGACY_INLINE_XHR = /^var ox=XMLHttpRequest\.prototype\.open,os=XMLHttpRequest\.prototype\.send;[^\n]*\r?\nXMLHttpRequest\.prototype\.send=function\(\)\{[^\n]*\r?\n(?=function guard\(proto,prop\))/m;
+const NATIVE_INLINE_XHR = [
+  'var nativeXhrOpen = XMLHttpRequest.prototype.open;',
+  'XMLHttpRequest.prototype.open = function (method, url, ...options) {',
+  '  return nativeXhrOpen.call(this, method, data(url) || url, ...options);',
+  '};',
+  '',
+].join('\n');
 
 /**
  * Prepare a game's `index.html` for pure-static hosting on an independent
  * cookieless playable domain (desktop iframe + direct mobile browser play).
  * Idempotent: running twice produces byte-identical output.
  */
-export function prepareStaticPlayHtml(rawHtml: string | Buffer): {
+export function prepareStaticPlayHtml(rawHtml: string | Buffer, templateId?: string): {
   html: Buffer;
   injectedViewport: boolean;
   injectedCocosGuard: boolean;
@@ -463,13 +472,19 @@ export function prepareStaticPlayHtml(rawHtml: string | Buffer): {
   let injectedReadySignal = false;
 
   const singleFile = Array.from(html.matchAll(STATIC_HTML_REGIONS)).some(
-    ([, opening, element]) => element?.toLowerCase() === 'script' && /\sdata-single-file-assets\s*=\s*["']1["']/i.test(opening),
+    ([, opening, element]) => element?.toLowerCase() === 'script' && INLINE_ASSET_SCRIPT.test(opening),
   );
   if (singleFile) {
     html = html.replace(STATIC_HTML_REGIONS, (region, opening, element, body, closing, link) => {
       // Keep legacy engine navigation inside the standalone game.
       if (element?.toLowerCase() === 'script') {
-        return opening + body.replace(PARENT_NAVIGATION, 'window.location') + closing;
+        const confinedScript = body.replace(PARENT_NAVIGATION, 'window.location');
+        // Stickman Race reads gameplay JSON via XHR. Its bundled bridge writes
+        // read-only response properties, so Chromium returns an empty status-0 response.
+        const script = templateId === 'stickman-race' && INLINE_ASSET_SCRIPT.test(opening)
+          ? confinedScript.replace(LEGACY_INLINE_XHR, NATIVE_INLINE_XHR)
+          : confinedScript;
+        return opening + script + closing;
       }
       if (!link) return region;
       // Omit optional storefront metadata that single-file exports may not ship.
