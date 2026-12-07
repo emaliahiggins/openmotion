@@ -8,6 +8,7 @@ import { useI18n } from "./campaign.shellBridge";
 import { trackMotion } from "./campaign.shellBridge";
 import magi2PosterUrl from "./black-friday-modal/magi2-planet-poster.webp";
 import { blackFridayActive } from "./campaignWindow";
+import { campaignPlacement, useHostedCampaign } from "./hostedCampaign";
 import { newCampaignEntryId, pricingLinkTargetProps } from "../campaignAttribution";
 import type { CreativePage } from "../exploreTracking";
 import {
@@ -46,7 +47,8 @@ export function Magi2LaunchModal({
 }) {
   const { locale, t } = useI18n();
   const { writeWorkspaceHistory } = useWorkspaceHistory();
-  const forcePreview = isMagi2PreviewForced();
+  const hosted = useHostedCampaign(campaignPlacement.modal);
+  const forcePreview = !hosted && isMagi2PreviewForced();
   const [initiallySuppressed] = useState(() =>
     forcePreview ? false : isMagi2SuppressedByFatigue(writeWorkspaceHistory),
   );
@@ -59,7 +61,7 @@ export function Magi2LaunchModal({
   const [arm] = useState(() => resolveMagi2ModalArm());
   const hookId = modalArmHookId(arm);
 
-  const externallySuppressed = suppressed || (!forcePreview && !blackFridayActive());
+  const externallySuppressed = suppressed || (!hosted && !forcePreview && !blackFridayActive());
   const canOpen = !dismissed && !externallySuppressed;
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -184,7 +186,11 @@ export function Magi2LaunchModal({
     let prevCs = msRef.current?.textContent ?? "";
 
     const renderCountdown = () => {
-      const [h, m, s, cs] = readMagi2CountdownParts(Date.now(), forcePreview);
+      const [h, m, s, cs] = readMagi2CountdownParts(
+        hosted?.time(),
+        forcePreview,
+        hosted?.countdownEnd,
+      );
       const nextH = String(h).padStart(2, "0");
       const nextM = String(m).padStart(2, "0");
       const nextS = String(s).padStart(2, "0");
@@ -231,7 +237,7 @@ export function Magi2LaunchModal({
     const intervalMs = prefersReducedMotion() ? 1000 : 40;
     const clockTimer = window.setInterval(() => {
       if (document.hidden) return;
-      if (!forcePreview && !blackFridayActive()) {
+      if (!forcePreview && (hosted ? hosted.time() >= hosted.end : !blackFridayActive())) {
         unmountImmediately();
         return;
       }
@@ -265,15 +271,23 @@ export function Magi2LaunchModal({
         /* ignore */
       }
     };
-  }, [mounted, forcePreview, unmountImmediately]);
+  }, [hosted, mounted, forcePreview, unmountImmediately]);
 
   if (!mounted || typeof document === "undefined") {
     return null;
   }
 
   const copy = resolveMagi2ModalCopy(locale, t, arm);
-  const ctaHref = buildMagi2ConsolePlanUrl(entryId, { consoleUrl: consoleUrl });
-  const [initH, initM, initS, initCs] = readMagi2CountdownParts(Date.now(), forcePreview);
+  const getConsoleHref = () =>
+    buildMagi2ConsolePlanUrl(entryId, {
+      consoleUrl: hosted?.href ?? consoleUrl,
+      campaign: hosted ? true : undefined,
+    });
+  const [initH, initM, initS, initCs] = readMagi2CountdownParts(
+    hosted?.time(),
+    forcePreview,
+    hosted?.countdownEnd,
+  );
 
   const handleCtaClick = (event: MouseEvent<HTMLAnchorElement>) => {
     const clickedEntryId = entryId;
@@ -287,7 +301,7 @@ export function Magi2LaunchModal({
       hook_id: hookId,
       interaction_method: method,
     });
-    const targetUrl = buildMagi2ConsolePlanUrl(clickedEntryId, { consoleUrl: consoleUrl });
+    const targetUrl = getConsoleHref();
     event.currentTarget.href = targetUrl;
     window.setTimeout(() => setEntryId(newCampaignEntryId()), 0);
     openCampaignCheckout(event, hookId, clickedEntryId, MAGI2_MODAL_CAMPAIGN_ID);
@@ -381,7 +395,7 @@ export function Magi2LaunchModal({
             <div className={styles.ctaStack}>
               <a
                 className={styles.cta}
-                href={ctaHref}
+                href={getConsoleHref()}
                 data-testid="magi2-launch-modal-cta"
                 {...pricingLinkTargetProps()}
                 onClick={handleCtaClick}

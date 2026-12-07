@@ -17,11 +17,8 @@ import { trackMotion } from "./campaign.shellBridge";
 import styles from "./ExploreBlackFridayHero.module.css";
 import { MODEL_LOGO_ASSETS, type ModelLogoAsset } from "../exploreModelLogos";
 import { BLACK_FRIDAY_CORRIDOR_ARTWORKS } from "./blackFridayCorridorArtworks";
-import {
-  BLACK_FRIDAY_CAMPAIGN,
-  blackFridayHeroActive,
-  readBlackFridayCountdown,
-} from "./campaignWindow";
+import { BLACK_FRIDAY_CAMPAIGN } from "./campaignWindow";
+import { useHeroCampaignClock, useHeroPricingLink } from "./heroCampaign";
 import * as attribution from "../campaignAttribution";
 import { useMagi2ModalSignal } from "./magi2LaunchModalConfig";
 
@@ -156,23 +153,24 @@ const BlackFridayCountdown = memo(function BlackFridayCountdown({
   onExpire?: () => void;
 }) {
   const { t } = useI18n();
-  const [time, setTime] = useState(() => readBlackFridayCountdown());
+  const { active, countdown } = useHeroCampaignClock();
+  const [time, setTime] = useState(countdown);
   const [displayDigits, setDisplayDigits] = useState<[string, string, string] | null>(null);
 
   useEffect(() => {
     if (!playing) return;
     const tick = () => {
-      if (!blackFridayHeroActive()) {
+      if (!active()) {
         onExpire?.();
         return;
       }
-      const next = readBlackFridayCountdown();
+      const next = countdown();
       setTime((prev) => (prev.datetime === next.datetime ? prev : next));
     };
     const timer = window.setInterval(tick, 1000);
     tick();
     return () => window.clearInterval(timer);
-  }, [onExpire, playing]);
+  }, [active, countdown, onExpire, playing]);
 
   // Precision staggered countdown digit roll-in synced with the signature opening sequence
   useEffect(() => {
@@ -214,7 +212,7 @@ const BlackFridayCountdown = memo(function BlackFridayCountdown({
 
       if (now - lastEmit >= 32) {
         lastEmit = now;
-        const live = readBlackFridayCountdown();
+        const live = countdown();
         const targets = [Number(live.hours), Number(live.minutes), Number(live.seconds)];
         const ranges = [23, 59, 59];
         const next: [string, string, string] = ["00", "00", "00"];
@@ -240,7 +238,7 @@ const BlackFridayCountdown = memo(function BlackFridayCountdown({
 
     rafId = window.requestAnimationFrame(stepRoll);
     return () => window.cancelAnimationFrame(rafId);
-  }, [playing]);
+  }, [countdown, playing]);
 
   const countdownAria = t(
     "Black Friday round ends in {hours} hours {minutes} minutes {seconds} seconds",
@@ -908,22 +906,24 @@ export function ExploreBlackFridayHero({
     interactionRef.current.hoveringTile = false;
   };
 
-  const pricingHref = attribution.campaignPricingUrl(locale, "openmotion_bf_hero", entryId);
+  const pricingHref = useHeroPricingLink(locale, entryId);
   const claimOffer = (event: MouseEvent<HTMLAnchorElement>) => {
-    const clickedEntryId = entryId;
+    if (!active) {
+      event.preventDefault();
+      return;
+    }
     void trackMotion("ui_click", {
       page_name: "explore",
       area: "campaign_banner",
       element: "claim_offer",
       campaign_id: BLACK_FRIDAY_CAMPAIGN,
-      entry_id: clickedEntryId,
+      entry_id: entryId,
       hook_id: "bf_hero",
       interaction_method: event.detail === 0 ? "keyboard" : "pointer",
     });
-    const targetUrl = attribution.campaignPricingUrl(locale, "openmotion_bf_hero", clickedEntryId);
-    event.currentTarget.href = targetUrl;
+    event.currentTarget.href = pricingHref();
     window.setTimeout(() => setEntryId(attribution.newCampaignEntryId()), 0);
-    openCampaignCheckout(event, "bf_hero", clickedEntryId, BLACK_FRIDAY_CAMPAIGN);
+    openCampaignCheckout(event, "bf_hero", entryId, BLACK_FRIDAY_CAMPAIGN);
   };
 
   const copy = {
@@ -1017,7 +1017,7 @@ export function ExploreBlackFridayHero({
         <div className={styles.actions}>
           <a
             className={styles.ctaBeam}
-            href={pricingHref}
+            href={pricingHref()}
             {...attribution.pricingLinkTargetProps()}
             onClick={claimOffer}
             onAuxClick={(event) => {

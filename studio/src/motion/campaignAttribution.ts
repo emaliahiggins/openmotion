@@ -4,6 +4,7 @@ import { markExternalCheckoutPending as markNativeCheckoutPending } from "./runt
 import type { EntitlementHookId } from "../../../shared/entitlement-hooks";
 import { openBillingCheckout } from "./billingSdk";
 import { getShellSdk, isStandaloneSession } from "./sessionSdk";
+import { campaignPlacement } from "./campaign/hostedCampaign";
 
 export {
   campaignPricingHref,
@@ -15,6 +16,14 @@ export {
 export function newCampaignEntryId() {
   return crypto.randomUUID();
 }
+
+const hostedPlacements = new Map<EntitlementHookId, string>([
+  ["bf_banner", campaignPlacement.banner],
+  ["bf_modal_image", campaignPlacement.modal],
+  ["bf_modal_discount", campaignPlacement.modal],
+  ["bf_hero", campaignPlacement.hero],
+  ["bf_hub", campaignPlacement.hub],
+]);
 
 export function openCampaignCheckout(
   event: MouseEvent<HTMLAnchorElement>,
@@ -32,8 +41,8 @@ export function openCampaignCheckout(
         event.metaKey ||
         event.shiftKey ||
         event.altKey));
-  if (standalone && nativeLink) {
-    markNativeCheckoutPending(hookId, entryId);
+  if (nativeLink) {
+    if (standalone) markNativeCheckoutPending(hookId, entryId);
     return;
   }
   event.preventDefault();
@@ -41,6 +50,9 @@ export function openCampaignCheckout(
     url: standalone ? event.currentTarget.href : undefined,
     hookId,
     entryId,
-    attribution: { campaignId, placement: hookId },
+    attribution: {
+      campaignId,
+      placement: standalone ? hookId : (hostedPlacements.get(hookId) ?? hookId),
+    },
   });
 }

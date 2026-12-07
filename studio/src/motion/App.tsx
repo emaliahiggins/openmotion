@@ -11,6 +11,7 @@ import { MotionAppShell } from "./runtime/MotionAppShell";
 import { ensureLocaleLoaded, I18nProvider, languages } from "@/shell/i18n";
 import { tracker } from "@/shell/tracking";
 import { setCampaignsEnabled } from "./campaign";
+import { HostedCampaignProvider } from "./campaign/hostedCampaign";
 import { connectWorkspaceRouter, createAppRouter } from "./router/createAppRouter";
 import { MotionNotFoundPage } from "./navigation/MotionNotFoundPage";
 import { connectHostRuntime } from "./hostRuntime";
@@ -199,7 +200,9 @@ function renderMotion(
             <IconContext.Provider value={readIconTokens(mountRoot)}>
               <MotionDomScope hosted>
                 <MotionAppShell languageRoot={mountRoot}>
-                  <RouterProvider router={router} />
+                  <HostedCampaignProvider>
+                    <RouterProvider router={router} />
+                  </HostedCampaignProvider>
                 </MotionAppShell>
               </MotionDomScope>
             </IconContext.Provider>

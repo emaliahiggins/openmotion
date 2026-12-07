@@ -54,7 +54,7 @@ import { discord, feishu } from "../runtime/CommunityLink";
 import { GITHUB_REPOSITORY } from "../runtime/githubRepository";
 import { setObservabilityContext } from "@openmotion/observability/browser";
 import { ApplicationHeader } from "./ApplicationHeader";
-import { BlackFridayTopBanner, useBlackFridayBanner, useExploreCampaign } from "../campaign";
+import * as campaign from "../campaign";
 import type { McpEntry } from "../pageTracking";
 import { WorkspaceProjectNavigationContext, WorkspaceSidebar } from "./WorkspaceProjectNavigation";
 import { MobileEditorDesktopGuide } from "../MobileEditorDesktopGuide";
@@ -157,7 +157,7 @@ function WorkspaceFrameInner({
     entitlementHost: EntitlementHost,
     frameOverlays: FrameOverlays,
     googleOneTap: GoogleOneTap,
-    magi2Modal: Magi2Modal,
+    magi2Modal: Magi2Modal = mounted ? campaign.Magi2LaunchModal : undefined,
   } = useContext(StandaloneSlotsContext);
 
   const currentPageHref = useCallback(
@@ -412,10 +412,10 @@ function WorkspaceFrameInner({
   const [mobileViewport, setMobileViewport] = useState(() => window.innerWidth < 640);
   const [phone] = useState(() => isMobile(window.navigator).phone);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
-  const banner = useBlackFridayBanner();
-  const exploreCampaign = useExploreCampaign(lastExplore.current);
+  const banner = campaign.useBlackFridayBanner();
+  const exploreCampaign = campaign.useExploreCampaign(lastExplore.current);
   const exploreShowsHero = exploreCampaign.showHero && page.explore && !templatesPage && !settings;
-  const bfBannerVisible = !mounted && !hostChrome && banner.shown && !exploreShowsHero;
+  const bfBannerVisible = !hostChrome && banner.shown && !exploreShowsHero;
   const [projectQuery, setProjectQuery] = useState("");
   useEffect(() => {
     const activePage = settings
@@ -1219,7 +1219,7 @@ function WorkspaceFrameInner({
           data-navigation-collapsed={navigationCollapsed}
         >
           {bfBannerVisible && (
-            <BlackFridayTopBanner
+            <campaign.BlackFridayTopBanner
               trackingPage={navTrackingPage}
               onClose={banner.close}
               onExpire={banner.expire}

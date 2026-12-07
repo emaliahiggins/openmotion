@@ -221,8 +221,12 @@ export function isMagi2PreviewForced(search?: string): boolean {
 export function readMagi2CountdownParts(
   nowMs = Date.now(),
   forcePreview = false,
+  deadline?: number,
 ): readonly [number, number, number, number] {
-  const remMs = readBlackFridayCountdownRemainingMs(nowMs, forcePreview);
+  const remMs =
+    deadline === undefined
+      ? readBlackFridayCountdownRemainingMs(nowMs, forcePreview)
+      : Math.max(0, deadline - nowMs);
   const totalSec = Math.floor(remMs / 1000);
   return [
     Math.floor(totalSec / 3600),
