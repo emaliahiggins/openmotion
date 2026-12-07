@@ -21,6 +21,7 @@ import { emptyParameters } from "./GenerationParameters";
 import { generationOptions } from "../../../shared/generation-options";
 import type { Model } from "../../../shared/gateway";
 import { useDockLayoutStore } from "../components/dock/dockLayoutStore";
+import { finishExplorePosterPaint } from "./workspacePageTestHelpers";
 import "../legacy-host/standaloneTracking.testHelpers";
 
 const studioMocks = vi.hoisted(() => ({
@@ -222,6 +223,7 @@ const calledUrls = () =>
 describe("Cloud Phase 1 feature gates", () => {
   it("hides deferred P2 surfaces on Explore while keeping Image creation and core navigation intact", async () => {
     await mountApp("/explore");
+    await finishExplorePosterPaint();
 
     const header = container.querySelector(".om-app-header")!;
     const headerButtons = [...header.querySelectorAll("button")].map(

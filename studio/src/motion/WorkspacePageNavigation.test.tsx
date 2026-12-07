@@ -18,6 +18,7 @@ import { editorProjectIdFromPath } from "../../../shared/spa-routes";
 import { workspaceHistoryIndex, writeWorkspaceHistory } from "./runtime/workspaceHistory";
 import { preloadAllWorkspacePages } from "./router/lazyPages";
 import { resetBannerDismissal, setCampaignsEnabled } from "./campaign";
+import { button, click, finishExplorePosterPaint, traverse } from "./workspacePageTestHelpers";
 import "../legacy-host/standaloneTracking.testHelpers";
 
 const editor = vi.hoisted(() => ({ mounts: 0, fail: false, blocked: false, wait: async () => {} }));
@@ -96,14 +97,6 @@ const info = {
 };
 let root: Root, container: HTMLDivElement, fetcher: ReturnType<typeof vi.fn>;
 const page = () => readWorkspacePage(location.search, location.hash, location.pathname);
-const button = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-    (node) => node.getAttribute("aria-label") === label || node.textContent?.trim() === label,
-  )!;
-const click = async (label: string) => {
-  expect(button(label), label).toBeTruthy();
-  await act(async () => button(label).click());
-};
 async function openWorkspaceMenu(label: string) {
   await click(label);
   await act(() => vi.dynamicImportSettled());
@@ -119,12 +112,6 @@ async function accountAction(label: string) {
 async function openMcp() {
   await click("MCP");
 }
-const traverse = async (delta: number) => {
-  await act(async () => {
-    history.go(delta);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-};
 const settingsBack = () =>
   container.querySelector<HTMLButtonElement>(".om-settings-heading > button.om-nav-item");
 const leaveSettings = async () => {
@@ -151,6 +138,7 @@ async function mount(key = 0) {
       </LegacyChromeTestHarness>,
     ),
   );
+  await finishExplorePosterPaint();
 }
 const DEFAULT_EXPLORE_TEST_TIME = Date.parse("2026-11-25T12:00:00+08:00");
 beforeEach(() => {
