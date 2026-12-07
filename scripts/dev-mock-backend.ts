@@ -52,7 +52,7 @@ const tree = {
   historySeq: 1,
   files: [entryPath],
   compositionRevisions: { [entryPath]: "mock-revision" },
-  compositions: [],
+  compositions: [entryPath],
   fonts: [],
   namingLanguage: "en",
   assetNames: {},
