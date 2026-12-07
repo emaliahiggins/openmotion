@@ -223,6 +223,50 @@ async function buildPackageProbe(dir, root, config = "vite.config.ts") {
   });
 }
 
+test("a second Vite build keeps small Motion media external in both JS and CSS", async (t) => {
+  const source = "studio/src/motion/bf-upgrade-background.webp";
+  const motion = await packageProbe(
+    t,
+    (specifier) => `
+      import styles from ${specifier("studio/src/motion/GenerationOffer.module.css")};
+      import poster from ${specifier(source)};
+      const image = document.querySelector("img");
+      image.className = styles.card;
+      image.src = poster;
+    `,
+  );
+  const root = mkdtempSync(join(tmpdir(), "motion-shell-"));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  for (const build of [motion].flat()) {
+    for (const file of build.output) {
+      writeFileSync(join(root, file.fileName), file.type === "asset" ? file.source : file.code);
+    }
+  }
+  writeFileSync(
+    join(root, "index.html"),
+    '<img alt=""><script type="module" src="/probe.js"></script>',
+  );
+  const shell = await build({
+    configFile: false,
+    root,
+    logLevel: "silent",
+    build: { write: false },
+  });
+  const files = [shell].flat().flatMap((build) => build.output);
+  const poster = files.find((file) =>
+    /assets\/bf-upgrade-background-.*\.webp$/.test(file.fileName),
+  );
+  assert.equal(poster?.type, "asset");
+  assert.deepEqual(Buffer.from(poster.source), readFileSync(join(repo, source)));
+  const js = files.find((file) => file.type === "chunk" && file.isEntry);
+  const css = files.find((file) => file.type === "asset" && file.fileName.endsWith(".css"));
+  assert.ok(js?.code.includes("/" + poster.fileName), "shell JS must reference the emitted file");
+  assert.ok(
+    css?.source.includes("/" + poster.fileName),
+    "shell CSS must reference the emitted file",
+  );
+});
+
 test("the package build rejects a legacy shell module", async (t) => {
   await assert.rejects(
     packageProbe(t, (specifier) => `export { modelIdError } from ${specifier(validation)};`),

@@ -5,12 +5,21 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setCampaignsEnabled } from "./index";
 import { I18nProvider } from "../../legacy-shell/i18n/I18n";
 import { WorkspaceChromeContext, type WorkspaceChrome } from "../runtime/WorkspaceChromeContext";
+import { StudioHostContext } from "../StudioHost";
 import {
   BLACK_FRIDAY_HERO_ENDS_AT,
   BLACK_FRIDAY_HERO_STARTS_AT,
   useExploreCampaign,
 } from "./index";
 
+const { loadFable, templatePages } = vi.hoisted(() => ({
+  loadFable: vi.fn(async () => ({ default: () => null })),
+  templatePages: { pages: [] as { items: { id: string; posterUrl: string; title: string }[] }[] },
+}));
+vi.mock("../../game", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../game")>()),
+  loadExploreFableSpotlight: loadFable,
+}));
 vi.mock("../../legacy-shell/tracking/tracking", () => ({
   trackMotion: vi.fn(async () => "queued"),
 }));
@@ -24,8 +33,15 @@ vi.mock("../useMediaCatalog", () => ({
 vi.mock("../ExploreTemplates", () => ({
   ExploreActionLabel: () => null,
   ExploreTemplateCard: () => null,
-  TemplateSpotlight: () => null,
-  useExploreTemplates: () => ({ pages: [], loading: false, error: null, retry: () => {} }),
+  TemplateSpotlight: ({ item }: { item: { posterUrl: string } }) => (
+    <img data-featured-template src={item.posterUrl} alt="" />
+  ),
+  useExploreTemplates: () => ({
+    pages: templatePages.pages,
+    loading: false,
+    error: null,
+    retry: () => {},
+  }),
   useExploreTemplateShelf: () => ({
     items: [],
     categories: [],
@@ -71,6 +87,8 @@ let root: Root;
 
 beforeEach(() => {
   setCampaignsEnabled(true);
+  loadFable.mockClear();
+  templatePages.pages = [];
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -80,32 +98,39 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-function renderExplore(onModelHub = vi.fn(), override?: ReturnType<typeof useExploreCampaign>) {
+function renderExplore(
+  onModelHub = vi.fn(),
+  override?: ReturnType<typeof useExploreCampaign>,
+  preloadEditorHost?: () => Promise<unknown>,
+) {
   function ExploreTestPage() {
     const filters = { community: null, medium: null };
     const campaign = useExploreCampaign(filters);
     return (
       <I18nProvider initialLocale="zh-CN">
         <WorkspaceChromeContext.Provider value={chrome}>
-          <ExploreStudios
-            active
-            campaign={override ?? campaign}
-            filters={filters}
-            onNavigate={vi.fn()}
-            onChooseStudio={vi.fn()}
-            onSelectDesignScene={vi.fn()}
-            onOpenDesignProject={vi.fn()}
-            onOpenMotionEditor={vi.fn()}
-            motionEditorDisabled={false}
-            onSkill={vi.fn()}
-            onOpenBlackFriday={vi.fn()}
-            onModel={vi.fn()}
-            onModelHub={onModelHub}
-            onCreators={vi.fn()}
-            onMcp={vi.fn()}
-          />
+          <StudioHostContext.Provider value={{ preloadEditorHost }}>
+            <ExploreStudios
+              active
+              campaign={override ?? campaign}
+              filters={filters}
+              onNavigate={vi.fn()}
+              onChooseStudio={vi.fn()}
+              onSelectDesignScene={vi.fn()}
+              onOpenDesignProject={vi.fn()}
+              onOpenMotionEditor={vi.fn()}
+              motionEditorDisabled={false}
+              onSkill={vi.fn()}
+              onOpenBlackFriday={vi.fn()}
+              onModel={vi.fn()}
+              onModelHub={onModelHub}
+              onCreators={vi.fn()}
+              onMcp={vi.fn()}
+            />
+          </StudioHostContext.Provider>
         </WorkspaceChromeContext.Provider>
       </I18nProvider>
     );
@@ -122,6 +147,34 @@ it("keeps the previous Explore layout before 2026-11-25 20:00 +08:00", () => {
   expect(container.querySelector("[data-bf-hero]")).toBeNull();
   expect(container.querySelector("[data-bf-spotlight]")).toBeNull();
   expect(container.querySelector("h1.om-explore-title")).not.toBeNull();
+});
+
+it("waits for the first Explore poster before starting the featured card, Fable and editor preload", async () => {
+  setCampaignsEnabled(false);
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  const idle = vi.fn(() => 42);
+  vi.stubGlobal("requestIdleCallback", idle);
+  vi.stubGlobal("cancelIdleCallback", vi.fn());
+  templatePages.pages = [
+    { items: [{ id: "study", title: "Study", posterUrl: "/assets/study.webp" }] },
+  ];
+  renderExplore(vi.fn(), { showHero: false, expire: vi.fn() }, vi.fn());
+
+  const featuredCard = () => container.querySelector("[data-featured-template]");
+  const firstPoster = container.querySelector(".om-feature-camera img")!;
+  expect(featuredCard()).toBeNull();
+  expect(loadFable).not.toHaveBeenCalled();
+  expect(idle).not.toHaveBeenCalled();
+  act(() => firstPoster.dispatchEvent(new Event("load")));
+  act(() => vi.advanceTimersToNextFrame());
+  expect(featuredCard()).toBeNull();
+  expect(idle).not.toHaveBeenCalled();
+  await act(async () => {
+    vi.advanceTimersToNextFrame();
+  });
+  expect(featuredCard()?.getAttribute("src")).toBe("/assets/study.webp");
+  expect(loadFable).toHaveBeenCalledOnce();
+  expect(idle).toHaveBeenCalledOnce();
 });
 
 it("uses the standard Explore layout with campaigns disabled even if the supplied campaign is active", () => {

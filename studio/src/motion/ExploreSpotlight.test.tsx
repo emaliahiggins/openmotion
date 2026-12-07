@@ -24,12 +24,12 @@ function paintFrame() {
   frames.clear();
   act(() => pending.forEach((callback) => callback(performance.now())));
 }
-async function render(settlePoster = true) {
+async function render(settlePoster = true, active = true) {
   await act(async () =>
     root.render(
       <I18nProvider initialLocale="en">
         <ExploreSpotlight
-          active
+          active={active}
           onNavigate={vi.fn()}
           onOpenMotionEditor={vi.fn()}
           motionEditorDisabled={false}
@@ -96,6 +96,19 @@ it("gives only the first poster a request before paint and releases loading on a
   paintFrame();
   expect(onFirstPosterPaint).toHaveBeenCalledTimes(1);
   expect(host.querySelectorAll(".om-feature-camera img").length).toBeGreaterThan(1);
+});
+
+it("cancels the pending paint gate while Explore is inactive", async () => {
+  await render(false);
+  act(() => slide().querySelector("img")!.dispatchEvent(new Event("load")));
+  paintFrame();
+  await render(false, false);
+  paintFrame();
+  expect(onFirstPosterPaint).not.toHaveBeenCalled();
+  await render(false);
+  paintFrame();
+  paintFrame();
+  expect(onFirstPosterPaint).toHaveBeenCalledTimes(1);
 });
 
 it("keeps Save-Data poster-only until Play, then requests the native MP4 without a Blob", async () => {
