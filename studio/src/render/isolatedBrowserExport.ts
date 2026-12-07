@@ -156,6 +156,112 @@ function normalizeStats(raw: unknown): BrowserExportStats | undefined {
   };
 }
 
+class IsolatedExportBootTimeout extends Error {}
+
+async function bootIsolatedExportFrame(
+  url: URL,
+  projectId: string,
+  token: string,
+  initialSize: { width: number; height: number },
+  signal: AbortSignal,
+) {
+  throwIfAborted(signal);
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.setAttribute("data-openmotion-isolated-export-frame", "true");
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+  frame.referrerPolicy = "no-referrer";
+  frame.tabIndex = -1;
+  frame.style.cssText = [
+    "position: fixed",
+    "left: 0",
+    "top: 0",
+    "border: 0",
+    "opacity: 0.001",
+    "pointer-events: none",
+    "z-index: -1",
+  ].join("; ");
+  applyFrameDimensions(frame, initialSize);
+
+  try {
+    motionPortalContainer().appendChild(frame);
+    frame.src = url.href;
+    const adapter = createPreviewAdapter({
+      iframe: frame,
+      expectedOrigin: url.origin,
+      projectId,
+      token,
+    });
+    let dimensions: { width: number; height: number } | null = null;
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let sawReady = false;
+      let sawTimeline = false;
+
+      const finish = (err?: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        window.removeEventListener("message", onBootMessage);
+        signal.removeEventListener("abort", onAbort);
+        if (err) reject(err);
+        else resolve();
+      };
+
+      const onAbort = () => finish(new DOMException("Aborted", "AbortError"));
+      const timeout = setTimeout(() => {
+        finish(
+          new IsolatedExportBootTimeout("Timed out waiting for isolated browser export frame to boot."),
+        );
+      }, ISOLATED_EXPORT_BOOT_TIMEOUT_MS);
+
+      const onBootMessage = (event: MessageEvent) => {
+        if (!adapter.accepts(event)) return;
+        const data = event.data;
+        if (data.type === "preview-build-busy") {
+          finish(new Error("Preview builders are busy. Try again shortly."));
+          return;
+        }
+        if (data.type === "preview-ready") {
+          const capabilities = Array.isArray(data.capabilities) ? data.capabilities : [];
+          if (!capabilities.includes("browser-export")) {
+            finish(new Error("Browser export bridge is not available on this preview release."));
+            return;
+          }
+          sawReady = true;
+          if (sawTimeline) finish();
+          return;
+        }
+        if (data.type === "timeline-state") {
+          const reportedDims = normalizeAuthoredDimensions(data.width, data.height);
+          if (reportedDims) {
+            dimensions = reportedDims;
+            applyFrameDimensions(frame, reportedDims);
+          }
+          if (
+            !sawTimeline &&
+            typeof data.duration === "number" &&
+            Number.isFinite(data.duration) &&
+            data.duration > 0
+          ) {
+            sawTimeline = true;
+            // The native load event can lag behind the playable timeline.
+            if (!sawReady) adapter.send("handshake");
+            else finish();
+          }
+        }
+      };
+
+      window.addEventListener("message", onBootMessage);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    return { frame, adapter, dimensions };
+  } catch (error) {
+    frame.remove();
+    throw error;
+  }
+}
+
 /**
  * Execute client-side browser export inside a hidden preview iframe mounted on
  * the cookie-less `PREVIEW_PUBLIC_ORIGIN`. Project HTML, DOM, media, snapdom,
@@ -194,129 +300,50 @@ export async function runIsolatedBrowserExport(
   onProgress?.({ progress: 2, stage: "Preparing isolated render frame" });
 
   const expectedOrigin = new URL(previewOrigin).origin;
-  const grantController = new AbortController();
-  const forwardAbort = () => grantController.abort(signal?.reason);
-  signal?.addEventListener("abort", forwardAbort, { once: true });
-
-  let grant;
-  try {
-    grant = await acquireSharedPreviewGrant(projectId, expectedOrigin, grantController.signal);
-  } finally {
-    signal?.removeEventListener("abort", forwardAbort);
-  }
-  throwIfAborted(signal);
-
-  const exportUrl = buildIsolatedExportPreviewUrl({
-    projectId,
-    previewOrigin: expectedOrigin,
-    token: grant.token,
-    liveIframe,
-    activeCompPath,
-  });
-
-  let authoredDimensions =
+  const bootSignal = signal ?? new AbortController().signal;
+  const getGrant = () => acquireSharedPreviewGrant(projectId, expectedOrigin, bootSignal);
+  const grant = await getGrant();
+  const exportUrl = new URL(
+    buildIsolatedExportPreviewUrl({
+      projectId,
+      previewOrigin: expectedOrigin,
+      token: grant.token,
+      liveIframe,
+      activeCompPath,
+    }),
+  );
+  const authoredDimensions =
     normalizeAuthoredDimensions(compositionDimensions?.width, compositionDimensions?.height) ??
     readIframeAuthoredDimensions(liveIframe);
   const initialSize = authoredDimensions ?? resolveBrowserExportDimensions(
     resolution as CanvasResolution | "auto" | undefined,
     compositionDimensions,
   );
-
-  const frame = document.createElement("iframe");
-  frame.setAttribute("aria-hidden", "true");
-  frame.setAttribute("data-openmotion-isolated-export-frame", "true");
-  frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
-  frame.referrerPolicy = "no-referrer";
-  frame.tabIndex = -1;
-  frame.style.cssText = [
-    "position: fixed",
-    "left: 0",
-    "top: 0",
-    "border: 0",
-    "opacity: 0.001",
-    "pointer-events: none",
-    "z-index: -1",
-  ].join("; ");
-  applyFrameDimensions(frame, initialSize);
-
   const exportId =
     globalThis.crypto?.randomUUID?.() ?? `isolated-export-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-  let adapter: ReturnType<typeof createPreviewAdapter> | null = null;
   const cleanupRef: { current: (() => void) | null } = { current: null };
+  const { frame, adapter, dimensions } = await bootIsolatedExportFrame(
+    exportUrl,
+    projectId,
+    grant.token,
+    initialSize,
+    bootSignal,
+  ).catch(async (error) => {
+    if (!(error instanceof IsolatedExportBootTimeout)) throw error;
+    if (grant.expiresAt <= Date.now()) invalidateSharedPreviewGrant(projectId, grant.token);
+    const retry = await getGrant();
+    exportUrl.searchParams.set("pt", retry.token);
+    return bootIsolatedExportFrame(exportUrl, projectId, retry.token, initialSize, bootSignal);
+  });
 
   try {
-    motionPortalContainer().appendChild(frame);
-    frame.src = exportUrl;
-    adapter = createPreviewAdapter({
-      iframe: frame,
-      expectedOrigin,
-      projectId,
-      token: grant.token,
-    });
-
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
-      let sawReady = false;
-      let sawTimeline = false;
-
-      const finish = (err?: unknown) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        window.removeEventListener("message", onBootMessage);
-        signal?.removeEventListener("abort", onAbort);
-        if (err) reject(err);
-        else resolve();
-      };
-
-      const onAbort = () => finish(new DOMException("Aborted", "AbortError"));
-      const timeout = setTimeout(() => {
-        if (grant.expiresAt <= Date.now()) {
-          invalidateSharedPreviewGrant(projectId, grant.token);
-        }
-        finish(new Error("Timed out waiting for isolated browser export frame to boot."));
-      }, ISOLATED_EXPORT_BOOT_TIMEOUT_MS);
-
-      const onBootMessage = (event: MessageEvent) => {
-        if (!adapter?.accepts(event)) return;
-        const data = event.data;
-        if (data.type === "preview-build-busy") {
-          finish(new Error("Preview builders are busy. Try again shortly."));
-          return;
-        }
-        if (data.type === "preview-ready") {
-          const capabilities = Array.isArray(data.capabilities) ? data.capabilities : [];
-          if (!capabilities.includes("browser-export")) {
-            finish(new Error("Browser export bridge is not available on this preview release."));
-            return;
-          }
-          sawReady = true;
-          if (sawTimeline) finish();
-          return;
-        }
-        if (data.type === "timeline-state") {
-          const reportedDims = normalizeAuthoredDimensions(data.width, data.height);
-          if (reportedDims) {
-            authoredDimensions = reportedDims;
-            applyFrameDimensions(frame, reportedDims);
-          }
-          if (Number(data.duration) > 0) {
-            sawTimeline = true;
-            if (sawReady) finish();
-          }
-        }
-      };
-
-      window.addEventListener("message", onBootMessage);
-      signal?.addEventListener("abort", onAbort, { once: true });
-    });
-
     throwIfAborted(signal);
     onProgress?.({ progress: 4, stage: "Preparing browser export" });
 
     const effectiveCompositionDimensions =
-      normalizeAuthoredDimensions(compositionDimensions?.width, compositionDimensions?.height) ?? authoredDimensions;
+      normalizeAuthoredDimensions(compositionDimensions?.width, compositionDimensions?.height) ??
+      dimensions ??
+      authoredDimensions;
     const resolvedSize = resolveBrowserExportDimensions(
       resolution as CanvasResolution | "auto" | undefined,
       effectiveCompositionDimensions,
@@ -374,7 +401,7 @@ export async function runIsolatedBrowserExport(
         if (settled) return;
         stallTimer = setTimeout(() => {
           try {
-            adapter?.send("browser-export-cancel", { exportId });
+            adapter.send("browser-export-cancel", { exportId });
           } catch {
             /* ignore */
           }
@@ -384,7 +411,7 @@ export async function runIsolatedBrowserExport(
 
       const onAbort = () => {
         try {
-          adapter?.send("browser-export-cancel", { exportId });
+          adapter.send("browser-export-cancel", { exportId });
         } catch {
           /* ignore */
         }
@@ -392,7 +419,7 @@ export async function runIsolatedBrowserExport(
       };
 
       const onExportMessage = (event: MessageEvent) => {
-        if (!adapter?.accepts(event)) return;
+        if (!adapter.accepts(event)) return;
         const data = event.data;
         if (data.type === "browser-export-progress") {
           if (data.requestId && data.requestId !== requestId) return;
@@ -460,7 +487,7 @@ export async function runIsolatedBrowserExport(
         signal?.removeEventListener("abort", onAbort);
       };
 
-      const sentId = adapter!.send(
+      const sentId = adapter.send(
         "browser-export-start",
         {
           exportId,

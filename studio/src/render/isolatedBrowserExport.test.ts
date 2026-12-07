@@ -27,6 +27,7 @@ afterEach(() => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("isolatedBrowserExport helpers", () => {
@@ -102,7 +103,9 @@ describe("runIsolatedBrowserExport bridge orchestration", () => {
     return fetchMock;
   }
 
-  it("runs export inside a hidden preview-origin iframe, forwards progress, sanitizes MIME, and cleans up", async () => {
+  it.each(["load", "handshake", "retry", "timeout"])("settles isolated export and cleans up after %s", async (boot) => {
+    const retries = boot === "retry" || boot === "timeout";
+    if (retries) vi.useFakeTimers();
     setupPreviewTokenFetch("pt-isolated-1");
     const createdUrls: Blob[] = [];
     const origCreateObjectURL = URL.createObjectURL;
@@ -113,10 +116,12 @@ describe("runIsolatedBrowserExport bridge orchestration", () => {
 
     const sentToIframe: Array<{ data: Record<string, unknown>; targetOrigin: string }> = [];
     const origAppendChild = document.body.appendChild.bind(document.body);
+    const frames: HTMLIFrameElement[] = [];
     let mountedFrame: HTMLIFrameElement | null = null;
     const fakeContentWindow = {
       postMessage: (data: Record<string, unknown>, targetOrigin: string) => {
         sentToIframe.push({ data, targetOrigin });
+        if (data.type === "handshake") queueMicrotask(sendReady);
         if (data.type === "browser-export-start") {
           const requestId = String(data.requestId);
           const exportId = String(data.exportId);
@@ -195,10 +200,27 @@ describe("runIsolatedBrowserExport bridge orchestration", () => {
       },
     };
 
+    const sendReady = () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          origin: "https://openmotion-preview.example.test",
+          source: fakeContentWindow as unknown as Window,
+          data: {
+            source: "openmotion-preview-bridge",
+            version: 1,
+            type: "preview-ready",
+            projectId: "demo",
+            token: "pt-isolated-1",
+            capabilities: ["thumbnail-capture", "browser-export"],
+          },
+        }),
+      );
+    };
+
     vi.spyOn(document.body, "appendChild").mockImplementation(<T extends Node>(node: T): T => {
       const appended = origAppendChild(node);
       if (node instanceof HTMLIFrameElement && node.hasAttribute("data-openmotion-isolated-export-frame")) {
-        mountedFrame = node;
+        frames.push(node);
         let storedSrc = "";
         Object.defineProperty(node, "src", {
           configurable: true,
@@ -207,25 +229,15 @@ describe("runIsolatedBrowserExport bridge orchestration", () => {
             storedSrc = val;
           },
         });
+        if (retries && frames.length === 2) expect(frames[0]?.isConnected).toBe(false);
+        if (boot === "timeout" || (boot === "retry" && frames.length === 1)) return appended;
+        mountedFrame = node;
         Object.defineProperty(node, "contentWindow", {
           configurable: true,
           get: () => fakeContentWindow,
         });
         queueMicrotask(() => {
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              origin: "https://openmotion-preview.example.test",
-              source: fakeContentWindow as unknown as Window,
-              data: {
-                source: "openmotion-preview-bridge",
-                version: 1,
-                type: "preview-ready",
-                projectId: "demo",
-                token: "pt-isolated-1",
-                capabilities: ["thumbnail-capture", "browser-export"],
-              },
-            }),
-          );
+          if (boot !== "handshake") sendReady();
           window.dispatchEvent(
             new MessageEvent("message", {
               origin: "https://openmotion-preview.example.test",
@@ -251,7 +263,7 @@ describe("runIsolatedBrowserExport bridge orchestration", () => {
       ["el-1", { format: "gsap", keyframes: [{ percentage: 0, properties: { opacity: 0 } }] }],
     ]);
 
-    const result = await runIsolatedBrowserExport({
+    const exporting = runIsolatedBrowserExport({
       projectId: "demo",
       previewOrigin: "https://openmotion-preview.example.test",
       format: "mp4",
@@ -262,7 +274,19 @@ describe("runIsolatedBrowserExport bridge orchestration", () => {
       keyframeCache: keyframes,
       onProgress: (u) => progressUpdates.push(u),
     });
+    if (boot === "timeout") {
+      const failed = expect(exporting).rejects.toThrow("Timed out waiting for isolated browser export frame to boot.");
+      await vi.advanceTimersByTimeAsync(40_000);
+      await failed;
+      expect(frames).toHaveLength(2);
+      expect(frames.every((frame) => !frame.isConnected)).toBe(true);
+      expect(sentToIframe).toHaveLength(0);
+      return;
+    }
+    if (boot === "retry") await vi.advanceTimersByTimeAsync(20_000);
+    const result = await exporting;
 
+    expect(frames).toHaveLength(boot === "retry" ? 2 : 1);
     expect(mountedFrame).toBeTruthy();
     expect(mountedFrame!.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin");
     expect(mountedFrame!.isConnected).toBe(false);
@@ -272,6 +296,9 @@ describe("runIsolatedBrowserExport bridge orchestration", () => {
     expect(createdUrls[0]?.type).toBe("video/mp4");
     expect(progressUpdates.some((u) => u.stage === "Spoofed")).toBe(false);
     expect(progressUpdates.some((u) => u.progress === 65 && u.stage === "Capturing frame 2/3")).toBe(true);
+    expect(sentToIframe.map((m) => m.data.type)).toEqual(
+      boot === "handshake" ? ["handshake", "browser-export-start"] : ["browser-export-start"],
+    );
     expect(sentToIframe.find((m) => m.data.type === "browser-export-start")?.targetOrigin).toBe(
       "https://openmotion-preview.example.test",
     );
