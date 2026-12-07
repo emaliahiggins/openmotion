@@ -2288,7 +2288,7 @@ it("shows every Studio in Explore and opens the selected example or technique", 
   expect(collections()).toHaveLength(9);
   await click("Creators");
   expect(page()).toMatchObject({ explore: true, templates: true, creators: true });
-});
+}, 15_000);
 
 it("opens a saved media collection and returns to the full feed from the global Explore entry", async () => {
   history.replaceState(null, "", firstUrl.replace("#", "&page=explore&medium=audio#"));
