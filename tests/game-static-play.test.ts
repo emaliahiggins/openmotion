@@ -69,6 +69,9 @@ describe("shared/game-static-play contract & helpers", () => {
         "https://app.example.test",
       ),
     );
+    assert.throws(() =>
+      assertDistinctCookielessPlayOrigin("https://example.test", "https://app.example.test"),
+    );
 
     // Allow distinct loopback ports for local dev/testing
     const local = assertDistinctCookielessPlayOrigin(
@@ -76,6 +79,11 @@ describe("shared/game-static-play contract & helpers", () => {
       "http://127.0.0.1:4173",
     );
     assert.equal(local.origin, "http://127.0.0.1:4299");
+    assert.equal(
+      assertDistinctCookielessPlayOrigin("http://localhost:4000", "https://app.example.test")
+        .origin,
+      "http://localhost:4000",
+    );
     assert.throws(() =>
       assertDistinctCookielessPlayOrigin("http://127.0.0.1:4173", "http://127.0.0.1:4173"),
     );

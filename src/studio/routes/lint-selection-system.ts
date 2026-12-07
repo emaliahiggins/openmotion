@@ -81,12 +81,8 @@ function ifNoneMatchMatches(header: string | undefined, currentEtag: string): bo
   return trimmed.split(",").some((part) => normalizeEtagValue(part) === target);
 }
 
-export type StudioSystemRouteDeps = DisklessStudioDeps & {
-  readonly previewOrigin?: string | null;
-};
-
 export function createStudioSystemRoutes(
-  deps: StudioSystemRouteDeps,
+  deps: DisklessStudioDeps,
 ): Hono<{ Variables: StudioVariables }> {
   const app = new Hono<{ Variables: StudioVariables }>();
   const runtimeRoot = deps.runtimeRoot ?? process.cwd();
@@ -494,6 +490,7 @@ export function createStudioSystemRoutes(
         multiProject: true,
         projectDir: projectId ? `/virtual/${projectId}` : "/virtual",
         previewOrigin,
+        gamePlayOrigin: deps.gamePlayOrigin ?? null,
       });
     });
   }

@@ -16,7 +16,7 @@ import { parseConfig } from "../../src/infra/config.ts";
 
 const runtimeRoot = fileURLToPath(new URL("../../", import.meta.url));
 
-function createApp(previewOrigin?: string, root = runtimeRoot) {
+function createApp(previewOrigin?: string, root = runtimeRoot, gamePlayOrigin?: string) {
   const config = parseConfig({
     NODE_ENV: "test",
     WORKER_ROLE: "api",
@@ -24,6 +24,7 @@ function createApp(previewOrigin?: string, root = runtimeRoot) {
     MODEL_GATEWAY_MODE: "mock",
     APP_PUBLIC_ORIGIN: "https://motion.example.test",
     PREVIEW_PUBLIC_ORIGIN: previewOrigin,
+    GAME_PLAY_PUBLIC_ORIGIN: gamePlayOrigin,
     DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/openmotion",
     REDIS_URL: "redis://127.0.0.1:6379",
   });
@@ -57,12 +58,30 @@ describe("Studio runtime descriptor", () => {
         const body = (await response.json()) as { diskless?: unknown; previewOrigin?: unknown };
         assert.equal(body.diskless, true, route);
         assert.equal(body.previewOrigin, expected, route);
+        assert.equal("gamePlayOrigin" in body && body.gamePlayOrigin, null, route);
       }
     });
   }
 
   it("serves the descriptor under the Motion API path", () => {
     assert.match(MOTION_RUNTIME_CONFIG_ROUTE, /^\/api\/motion\/[^/]+$/);
+  });
+
+  it("reports the same isolated game play origin in the descriptor and standalone document", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "om-game-play-hints-"));
+    try {
+      await mkdir(path.join(root, "studio/build"), { recursive: true });
+      await writeFile(path.join(root, "studio/build/index.html"), "<html><head></head></html>");
+      const playOrigin = "https://play.example.net";
+      const app = createApp(undefined, root, playOrigin);
+      for (const route of ["/__hyperframes_config", MOTION_RUNTIME_CONFIG_ROUTE]) {
+        assert.equal((await (await app.request(route)).json()).gamePlayOrigin, playOrigin, route);
+      }
+      const html = await (await app.request("/studios/game")).text();
+      assert.ok(html.includes(`<meta name="openmotion-game-play-origin" content="${playOrigin}">`));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("sends the document hints a hosting page has to reproduce", async () => {

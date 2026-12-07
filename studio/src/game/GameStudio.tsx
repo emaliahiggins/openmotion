@@ -14,7 +14,11 @@ import { StudioToastViewport } from "../components/StudioToastViewport";
 import { useToast } from "../hooks/useToast";
 import { useI18n, useRouteDocumentTitle } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
-import { legacyGamePlayOrigin } from "../motion/runtime/cloudRuntime";
+import {
+  isolatedGamePlayOrigin,
+  legacyGamePlayOrigin,
+  mountedGamePlayOriginReader,
+} from "../motion/runtime/cloudRuntime";
 import { useCloudFeatureEnabled } from "../motion/runtime/cloudFeatures";
 import { isDeferredP2Error } from "../motion/p2Deferred";
 import { GameAgentLaunchModal, type GameAgentLaunchTarget } from "./GameAgentLaunchModal";
@@ -96,7 +100,18 @@ export function GameStudio({
   // Keyed by composer (`hero` / `dock`) so only the picker that was clicked opens.
   const [submitting, setSubmitting] = useState(false);
   const [games, setGames] = useState<GameCardWithMeta[]>(bundledGames);
-  const [playOrigin, setPlayOrigin] = useState(legacyGamePlayOrigin);
+  const readGamePlayOrigin = mountedGamePlayOriginReader();
+  const requireIsolatedPlay = Boolean(readGamePlayOrigin);
+  const [legacyPlayOrigin] = useState(legacyGamePlayOrigin);
+  const [catalogPlayOrigin, setCatalogPlayOrigin] = useState<string | null>();
+  const [runtimePlayOrigin, setRuntimePlayOrigin] = useState<string | null>();
+  const [playOriginAttempt, setPlayOriginAttempt] = useState(0);
+  const playOriginPending = runtimePlayOrigin === undefined || catalogPlayOrigin === undefined;
+  const mountedPlayOrigin =
+    runtimePlayOrigin ?? catalogPlayOrigin ?? (playOriginPending ? undefined : null);
+  const standalonePlayOrigin =
+    catalogPlayOrigin === undefined ? legacyPlayOrigin : catalogPlayOrigin;
+  const playOrigin = requireIsolatedPlay ? mountedPlayOrigin : standalonePlayOrigin;
   const [offline, setOffline] = useState(false);
   const [deferred, setDeferred] = useState(false);
   const deferredRef = useRef(false);
@@ -142,7 +157,8 @@ export function GameStudio({
     gameApi
       .catalog()
       .then((catalog) => {
-        if (catalog.playOrigin !== undefined) setPlayOrigin(catalog.playOrigin);
+        if (requireIsolatedPlay) setCatalogPlayOrigin(isolatedGamePlayOrigin(catalog.playOrigin));
+        else if (catalog.playOrigin !== undefined) setCatalogPlayOrigin(catalog.playOrigin);
         if (cloudHostedGames && loaded.current) {
           const fresh = catalog.games.find(
             (game) => game.source === "mine" && pending(game) && !statuses.current.has(game.id),
@@ -180,6 +196,7 @@ export function GameStudio({
         deferredRef.current = false;
       })
       .catch((error: unknown) => {
+        if (requireIsolatedPlay) setCatalogPlayOrigin((current) => current ?? null);
         setGames((current) =>
           current.some((game) => game.source === "mine") ? current : bundledGames,
         );
@@ -196,7 +213,18 @@ export function GameStudio({
 
   useEffect(() => {
     void load();
-  }, [cloudHostedGames]);
+  }, [cloudHostedGames, playOriginAttempt]);
+
+  useEffect(() => {
+    if (!readGamePlayOrigin) return;
+    let active = true;
+    void readGamePlayOrigin().then((origin) => {
+      if (active) setRuntimePlayOrigin(origin);
+    });
+    return () => {
+      active = false;
+    };
+  }, [readGamePlayOrigin, playOriginAttempt]);
 
   // Only poll every 4 s when cloud/local hosted drafts are active; Stage 1 catalog is read-only static.
   useEffect(() => {
@@ -680,6 +708,12 @@ export function GameStudio({
             key={opened.id}
             game={opened}
             playOrigin={playOrigin}
+            requireIsolatedPlay={requireIsolatedPlay}
+            onRetryPlayOrigin={() => {
+              setCatalogPlayOrigin(undefined);
+              setRuntimePlayOrigin(undefined);
+              setPlayOriginAttempt((attempt) => attempt + 1);
+            }}
             cloudHostedGames={cloudHostedGames}
             offline={offline || deferred}
             suspendPreview={Boolean(launchModal)}

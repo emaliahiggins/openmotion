@@ -4,6 +4,10 @@ export const DEFAULT_OPENDESIGN_PRICING_URL = `${DEFAULT_OPENDESIGN_ORIGIN}/pric
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
+export function isLoopbackHost(hostname: string): boolean {
+  return LOOPBACK_HOSTS.has(hostname);
+}
+
 function normalizeHostname(raw: string): string {
   return raw.trim().toLowerCase().replace(/\.$/, "");
 }
@@ -31,6 +35,46 @@ export function parseSafeHttpUrl(raw?: string | null): URL | null {
   }
 }
 
+type StaticPlayOriginResult = { url: URL; error?: never } | { url?: never; error: string };
+
+export function validateStaticPlayOrigin(
+  raw: string,
+  appOrigin?: string | null,
+): StaticPlayOriginResult {
+  if (!raw.trim()) return { error: "Missing static playable origin" };
+  const playUrl = parseSafeHttpUrl(raw);
+  if (!playUrl || (playUrl.protocol !== "https:" && !isLoopbackHost(playUrl.hostname))) {
+    return { error: "GAME_PLAY_PUBLIC_ORIGIN must use https or loopback http without credentials" };
+  }
+  if (playUrl.pathname !== "/" || playUrl.search || playUrl.hash) {
+    return { error: "GAME_PLAY_PUBLIC_ORIGIN must be an origin without path, query, or hash" };
+  }
+  if (!appOrigin?.trim()) return { url: playUrl };
+
+  const appUrl = parseSafeHttpUrl(appOrigin);
+  if (!appUrl) return { error: "APP_PUBLIC_ORIGIN must be a valid HTTP(S) URL" };
+  const playHost = normalizeHostname(playUrl.hostname);
+  const appHost = normalizeHostname(appUrl.hostname);
+  if (isLoopbackHost(playHost) && isLoopbackHost(appHost)) {
+    return playUrl.origin === appUrl.origin
+      ? {
+          error: `Static playable origin (${playUrl.origin}) must differ from APP_PUBLIC_ORIGIN (${appUrl.origin})`,
+        }
+      : { url: playUrl };
+  }
+  if (playHost === appHost) {
+    return {
+      error: `Static playable host (${playHost}) must be distinct from APP_PUBLIC_ORIGIN host (${appHost}) to guarantee zero main-site cookies`,
+    };
+  }
+  if (playHost.endsWith(`.${appHost}`) || appHost.endsWith(`.${playHost}`)) {
+    return {
+      error: `Static playable host (${playHost}) and APP_PUBLIC_ORIGIN (${appHost}) must not be parent or child domains because parent-domain cookies would leak`,
+    };
+  }
+  return { url: playUrl };
+}
+
 /**
  * Derive the matching OpenDesign site origin from the current OpenMotion host when no explicit
  * console/pricing override is configured:
@@ -43,7 +87,7 @@ export function parseSafeHttpUrl(raw?: string | null): URL | null {
 export function deriveOpenDesignOriginFromHostname(hostname?: string | null): string {
   if (!hostname) return DEFAULT_OPENDESIGN_ORIGIN;
   const host = normalizeHostname(hostname);
-  if (!host || LOOPBACK_HOSTS.has(host) || isIpLiteral(host)) {
+  if (!host || isLoopbackHost(host) || isIpLiteral(host)) {
     return DEFAULT_OPENDESIGN_ORIGIN;
   }
 

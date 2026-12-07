@@ -408,7 +408,15 @@ export const bundledGames: GameCardWithMeta[] = Object.entries(bundledMeta)
 const needsGameService = (html: string) => /["'(]\.?\/?assets\//.test(html);
 
 /** Resolve a playable URL. Official templates use the independent cookieless static play domain when configured. */
-export async function playableUrl(game: GameCardWithMeta, playOrigin: string | null) {
+export async function playableUrl(
+  game: GameCardWithMeta,
+  playOrigin: string | null | undefined,
+  requireIsolatedPlay = false,
+) {
+  if (requireIsolatedPlay && game.source === "template") {
+    if (playOrigin === null) throw new Error("No isolated game play origin");
+    return playOrigin ? buildStaticPlayableUrl(game.id, playOrigin) : null;
+  }
   if (game.external) return game.external.url;
   if (game.playUrl && /^https?:\/\//i.test(game.playUrl)) return game.playUrl;
   if (playOrigin && game.source === "template") {

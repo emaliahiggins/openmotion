@@ -1,11 +1,12 @@
-import { parseSafeHttpUrl } from "../../../../shared/opendesign-urls";
+import { parseSafeHttpUrl, validateStaticPlayOrigin } from "../../../../shared/opendesign-urls";
 import { useEffect, useState } from "react";
 import { studioApiFetch } from "../../utils/studioApiFetch";
 
 export const RUNTIME_CONFIG_TIMEOUT_MS = 8000;
 
 let cachedCloudMode: boolean | null = null;
-let declaration: { diskless: boolean } | null = null;
+type GamePlayOriginReader = () => Promise<string | null>;
+let declaration: { diskless: boolean; readGamePlayOrigin?: GamePlayOriginReader } | null = null;
 let inflightDetection: Promise<boolean> | null = null;
 const listeners = new Set<(cloud: boolean) => void>();
 
@@ -45,13 +46,26 @@ export function legacyGamePlayOrigin(): string | null {
   return parseSafeHttpUrl(content)?.origin ?? null;
 }
 
+export function isolatedGamePlayOrigin(value: unknown): string | null {
+  const appOrigin = globalThis.location?.origin;
+  if (typeof value !== "string" || !appOrigin) return null;
+  return validateStaticPlayOrigin(value, appOrigin).url?.origin ?? null;
+}
+
+export function mountedGamePlayOriginReader(): GamePlayOriginReader | undefined {
+  return declaration?.readGamePlayOrigin;
+}
+
 export function hasCloudShellSignal(signal: keyof typeof cloudShellSignals): boolean {
   return declaration?.diskless ?? runtimeMeta(cloudShellSignals[signal]);
 }
 
 /** Fixes the mode for one mount; the returned function restores legacy detection. */
-export function declareCloudDisklessMode(diskless: boolean): () => void {
-  const current = { diskless };
+export function declareCloudDisklessMode(
+  diskless: boolean,
+  readGamePlayOrigin?: GamePlayOriginReader,
+): () => void {
+  const current = { diskless, readGamePlayOrigin };
   declaration = current;
   notify(diskless);
   return () => {
