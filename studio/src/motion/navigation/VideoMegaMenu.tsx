@@ -20,8 +20,8 @@ import { isUnifiedCloudGateway } from "../billing/ProviderSetupNotice";
 import { sceneExamples } from "../sceneShowcase";
 import { ModelAvatar } from "../billing/settingsPrimitives";
 import type { useMediaCatalog } from "../useMediaCatalog";
-import speakerRoom from "../scene-art/speaker-room.webp";
-import speakerStudio from "../scene-art/speaker-studio.webp";
+import speakerRoom from "../scene-art/speaker-room.webp?no-inline";
+import speakerStudio from "../scene-art/speaker-studio.webp?no-inline";
 
 function MenuBadge({ label }: { label: string }) {
   const { t } = useI18n();

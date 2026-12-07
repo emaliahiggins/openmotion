@@ -108,7 +108,7 @@ test("keeps the mount and Explore static imports within a compressed JS budget",
     }
   }
   t.diagnostic(`${scripts.size} scripts, ${bytes} bytes gzipped`);
-  assert.ok(bytes <= 1_500_000, `Motion mount and Explore JS: ${bytes} bytes gzipped`);
+  assert.ok(bytes <= 1_125_000, `Motion mount and Explore JS: ${bytes} bytes gzipped`);
 });
 
 test("npm packs only the manifest and build artifacts", (t) => {

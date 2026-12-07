@@ -23,8 +23,8 @@ import { ModelAvatar } from "../billing/settingsPrimitives";
 import type { useMediaCatalog } from "../useMediaCatalog";
 import sofaCutout from "../scene-art/sofa-cutout.webp";
 import sofaRelight from "../scene-art/sofa-relight.webp";
-import speakerRoom from "../scene-art/speaker-room.webp";
-import speakerStudio from "../scene-art/speaker-studio.webp";
+import speakerRoom from "../scene-art/speaker-room.webp?no-inline";
+import speakerStudio from "../scene-art/speaker-studio.webp?no-inline";
 
 export function MegaMenuColumn({
   title,
