@@ -137,11 +137,73 @@ async function verifyCampaign(signedIn) {
   }
 }
 
+async function verifyHostedDestinations() {
+  const context = await browser.newContext({ baseURL: endpoint.origin, locale: "zh-CN" });
+  try {
+    const path = "/custom-billing/annual?offer=annual&offer=studio#plans";
+    const pricing = new URL(path, endpoint);
+    await context.route("**/__od/registry", async (route) => {
+      const response = await route.fetch();
+      const registry = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...registry, links: { ...registry.links, pricing: path } },
+      });
+    });
+    await context.route("**/motion/**", async (route) => {
+      if (!route.request().isNavigationRequest()) return route.continue();
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /<script type="application\/json" id="od-public-registry">[^<]*<\/script>/u,
+        "",
+      );
+      await route.fulfill({ response, body });
+    });
+    await context.route("**/__od/campaigns", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), date: "" } });
+    });
+    await context.route("**/custom-billing/annual?*", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>Custom Pricing</title>" }),
+    );
+    await context.addCookies([{ name: "od_bf_magi2_modal_seen", value: "1", url: endpoint.href }]);
+    const page = await context.newPage();
+    await page.clock.install({ time: end - 60_000 });
+
+    async function checkNative(medium, click) {
+      const link = page.locator(`a[href*="utm_medium=${medium}&"]`).first();
+      const check = (url) =>
+        url.origin === pricing.origin &&
+        url.pathname === pricing.pathname &&
+        url.hash === pricing.hash &&
+        url.searchParams.getAll("offer").join(",") === "annual,studio" &&
+        url.searchParams.get("utm_medium") === medium &&
+        url.searchParams.get("utm_campaign") === "black_friday_2026";
+      await expect(link).toBeVisible();
+      const copied = new URL(await link.getAttribute("href"));
+      assert(check(copied), `Unexpected copied ${medium} link: ${copied}`);
+      const [tab] = await Promise.all([context.waitForEvent("page"), link.click(click)]);
+      await expect(tab).toHaveURL(check);
+      await tab.close();
+    }
+
+    await page.goto("/motion/explore");
+    await checkNative("hero", { button: "middle" });
+    await page.goto("/motion/model-hub/seedance-2-5");
+    await checkNative("banner", { modifiers: ["ControlOrMeta"] });
+    await checkNative("model_hub", { button: "middle" });
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   for (const signedIn of [false, true]) {
     await verifyCampaign(signedIn);
     console.log(`Hosted Black Friday expiry passed (signed in: ${signedIn})`);
   }
+  await verifyHostedDestinations();
+  console.log("Hosted Black Friday native destinations passed");
 } finally {
   await browser.close();
 }

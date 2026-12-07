@@ -28,6 +28,7 @@ type CampaignState = Map<string, HostedPlacement>;
 
 const empty: CampaignState = new Map();
 const HostedCampaign = createContext<CampaignState | undefined>(undefined);
+const maxDelay = 2 ** 31 - 1;
 
 export function HostedCampaignProvider({ children }: { children: ReactNode }) {
   const sdk = useShellSdk();
@@ -36,6 +37,22 @@ export function HostedCampaignProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!bridge) return;
     let generation = 0;
+    let expiry: ReturnType<typeof setTimeout> | undefined;
+    const publish = (placements: CampaignState) => {
+      clearTimeout(expiry);
+      const active: CampaignState = new Map();
+      let nextExpiry = Infinity;
+      for (const [name, slot] of placements) {
+        const remaining = slot.end - slot.time();
+        if (!(remaining > 0)) continue;
+        active.set(name, slot);
+        nextExpiry = Math.min(nextExpiry, remaining);
+      }
+      setSnapshot(active);
+      if (Number.isFinite(nextExpiry)) {
+        expiry = setTimeout(() => publish(active), Math.min(maxDelay, Math.ceil(nextExpiry)));
+      }
+    };
     const refresh = async () => {
       const current = ++generation;
       const result = await bridge.invoke<{ serverTime: string; placements: Placement[] }>(
@@ -56,19 +73,24 @@ export function HostedCampaignProvider({ children }: { children: ReactNode }) {
           countdownEnd: Date.parse(slot.countdownEndsAt ?? slot.endsAt),
         });
       }
-      setSnapshot(next);
+      publish(next);
     };
     const unsubscribe = bridge.subscribe("campaigns@1", "changed", refresh);
     void refresh();
     return () => {
       ++generation;
+      clearTimeout(expiry);
       unsubscribe();
     };
   }, [bridge]);
-  return <HostedCampaign.Provider value={snapshot}>{children}</HostedCampaign.Provider>;
+  return (
+    <HostedCampaign.Provider value={bridge ? snapshot : empty}>{children}</HostedCampaign.Provider>
+  );
 }
 
 export function useHostedCampaign(name: PlacementName) {
   const snapshot = useContext(HostedCampaign);
-  return snapshot ? (snapshot.get(name) ?? null) : undefined;
+  if (!snapshot) return undefined;
+  const slot = snapshot.get(name);
+  return slot && slot.time() < slot.end ? slot : null;
 }

@@ -39,13 +39,11 @@ export function campaignPricingUrl(
   entryId: string,
   at = new Date(),
   campaign = blackFridayActive(at.getTime()),
-  pricingBaseUrl?: string | null,
+  hostedHref?: string,
 ) {
-  const path = legacyPricingPath(locale);
-  const url = pricingBaseUrl
-    ? new URL(pricingBaseUrl)
-    : new URL(path, resolveDefaultPricingOrigin());
-  if (/^\/pricing\/?$/.test(url.pathname) && !url.search && !url.hash) url.pathname = path;
+  const url = hostedHref
+    ? new URL(hostedHref)
+    : new URL(legacyPricingPath(locale), resolveDefaultPricingOrigin());
   const attribution = new URLSearchParams({
     od_origin: "openmotion",
     od_entry_source: REGISTERED_ENTRY_SOURCE,

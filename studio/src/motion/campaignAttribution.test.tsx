@@ -98,9 +98,13 @@ it.for([false, true])(
   },
 );
 
-it("projects the host clock and removes the offer when the host stops publishing the placement", async () => {
+it("expires each hosted placement on the server clock, even if the host keeps publishing it", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(new Date("2026-10-01T12:00:00Z"));
   const serverTime = "2026-12-11T15:59:59Z";
   const endsAt = "2026-12-11T16:00:00Z";
+  const hubEndsAt = "2026-12-11T16:00:01Z";
   const href = "https://pricing.example.test/pricing";
   const placement = {
     campaignId: "black_friday_2026",
@@ -108,30 +112,47 @@ it("projects the host clock and removes the offer when the host stops publishing
     endsAt,
     href,
   };
-  const list = vi.fn(() => hostOk({ serverTime, placements: [placement] }));
+  const placements = [
+    placement,
+    { ...placement, placement: campaignPlacement.hub, endsAt: hubEndsAt },
+  ];
+  const list = vi.fn(() => hostOk({ serverTime, placements }));
   const fixture = createFakeHost({ product: "motion" });
   const host = createHostBridge({
     info: await fixture.bridge.info(),
     providers: [{ id: "campaigns@1", methods: { list }, events: ["changed"] }],
   });
-  function HeroOffer() {
-    const campaign = useHostedCampaign(campaignPlacement.hero);
-    return campaign ? <a href={campaign.href}>{campaign.end - campaign.time()}</a> : null;
+  function Offers() {
+    const hero = useHostedCampaign(campaignPlacement.hero);
+    const hub = useHostedCampaign(campaignPlacement.hub);
+    return (
+      <>
+        {hero && <a href={hero.href}>{hero.end - hero.time()}</a>}
+        {hub && <span>Hub offer</span>}
+      </>
+    );
   }
   await act(async () =>
     render(
       <ShellProvider context={{ ...fixture.context(), bridge: host.bridge }}>
         <HostedCampaignProvider>
-          <HeroOffer />
+          <Offers />
         </HostedCampaignProvider>
       </ShellProvider>,
     ),
   );
   expect(container.querySelector("a")?.href).toBe(href);
-  expect(container.textContent).toBe("1000");
-  list.mockReturnValue(hostOk({ serverTime: endsAt, placements: [] }));
+  expect(container.textContent).toBe("1000Hub offer");
+  await act(async () => vi.advanceTimersByTimeAsync(999));
+  expect(container.querySelector("a")).not.toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(container.querySelector("a")).toBeNull();
+  expect(container.textContent).toBe("Hub offer");
+  list.mockReturnValue(hostOk({ serverTime: endsAt, placements }));
   await act(async () => host.emit("campaigns@1", "changed", null));
   expect(container.querySelector("a")).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(container.textContent).toBe("");
 });
 
 it("preserves an explicit hosted Pricing destination when adding campaign fields", () => {
@@ -152,6 +173,18 @@ it("preserves an explicit hosted Pricing destination when adding campaign fields
     utm_medium: "hero",
     utm_campaign: "black_friday_2026",
   });
+  expect(
+    new URL(
+      campaignPricingUrl(
+        "zh-CN",
+        "openmotion_bf_hub",
+        "entry",
+        undefined,
+        true,
+        "https://pricing.example.test/pricing",
+      ),
+    ).pathname,
+  ).toBe("/pricing");
 });
 
 it("builds a Pricing link that carries the OpenMotion entry the website keeps through checkout", () => {
