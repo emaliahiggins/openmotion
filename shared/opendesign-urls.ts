@@ -35,60 +35,44 @@ export function parseSafeHttpUrl(raw?: string | null): URL | null {
   }
 }
 
-export function normalizeStaticPlayOrigin(raw: string | undefined | null): string | null {
-  const trimmed = raw?.trim();
-  if (!trimmed) return null;
-  const parsed = new URL(trimmed);
-  if (
-    parsed.protocol !== "https:" &&
-    !(parsed.protocol === "http:" && isLoopbackHost(parsed.hostname))
-  ) {
-    throw new Error(
-      `GAME_PLAY_PUBLIC_ORIGIN must use https (or loopback http for local dev): ${trimmed}`,
-    );
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error("GAME_PLAY_PUBLIC_ORIGIN must not contain credentials");
-  }
-  if (parsed.pathname !== "/" || parsed.search || parsed.hash) {
-    throw new Error(
-      `GAME_PLAY_PUBLIC_ORIGIN must be an origin without path, query, or hash: ${trimmed}`,
-    );
-  }
-  return parsed.origin;
-}
+type StaticPlayOriginResult = { url: URL; error?: never } | { url?: never; error: string };
 
-export function assertDistinctCookielessPlayOrigin(
-  playOrigin: string,
+export function validateStaticPlayOrigin(
+  raw: string,
   appOrigin?: string | null,
-): URL {
-  const normalizedPlay = normalizeStaticPlayOrigin(playOrigin);
-  if (!normalizedPlay) throw new Error("Missing static playable origin");
-  const playUrl = new URL(normalizedPlay);
-  if (!appOrigin?.trim()) return playUrl;
+): StaticPlayOriginResult {
+  if (!raw.trim()) return { error: "Missing static playable origin" };
+  const playUrl = parseSafeHttpUrl(raw);
+  if (!playUrl || (playUrl.protocol !== "https:" && !isLoopbackHost(playUrl.hostname))) {
+    return { error: "GAME_PLAY_PUBLIC_ORIGIN must use https or loopback http without credentials" };
+  }
+  if (playUrl.pathname !== "/" || playUrl.search || playUrl.hash) {
+    return { error: "GAME_PLAY_PUBLIC_ORIGIN must be an origin without path, query, or hash" };
+  }
+  if (!appOrigin?.trim()) return { url: playUrl };
 
-  const appUrl = new URL(appOrigin.trim());
+  const appUrl = parseSafeHttpUrl(appOrigin);
+  if (!appUrl) return { error: "APP_PUBLIC_ORIGIN must be a valid HTTP(S) URL" };
   const playHost = normalizeHostname(playUrl.hostname);
   const appHost = normalizeHostname(appUrl.hostname);
   if (isLoopbackHost(playHost) && isLoopbackHost(appHost)) {
-    if (playUrl.origin === appUrl.origin) {
-      throw new Error(
-        `Static playable origin (${playUrl.origin}) must differ from APP_PUBLIC_ORIGIN (${appUrl.origin})`,
-      );
-    }
-    return playUrl;
+    return playUrl.origin === appUrl.origin
+      ? {
+          error: `Static playable origin (${playUrl.origin}) must differ from APP_PUBLIC_ORIGIN (${appUrl.origin})`,
+        }
+      : { url: playUrl };
   }
   if (playHost === appHost) {
-    throw new Error(
-      `Static playable host (${playHost}) must be distinct from APP_PUBLIC_ORIGIN host (${appHost}) to guarantee zero main-site cookies`,
-    );
+    return {
+      error: `Static playable host (${playHost}) must be distinct from APP_PUBLIC_ORIGIN host (${appHost}) to guarantee zero main-site cookies`,
+    };
   }
   if (playHost.endsWith(`.${appHost}`) || appHost.endsWith(`.${playHost}`)) {
-    throw new Error(
-      `Static playable host (${playHost}) and APP_PUBLIC_ORIGIN (${appHost}) must not be parent or child domains because parent-domain cookies would leak`,
-    );
+    return {
+      error: `Static playable host (${playHost}) and APP_PUBLIC_ORIGIN (${appHost}) must not be parent or child domains because parent-domain cookies would leak`,
+    };
   }
-  return playUrl;
+  return { url: playUrl };
 }
 
 /**

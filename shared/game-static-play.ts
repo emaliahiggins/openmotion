@@ -9,11 +9,7 @@ import {
   WITHDRAWN_GAME_TEMPLATES,
 } from "./game-contract.ts";
 import { mediaOrigin } from "./repository-media.ts";
-import {
-  assertDistinctCookielessPlayOrigin,
-  isLoopbackHost,
-  normalizeStaticPlayOrigin,
-} from "./opendesign-urls.ts";
+import { isLoopbackHost, validateStaticPlayOrigin } from "./opendesign-urls.ts";
 
 export { GAME_BUNDLE_OBJECT_PREFIX, isTopEarningGameTags };
 export {
@@ -139,6 +135,19 @@ export function parseLfsPointer(data: Buffer): { sha256: string; bytes: number }
   const bytes = Number(match[2]);
   if (!Number.isSafeInteger(bytes) || bytes <= 0) return null;
   return { sha256: match[1], bytes };
+}
+
+export function normalizeStaticPlayOrigin(raw: string | undefined | null): string | null {
+  return raw?.trim() ? assertDistinctCookielessPlayOrigin(raw).origin : null;
+}
+
+export function assertDistinctCookielessPlayOrigin(
+  playOrigin: string,
+  appOrigin?: string | null,
+): URL {
+  const result = validateStaticPlayOrigin(playOrigin, appOrigin);
+  if (!result.url) throw new Error(result.error);
+  return result.url;
 }
 
 export function resolveStaticPlayOriginFromEnv(

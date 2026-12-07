@@ -1,4 +1,4 @@
-import { assertDistinctCookielessPlayOrigin, parseSafeHttpUrl } from "../../../../shared/opendesign-urls";
+import { parseSafeHttpUrl, validateStaticPlayOrigin } from "../../../../shared/opendesign-urls";
 import { useEffect, useState } from "react";
 import { studioApiFetch } from "../../utils/studioApiFetch";
 
@@ -49,11 +49,7 @@ export function legacyGamePlayOrigin(): string | null {
 export function isolatedGamePlayOrigin(value: unknown): string | null {
   const appOrigin = globalThis.location?.origin;
   if (typeof value !== "string" || !appOrigin) return null;
-  try {
-    return assertDistinctCookielessPlayOrigin(value, appOrigin).origin;
-  } catch {
-    return null;
-  }
+  return validateStaticPlayOrigin(value, appOrigin).url?.origin ?? null;
 }
 
 export function mountedGamePlayOriginReader(): GamePlayOriginReader | undefined {
