@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { assertContract, checkProduct } from "@opendesignai/contracts/testing";
 import { Window } from "happy-dom";
-import manifest from "@opendesignai/motion/open-design.json" with { type: "json" };
+import manifest from "./open-design.json" with { type: "json" };
 
 export async function assertBuiltCssScope(cssFiles, readOutput) {
   assert.ok(cssFiles.length > 0, "no built styles to check");
