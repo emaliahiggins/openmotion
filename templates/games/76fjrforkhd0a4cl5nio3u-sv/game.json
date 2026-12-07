@@ -61,7 +61,7 @@
       "description": "Un juego de minigolf en vista cenital con hoyos generados proceduralmente. Arrastra cerca de la bola, tira hacia atrás para apuntar y suelta para lanzar superando calles, arena, agua y muros. Controla el par, los golpes y tu mejor racha en cada tarjeta de puntuación.",
       "controls": "Arrastra cerca de la bola hacia atrás para apuntar, suelta para golpear y sigue las indicaciones del juego."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Golfe Infinito",
       "description": "Um jogo de minigolfe com visão superior e buracos gerados proceduralmente. Arraste perto da bola, puxe para trás para mirar e solte para tacar superando raias, areia, água e paredes. Acompanhe o par, o número de tacadas e sua maior sequência no placar.",
       "controls": "Arraste perto da bola e puxe para mirar, solte para tacar e siga as instruções na tela."

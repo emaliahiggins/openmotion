@@ -61,7 +61,7 @@
       "description": "Un juego de acción con espada en 2D de 30 niveles pensado para móvil. Hay jefes en los niveles 5, 10, 15, 20, 25 y 30, y enemigos que patrullan y disparan proyectiles. Incluye nivel, puntuación, récord, barras de vida para jugador y enemigos, controles en turco y pantalla de victoria al superar el nivel 30.",
       "controls": "Toca, haz clic o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Ação com Espada",
       "description": "Um jogo de ação 2D com espada de 30 fases adaptado para celular. Enfrente chefes nas fases 5, 10, 15, 20, 25 e 30 enquanto inimigos patrulham e disparam projéteis. Conta com placar, recorde, barras de vida, controles em turco e tela de vitória após a fase 30.",
       "controls": "Toque, clique ou deslize para jogar e siga as instruções na tela."

@@ -73,7 +73,7 @@ const pending = (game: GameCard) => game.source === 'mine' && (game.status === '
 
 /**
  * Game Studio.
- * - Stage 1 Cloud mode (`cloudHostedGames === false`): opens the 288+ playable game market (274 official
+ * - Stage 1 Cloud mode (`cloudHostedGames === false`): opens the game market (375 official
  *   templates on an independent cookieless static playable domain + community showcases), provides a
  *   standalone "Connect Cloud MCP" header entry, and routes New Game & Remix directly into the unified
  *   multi-client local Agent launch modal with zero login/401/501 errors for guests.

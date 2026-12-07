@@ -61,7 +61,7 @@
       "description": "Un juego arcade al estilo STACK con bloques de degradado neón sobre una cuadrícula oscura. Toca o haz clic para empezar y vuelve a tocar para soltar cada bloque en movimiento sobre la pila: solo se conserva la parte superpuesta y fallar termina la partida. Los drops casi perfectos otorgan bonificaciones, combos, partículas y un aviso de «PERFECT!».",
       "controls": "Toca o haz clic para empezar y pulsa en el momento justo para soltar cada bloque."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Stacking",
       "description": "Um jogo arcade no estilo STACK com blocos em degradê neon sobre uma grade escura. Toque ou clique para começar e toque novamente para soltar cada bloco em movimento na pilha: apenas a parte sobreposta permanece e errar encerra a partida. Encaixes quase perfeitos rendem bônus, combo, partículas e o aviso \"PERFECT!\".",
       "controls": "Toque ou clique para iniciar e toque no momento certo para soltar o bloco."

@@ -61,7 +61,7 @@
       "description": "Un juego arcade de serpientes neón inspirado en Slither.io. Dirige un gusano luminoso con el puntero o el dedo y mantén pulsado para acelerar consumiendo longitud. Recoge bolitas de colores para crecer, evita chocar contra el cuerpo de otros gusanos y compite contra bots de IA en una gran arena con minimapa.",
       "controls": "Mueve el puntero o el dedo para dirigir; mantén pulsado para acelerar."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Neon Snake Arena",
       "description": "Um jogo de arena de cobrinha neon inspirado em Slither.io. Guie uma minhoca brilhante com o ponteiro ou toque na tela e segure para acelerar gastando comprimento. Colete bolinhas coloridas para crescer, evite bater no corpo de outros jogadores e enfrente bots de IA em uma arena ampla com minimapa.",
       "controls": "Mova o ponteiro ou o dedo para guiar; segure para ativar o turbo."

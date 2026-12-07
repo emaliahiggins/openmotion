@@ -61,7 +61,7 @@
       "description": "SYNTH:DRIFT es un arcade de neón basado en canvas. Inicia el audio y la partida, arrastra en el lado derecho para dirigir verticalmente una nave cian y mantén pulsado el lado izquierdo para rebobinar el tiempo desde un búfer limitado. Esquiva obstáculos cada vez más variados —bloques fijos, osciladores senoidales, rastreadores guiados y compuertas de pistón— sumando 10 puntos por cada tramo superado hasta que una colisión active la pantalla roja de fin de partida \"BREACHED\" con reinicio. Estética ciberpunk en negro y cian con modo rojo de rebobinado y choque, efectos de cuadrícula y sonido sintetizado Tone.js.",
       "controls": "Toca o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Synth Drift",
       "description": "SYNTH:DRIFT é um arcade neon em canvas. Inicie o áudio e o jogo, arraste no lado direito para pilotar verticalmente uma nave ciano e segure o lado esquerdo para retroceder o tempo usando um buffer limitado. Desvie de obstáculos que evoluem sem parar — blocos fixos, ondas senoidais, rastreadores teleguiados e portões de pistão — marcando 10 pontos por passagem até que uma colisão ative a tela vermelha \"BREACHED\" com reinício. Visual cyberpunk em preto e ciano com modo vermelho de retrocesso/colisão, efeitos de grade e áudio sintetizado com Tone.js.",
       "controls": "Toque ou deslize para jogar e siga as instruções na tela."

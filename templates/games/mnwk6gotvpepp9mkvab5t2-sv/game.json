@@ -61,7 +61,7 @@
       "description": "Entrenador de escritura a mano en React adaptado a móviles con un lienzo Konva. En el modo de entrenamiento, traza cada letra minúscula del abecedario y guarda, omite o borra los trazos con respuesta de vibración y sonido. En el modo de escritura, escribe texto y las letras entrenadas aparecerán debajo con tu propia caligrafía, omitiendo los caracteres sin entrenar. Interfaz luminosa y limpia con bloc blanco redondeado, trazos y botones azules, controles inferiores y ajustes de color, grosor y tamaño mediante controles Seaverse.",
       "controls": "Toca o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Reconhecimento de Escrita",
       "description": "Treinador de caligrafia em React adaptado para celular usando canvas Konva. No modo treino, você contorna cada letra minúscula do alfabeto e salva, pula ou apaga os traços com retorno sonoro e tátil. No modo escrita, digite um texto e as letras treinadas são exibidas abaixo com sua própria letra, omitindo caracteres ainda não treinados. Interface clara com bloco branco arredondado, traços e botões azuis, comandos na base e ajustes de cor, espessura e tamanho pelos controles Seaverse.",
       "controls": "Toque ou deslize para jogar e siga as instruções na tela."

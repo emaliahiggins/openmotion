@@ -61,7 +61,7 @@
       "description": "Un juguete musical con interfaz de radar de ciencia ficción («ORBIT»): toca dentro de los círculos concéntricos para colocar o quitar nodos musicales. Un haz cian giratorio activa tonos de sintetizador pentatónicos con delay y reverb al pasar por cada nodo, y el botón CLEAR reinicia la composición.",
       "controls": "Toca, haz clic o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Orbit",
       "description": "Um brinquedo musical com visual de radar sci-fi (“ORBIT”): toque nos círculos concêntricos para adicionar ou remover nós musicais. Um feixe ciano giratório dispara notas de sintetizador pentatônicas com delay e reverb ao passar pelos nós, com botão CLEAR para recomeçar.",
       "controls": "Toque, clique ou deslize para jogar e siga as instruções na tela."

@@ -61,7 +61,7 @@
       "description": "Aplicación interactiva de arte generativo basada en canvas. Muestra un lienzo negro a pantalla completa con patrones radiales cuádruples de árboles fractales en neón. Al tocar o hacer clic crece la ramificación actual; cuando se vuelve densa se desvanece y comienza una nueva estructura. Cada interacción emite suaves notas sintetizadas con Tone.js que suben de tono según la profundidad de las ramas. Desarrollada con React/Vite, inicio automático, sin recursos externos y control táctil a pantalla completa apto para móviles.",
       "controls": "Toca o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Árvore Fractal",
       "description": "Aplicativo interativo de arte generativa em canvas. Exibe uma tela preta em tela cheia com padrões radiais quádruplos de árvores fractais em neon. Toques ou cliques fazem os novos galhos crescerem; quando a estrutura fica densa, ela desaparece suavemente e outra começa. Cada interação emite notas suaves de sintetizador Tone.js que sobem conforme a profundidade dos galhos. Feito em React/Vite com inicialização automática, sem recursos externos e suporte completo a toque em tela cheia no celular.",
       "controls": "Toque ou deslize para jogar e siga as instruções na tela."

@@ -61,7 +61,7 @@
       "description": "Un juguete físico en canvas adaptado a móviles donde manipulas una red de cuerdas suspendida con un muñeco de palos. El modo Move permite arrastrar los nodos para balancearla, el modo Cut corta las cuerdas al deslizar y el botón de reinicio reconstruye la escena sobre un fondo azul oscuro estrellado.",
       "controls": "Usa el modo Move para arrastrar nodos y el modo Cut para cortar cuerdas deslizando."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Rede Suspensa",
       "description": "Um brinquedo de física em canvas para celular e desktop em que você manipula uma rede de cordas suspensa com um boneco palito. No modo Move você arrasta os nós para balançar, no modo Cut corta as cordas deslizando e o botão de reset recria a cena diante de um fundo azul-escuro estrelado.",
       "controls": "Use o modo Move para arrastar nós e o modo Cut para cortar cordas deslizando."

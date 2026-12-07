@@ -49,9 +49,13 @@ function makeLfsPointer(realBytes: Buffer): Buffer {
 describe('shared/game-static-play contract & helpers', () => {
   test('prepares single-file exports without optional PWA files or parent navigation', () => {
     const raw = `<!doctype html><html><head>
-      <script data-single-file-assets="1">
+      <script data-single-file-assets="1" data-note="A > B">
         const example = '<img src="example-only.png">';
+        const iconExample = '<link rel="icon" href="example-only.ico">';
         function openGame(url) { window.parent.location = url; }
+        function replaceGame(url) { top.location.replace(url); }
+        function assignGame(url) { window.top.location.assign(url); }
+        function navigateGame(url) { parent.location.href = url; }
       </script>
       <link rel="manifest" href="appmanifest.json">
       <link rel="shortcut icon" href="icons/icon-256.png">
@@ -59,7 +63,11 @@ describe('shared/game-static-play contract & helpers', () => {
     const { html } = prepareStaticPlayHtml(raw);
     const text = html.toString();
     assert.doesNotMatch(text, /appmanifest|icons\/icon|window\.parent\.location/);
+    assert.ok(text.includes(`const iconExample = '<link rel="icon" href="example-only.ico">';`));
     assert.match(text, /window\.location = url/);
+    assert.match(text, /window\.location\.replace\(url\)/);
+    assert.match(text, /window\.location\.assign\(url\)/);
+    assert.match(text, /window\.location\.href = url/);
     assert.deepEqual(prepareStaticPlayHtml(html).html, html);
     const files = new Map([
       ['game.json', Buffer.from('{"id":"demo"}')],
@@ -68,6 +76,8 @@ describe('shared/game-static-play contract & helpers', () => {
     assert.equal(auditStaticGameFiles('demo', files).ok, true);
     files.set('index.html', Buffer.from(text.replace('<canvas>', '<img src="missing.png"><canvas>')));
     assert.match(auditStaticGameFiles('demo', files).errors.join('\n'), /Missing local asset.*missing\.png/);
+    files.set('index.html', Buffer.from(text.replace('window.location.assign(url)', 'parent.location.assign(url)')));
+    assert.match(auditStaticGameFiles('demo', files).errors.join('\n'), /frame-busting/);
   });
 
   test('enforces cookieless static play origin isolation and canonical URL format', () => {

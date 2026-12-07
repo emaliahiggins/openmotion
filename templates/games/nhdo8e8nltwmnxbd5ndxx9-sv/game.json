@@ -61,7 +61,7 @@
       "description": "Tycoon of Doom es un juego web en canvas a pantalla completa y adaptado a móviles. La página bloquea el desplazamiento y la selección para ofrecer interacción directa mediante toque o puntero sobre un escenario único de temática verde. Al estar empaquetado de forma compilada, las mecánicas concretas del tycoon se descubren directamente al jugar.",
       "controls": "Toca o desliza sobre el lienzo y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Tycoon of Doom",
       "description": "Tycoon of Doom é um jogo web em canvas em tela cheia e amigável para celular. A página trava a rolagem e a seleção de texto para garantir resposta direta ao toque ou ponteiro em uma experiência única com fundo verde. Como o pacote é compilado, os detalhes específicos das mecânicas de tycoon são descobertos diretamente durante a partida.",
       "controls": "Toque ou deslize na tela do jogo e siga as instruções exibidas."

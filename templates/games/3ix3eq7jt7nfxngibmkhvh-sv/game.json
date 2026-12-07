@@ -61,7 +61,7 @@
       "description": "Un juego arcade de física en el que una bola cae y rebota sobre las líneas cian que dibujas, generando dinero con cada impacto. Traza segmentos temporales arrastrando el dedo o el ratón e invierte tus ganancias en mejorar el valor por rebote, el máximo de líneas activas y la elasticidad.",
       "controls": "Haz clic o desliza para dibujar líneas, pulsa los botones de mejora y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Line Draw Cash",
       "description": "Um jogo arcade de física em que uma bola cai e quica nas linhas ciano que você desenha, gerando dinheiro a cada colisão. Deslize para traçar segmentos temporários e gaste seus ganhos em melhorias de valor por quique, limite de linhas ativas e elasticidade para multiplicar seus lucros.",
       "controls": "Clique ou deslize para desenhar linhas, toque nos botões de melhoria e siga as instruções na tela."

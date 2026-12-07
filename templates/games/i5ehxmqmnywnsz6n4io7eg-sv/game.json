@@ -61,7 +61,7 @@
       "description": "Un juego de excavación en canvas pensado para móviles. Toca o arrastra cerca del minero para quitar bloques de tierra, caer más profundo, descubrir y recoger gemas y sumar puntuación y profundidad hasta llegar al fondo; tras perder, basta con tocar para reiniciar. El HUD muestra profundidad, gemas y la puntuación máxima guardada en localStorage. Presenta degradados subterráneos oscuros, capas de tierra de colores, gemas brillantes, partículas y formas sencillas para el minero. Construido con React, wrappers de Tone/runtime y un bucle canvas propio, sin recursos externos.",
       "controls": "Toca o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Cave Mais Fundo",
       "description": "Um jogo de escavação em canvas criado primeiro para celular. Toque ou arraste perto do minerador para remover blocos de terra, cair mais fundo, revelar e coletar gemas e acumular pontos e profundidade até chegar ao fundo; após o fim de jogo, um toque reinicia a partida. O HUD exibe profundidade, gemas e o recorde salvo no localStorage. Os visuais usam gradientes subterrâneos escuros, camadas de solo coloridas, gemas brilhantes, partículas e formas simples. Feito com React, wrappers Tone/runtime e loop de canvas próprio, sem arquivos externos.",
       "controls": "Toque ou deslize para jogar e siga as instruções na tela."

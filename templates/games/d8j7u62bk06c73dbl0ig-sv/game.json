@@ -61,7 +61,7 @@
       "description": "Una aplicación generativa de deformación de imágenes en p5.js. Muestra un lienzo de 500×500 dividido en una cuadrícula de 10×10 que anima el deformado, el estiramiento de la imagen y el ocultado de la rejilla. Permite subir imágenes propias y registrar puntuaciones en la clasificación.",
       "controls": "Toca, haz clic o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Curbed Courbet Breakdown",
       "description": "Um aplicativo generativo de deformação de imagem em p5.js. Em uma tela de 500×500, a imagem é dividida em grade 10×10 e animada em fases de deformação, esticamento e ocultação da grade. Permite enviar suas próprias imagens e registrar pontuações no ranking.",
       "controls": "Toque, clique ou deslize para jogar e siga as instruções na tela."

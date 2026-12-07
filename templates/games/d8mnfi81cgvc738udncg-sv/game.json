@@ -61,7 +61,7 @@
       "description": "Un juego móvil de supervivencia con estética neón («Barreira Contra Raios»). Pulsa iniciar y dibuja una barrera cian luminosa con el ratón o el dedo para interceptar los rayos amarillos antes de que alcancen al personaje abajo. Registra los rayos bloqueados y tu tiempo de supervivencia.",
       "controls": "Toca, haz clic o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Barreira Contra Raios",
       "description": "Jogo de sobrevivência mobile-first em estilo neon. Toque em Iniciar e desenhe ou redesenhe uma barreira ciano brilhante com o mouse ou toque para interceptar os raios amarelos antes que atinjam o personagem abaixo, registrando raios bloqueados e tempo de sobrevivência.",
       "controls": "Toque, clique ou deslize para jogar e siga as instruções na tela."

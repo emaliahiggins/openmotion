@@ -61,7 +61,7 @@
       "description": "Un juego en canvas al estilo Flappy Bird diseñado para móviles. Toca o haz clic en cualquier parte para empezar y aletear, esquiva tuberías, recoge potenciadores y gana estrellas. Incluye 50 objetivos de nivel y múltiples variantes infinitas, tuberías móviles, escudos y mejoras como encogimiento, fantasma, cámara lenta, puntos dobles, invencibilidad, congelación, flotación y potenciador x5, además de puntuaciones máximas, aspectos de color desbloqueables, tienda y pantalla de instrucciones. Estilo plano minimalista con fondo gris claro, tuberías negras, interfaz en mayúsculas llamativa, acentos rojos y amarillos y audio sintetizado con Tone.js. El progreso se guarda en localStorage.",
       "controls": "Toca o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Flappy Bingle",
       "description": "Um jogo em canvas no estilo Flappy Bird feito primeiro para celular. Toque ou clique em qualquer lugar para começar e bater asas, desvie dos canos, pegue poderes e conquiste estrelas. Conta com 50 objetivos de fase e diversas variações infinitas, canos móveis, escudos e bônus de encolher, fantasma, câmera lenta, pontos em dobro, invencibilidade, congelar, flutuar e 5x, além de recordes, visuais de cores desbloqueáveis, loja e tela de instruções. Visual flat minimalista com fundo cinza-claro, canos pretos, interface em letras maiúsculas marcantes, detalhes em vermelho/amarelo e sons sintetizados com Tone.js. O progresso fica salvo no localStorage.",
       "controls": "Toque ou deslize para jogar e siga as instruções na tela."

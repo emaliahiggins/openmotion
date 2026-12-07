@@ -105,8 +105,8 @@ describe('Game Studio landing hero (ported from OpenGame)', () => {
     expect(pill('game-genre').textContent).toBe('策略塔防');
     expect(heroComposer().querySelector('textarea')?.getAttribute('placeholder')).toBe('一款布置炮塔阻挡敌人波次进攻的塔防游戏');
     const towerDefense = bundledGames.filter(game => game.genre === 'strategy').map(game => game.id);
-    expect(towerDefense).toEqual(expect.arrayContaining(['plants-vs-zombies', 'merge-tower-defense', 'village-defense', 'zombie-siege-3d']));
-    expect(towerDefense).toHaveLength(20);
+    expect(towerDefense).toEqual(expect.arrayContaining(['plants-vs-zombies', 'merge-tower-defense', 'village-defense', 'zombie-siege-3d', 'war-master']));
+    expect(towerDefense).toHaveLength(21);
   });
 
   it('clears a picked art style from the popover, as in OpenGame', async () => {

@@ -441,6 +441,9 @@ function insertAfterHeadOpen(html: string, snippet: string): string {
   return `${snippet}\n${html}`;
 }
 
+const STATIC_HTML_REGIONS = /<!--[\s\S]*?(?:-->|$)|(<(script|style|textarea|title|xmp)(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/\2\s*>|$)|(<link(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>)/gi;
+const PARENT_NAVIGATION = /(?<![\w$.])(?:window\s*\.\s*)?(?:top|parent)\s*\.\s*location(?=\s*(?:(?:\.\s*href\s*)?=(?!=|>)|\.\s*(?:assign|replace)\s*\())/g;
+
 /**
  * Prepare a game's `index.html` for pure-static hosting on an independent
  * cookieless playable domain (desktop iframe + direct mobile browser play).
@@ -459,19 +462,22 @@ export function prepareStaticPlayHtml(rawHtml: string | Buffer): {
   let injectedTouchGuard = false;
   let injectedReadySignal = false;
 
-  if (/<script\b[^>]*\bdata-single-file-assets=["']1["']/i.test(html)) {
-    // Packaged storefront metadata is optional in the isolated game player.
-    // A single-file export can reference icons and manifests it never ships.
-    html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>|<link\b[^>]*>/gi, tag => {
-      if (!/^<link\b/i.test(tag)) return tag;
-      const rel = /\brel=["']([^"']+)["']/i.exec(tag)?.[1]?.toLowerCase();
-      const href = /\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
+  const singleFile = Array.from(html.matchAll(STATIC_HTML_REGIONS)).some(
+    ([, opening, element]) => element?.toLowerCase() === 'script' && /\sdata-single-file-assets\s*=\s*["']1["']/i.test(opening),
+  );
+  if (singleFile) {
+    html = html.replace(STATIC_HTML_REGIONS, (region, opening, element, body, closing, link) => {
+      // Keep legacy engine navigation inside the standalone game.
+      if (element?.toLowerCase() === 'script') {
+        return opening + body.replace(PARENT_NAVIGATION, 'window.location') + closing;
+      }
+      if (!link) return region;
+      // Omit optional storefront metadata that single-file exports may not ship.
+      const rel = /\srel\s*=\s*["']([^"']+)["']/i.exec(link)?.[1]?.toLowerCase();
+      const href = /\shref\s*=\s*["']([^"']+)["']/i.exec(link)?.[1];
       return rel && /^(?:manifest|(?:shortcut )?icon|apple-touch-icon(?:-precomposed)?)$/.test(rel)
-        && href && !/^(?:[a-z]+:|\/|#)/i.test(href) ? '' : tag;
+        && href && !/^(?:[a-z]+:|\/|#)/i.test(href) ? '' : region;
     });
-    // Keep legacy engine navigation within the game frame; the audit below still
-    // rejects unhandled attempts to navigate or break out of the parent frame.
-    html = html.replace(/\bwindow\.(?:top|parent)\.location(?=(?:\.href)?\s*=(?!=|>))/g, 'window.location');
   }
 
   if (!/<meta\b[^>]*\bname=["']viewport["']/i.test(html)) {
@@ -553,9 +559,9 @@ function extractInlineChunkKeys(html: string): Set<string> {
 
 /** Remove script bodies so HTML snippets inside JavaScript are not treated as markup. */
 export function staticGameMarkup(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/(<script\b[^>]*>)[\s\S]*?<\/script\s*>/gi, '$1</script>');
+  return html.replace(STATIC_HTML_REGIONS, (_region, opening, _element, _body, closing, link) => (
+    opening ? opening + closing : link ?? ''
+  ));
 }
 
 /**
@@ -636,7 +642,7 @@ export function auditStaticGameFiles(
       errors.push(`HTML CSP meta blocks iframe embedding: ${cspMeta[1]}`);
     }
 
-    if (/\b(?:top|parent)\.location(?:\.href)?\s*=|\bwindow\.top\s*!==?\s*window\.self\b/i.test(htmlNoComments)) {
+    if (htmlNoComments.search(PARENT_NAVIGATION) !== -1 || /\bwindow\.top\s*!==?\s*window\.self\b/.test(htmlNoComments)) {
       errors.push('HTML contains frame-busting script incompatible with desktop iframe play');
     }
 

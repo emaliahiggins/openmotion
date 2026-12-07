@@ -281,6 +281,7 @@ describe('OpenGame Stage 1 — Official Templates, 4 Kits, Blacklist & Public Gu
         bundleUrl?: string | null;
         bundleSha256?: string | null;
         bundleBytes?: number | null;
+        i18n?: Record<string, { title?: string; controls?: string }>;
       }>;
       kits: Array<{ id: string; files: string[]; baseUrl: string }>;
     };
@@ -323,6 +324,9 @@ describe('OpenGame Stage 1 — Official Templates, 4 Kits, Blacklist & Public Gu
     assert.match(hosted.cover ?? '', /^https:\/\/r\.open-design\.ai\/files\/[a-f0-9]{64}$/);
     assert.equal(hosted.playUrl, 'https://play.opengame.example/games/car-circle/index.html');
     assert.match(hosted.bundleUrl ?? '', /\/open-game\/games\/objects\/[a-f0-9]{64}\.zip$/);
+    assert.ok(hosted.i18n?.['pt-BR']?.title);
+    assert.ok(hosted.i18n?.['pt-BR']?.controls);
+    assert.equal(hosted.i18n?.['pt-br'], undefined);
 
     // Guest filter by topEarning=1 returns exact 243
     const topRes = await app.request('/api/games?topEarning=1');

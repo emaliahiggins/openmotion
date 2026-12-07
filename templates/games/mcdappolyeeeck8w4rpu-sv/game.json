@@ -61,7 +61,7 @@
       "description": "Dreamy-backroom es una viñeta 3D interactiva hecha con React y Three.js: una sala brumosa en tonos pastel con peces koi luminosos flotando y pilas de monitores CRT. Puedes rotar y hacer zoom con la cámara y arrastrar los koi o los monitores con el puntero o el tacto. Las pantallas CRT reproducen shaders animados personalizados de nubes, olas del mar y atardeceres con líneas de escaneo. La iluminación suave en rosa y morado, la niebla, las sombras y una interfaz mínima dan forma a un sandbox atmosférico más que a un juego con objetivos.",
       "controls": "Toca o desliza para jugar y sigue las indicaciones en pantalla."
     },
-    "pt-br": {
+    "pt-BR": {
       "title": "Sala dos Sonhos",
       "description": "Dreamy-backroom é uma vinheta 3D interativa em React/Three.js: uma sala enevoada em tons pastel com carpas koi brilhantes flutuando e pilhas de monitores CRT. Você gira e aproxima a câmera e arrasta as carpas ou as pilhas de monitores por toque ou ponteiro. As telas CRT usam shaders animados personalizados para nuvens, ondas do mar e pôr do sol com linhas de varredura. Iluminação suave em rosa e roxo, névoa, sombras e interface minimalista formam um sandbox atmosférico, sem objetivos rígidos.",
       "controls": "Toque ou deslize para jogar e siga as instruções na tela."
