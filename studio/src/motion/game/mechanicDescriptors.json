@@ -1,0 +1,134 @@
+{
+  "stone-gacha": {
+    "title": "Gem Appraisal & Blind Box",
+    "coverKind": {
+      "kind": "setting",
+      "key": "fantasy"
+    },
+    "prompts": {
+      "en": "Create a 100% original portrait casual workshop game about cutting raw mineral geodes, appraising crystal clarity, and auctioning rare pieces. Use original studio-crafted art, tactile slicing feedback, progressive appraisal orders, and short IAA-friendly levels with zero third-party IP.",
+      "zh-CN": "制作一款 100% 原创的竖屏开石鉴宝与盲盒估价休闲小游戏：玩家挑选原石、切石抛光、鉴定成色并在工坊拍卖升级工具。要求原创美术与角色、爽快触感反馈、短局关卡与激励广告复活/提示节奏，不借鉴任何第三方 IP。"
+    }
+  },
+  "organizing-unpack": {
+    "title": "Cozy Unpacking & Tidy",
+    "coverKind": {
+      "kind": "setting",
+      "key": "modern"
+    },
+    "prompts": {
+      "en": "Create an original portrait ASMR organizing and cozy unpacking puzzle game where players sort handcrafted stationery, camping gear, and bento items into neat compartments with crisp snap feedback and escalating spatial layouts. Keep all visuals and themes completely original.",
+      "zh-CN": "制作一款原创竖屏治愈收纳与强迫症整理小游戏：将露营装备、文具盒或便当盒里的物品按空间与颜色精准摆齐，配有清脆吸附音效、渐进式关卡与短局提示道具，整体美术与主题 100% 原创。"
+    }
+  },
+  "parking-sort": {
+    "title": "Traffic & Arrow Sort",
+    "coverKind": {
+      "kind": "genre",
+      "key": "racing"
+    },
+    "prompts": {
+      "en": "Create an original portrait directional traffic-escape and color-queue puzzle game where players clear tangled shuttle lanes and match waiting passengers by color. Include clean 1-tap controls, tight spatial puzzles, undo/extra-slot powerups, and fully original visual design.",
+      "zh-CN": "制作一款原创竖屏挪车与箭头消除解谜小游戏：玩家点击疏通交错的穿梭车流并按颜色匹配登车队列，要求单手点击流畅、关卡由浅入深、内置临时车位/洗牌等激励道具，美术与命名完全原创。"
+    }
+  },
+  "screw-puzzle": {
+    "title": "Physics Screw Puzzle",
+    "coverKind": {
+      "kind": "setting",
+      "key": "retro"
+    },
+    "prompts": {
+      "en": "Create an original portrait 2D physics screw-unbolting puzzle game with layered wooden and acrylic plates that swing and drop under gravity as colored bolts are sorted into matching trays. Include tactile rotation feedback, 5 handcrafted escalating levels, and original UI art.",
+      "zh-CN": "制作一款原创竖屏物理拆螺丝解谜小游戏：多层木板与亚克力板在重力下摆动掉落，玩家按颜色拧下螺丝装入对应收纳盒。要求物理手感顺滑、5 个递增难度关卡、支持加孔位/锤子道具，美术风格 100% 原创。"
+    }
+  },
+  "match-merge": {
+    "title": "Match & Merge Puzzle",
+    "coverKind": {
+      "kind": "genre",
+      "key": "casual"
+    },
+    "prompts": {
+      "en": "Create an original portrait match-and-merge puzzle game set in a sunlit botanical workshop where combining matching curios unlocks higher-tier creations and combo cascades. Include clear onboarding, juicy chain reactions, and original artwork.",
+      "zh-CN": "制作一款原创竖屏消除合成休闲小游戏：在阳光植物工坊中三消或拖拽合成高阶藏品，触发爽快连锁消除与订单解锁。要求上手即玩、单手操作流畅、美术与命名 100% 原创。"
+    }
+  },
+  "roguelike-td": {
+    "title": "Roguelike Tower Defense",
+    "coverKind": {
+      "kind": "genre",
+      "key": "shooter"
+    },
+    "prompts": {
+      "en": "Create an original portrait roguelike wave-defense game where an auto-firing bastion chooses 1-of-3 elemental skill upgrades between waves to hold back escalating clockwork swarms. Include punchy hitstop, crisp synergies, and completely original characters and art.",
+      "zh-CN": "制作一款原创竖屏肉鸽塔防割草小游戏：自动射击据点迎战波次机械虫潮，每波三选一元素技能构筑流派（分裂、连锁、冰冻等），要求打击感强烈、数值成长爽快、美术与角色 100% 原创。"
+    }
+  },
+  "simulation": {
+    "title": "Shop & Kitchen Tycoon",
+    "coverKind": {
+      "kind": "setting",
+      "key": "modern"
+    },
+    "prompts": {
+      "en": "Create an original portrait cozy shop-and-kitchen management game where players serve quirky neighborhood customers, upgrade counters, automate helpers, and expand themed stalls in bite-sized 2-minute sessions with original art.",
+      "zh-CN": "制作一款原创竖屏模拟经营与轻度开店小游戏：经营一家深夜小食铺，接单制作、升级厨具、招募帮手并解锁新摊位。要求 2 分钟内有清晰正反馈循环、适配竖屏单手游玩，美术完全原创。"
+    }
+  },
+  "puzzle-casual": {
+    "title": "Block & Logic Puzzle",
+    "coverKind": {
+      "kind": "genre",
+      "key": "casual"
+    },
+    "prompts": {
+      "en": "Create an original portrait block-placement and line-clearing brainteaser with tactile piece previews, combo multipliers, and a daily challenge board. Keep the visual palette clean, modern, and 100% original.",
+      "zh-CN": "制作一款原创竖屏方块放置与逻辑消除益智小游戏：拖拽多边形积木填满行列触发连击倍分，配清晰的落点预览与每日挑战模式，视觉清爽现代、100% 原创。"
+    }
+  },
+  "action-arcade": {
+    "title": "Arcade Drift & Dash",
+    "coverKind": {
+      "kind": "setting",
+      "key": "cyberpunk"
+    },
+    "prompts": {
+      "en": "Create an original high-tempo arcade drift and arena-dash game with tight one-button boost turns, combo gates, instant retries, and an original stylized neon-track aesthetic.",
+      "zh-CN": "制作一款原创快节奏街机漂移与竞技冲刺小游戏：极简操控完成弯道漂移加速、穿越连击门并支持零等待重开，赛道与载具设计 100% 原创。"
+    }
+  },
+  "rpg-idle": {
+    "title": "Idle Adventure RPG",
+    "coverKind": {
+      "kind": "genre",
+      "key": "platformer"
+    },
+    "prompts": {
+      "en": "Create an original portrait idle adventure RPG where a tiny expedition squad auto-battles through stylized biomes, collects forged relics, and unlocks satisfying prestige upgrades with original character designs.",
+      "zh-CN": "制作一款原创竖屏放置挂机冒险小游戏：迷你探险小队自动闯关打怪、收集锻造遗物并解锁爽快的数值成长与转生升级，角色与世界观 100% 原创。"
+    }
+  },
+  "word-trivia": {
+    "title": "Word & Trivia Pairing",
+    "coverKind": {
+      "kind": "genre",
+      "key": "story"
+    },
+    "prompts": {
+      "en": "Create an original portrait word-association and category-card sorting puzzle where players group related clues into clean stacks before running out of moves. Support instant hints and crisp card animations.",
+      "zh-CN": "制作一款原创竖屏文字联想与词图分类益智小游戏：在限定步数内将线索卡片归类成组，触发连消奖励并支持提示道具，题库与界面完全原创。"
+    }
+  },
+  "slg-sim": {
+    "title": "Squad Tactics SLG",
+    "coverKind": {
+      "kind": "setting",
+      "key": "medieval"
+    },
+    "prompts": {
+      "en": "Create an original portrait light-strategy squad tactics game where players deploy counter-matching units, capture resource outposts, and merge battalions across short 90-second skirmishes with original heraldry and art.",
+      "zh-CN": "制作一款原创竖屏轻策略兵团布阵小游戏：90 秒短局内调配克制兵种、占领资源据点并合成高阶队列，旗帜、角色与战场美术 100% 原创。"
+    }
+  }
+}

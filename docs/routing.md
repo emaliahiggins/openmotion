@@ -41,6 +41,8 @@ Every workspace destination has a canonical semantic pathname. Do not add new `/
 | Design Studio | `/design/:scene` · `/design/projects/:id` | HTML Design Studio scenes (`prototype`, `deck`, `document`, `web-clone`, `projects`) and project editor. Legacy Design image links rewrite to `/create/:scene`. Retired `/create/character` and `/design/character` links open `/create/image-edit`. |
 | Sound Studio & Audio tab | `/sound` · `/sound/:tab` · `/audio/:tab` | `/sound` opens Sound Studio home; `/sound/:tab` opens Sound Studio workbench; `/audio/:tab` opens the top-level Audio tab. |
 | Specialty studios | `/studios/:studioId` · `/studios/:studioId/:scene` | Covers `shorts`, `marketing`, `explainer`, and `3d` (with optional `?skill=...`). |
+| Game Studio | `/studios/game` (optional `?game=...`) | The `/game` shortcut preserves the query and hash. The Fable showcase at `/model-hub/fable-5-2` opens playable games here. |
+| Super Agent | `/agent` | The Game Studio prompt page also accepts `/super-agent`. |
 | Workflows / Scenarios | `/scenarios` · `/scenarios/:id` | Scenario hub (`?category=...`) and workspace (`?run=...&step=...&mode=agent`). |
 | Skills library | `/skills` · `/skills/:id` | Optional `?category=...`. |
 | Models & Model Hubs | `/models/:id` · `/model-hub/:id` | Provider-qualified model IDs are URL-encoded in `:id`. |
@@ -53,6 +55,7 @@ Every workspace destination has a canonical semantic pathname. Do not add new `/
 ### Orthogonal query parameters and legacy compatibility
 
 - **Cross-page overlays and host embeds** remain orthogonal query parameters that compose cleanly on top of any canonical path: `?templates=1`, `?collection=...`, `?view=creators`, `?creator=...`, `?template=...`, `?embed=1`, `?hostChrome=1`, `?tracking_context=...`. Root template/embed links (`/?templates=1&embed=1`, `/?hostChrome=1`) intentionally stay at `/` without redirecting.
+- **Hosted Motion** uses the mount basename for both canonical routes and legacy bookmarks. On a `/motion` mount, `/motion/game` and `/motion/?page=game` resolve to `/motion/studios/game`.
 - **Legacy bookmarks** (`/?page=...`, bare `/`, `/?project=...#project/...`, `/#project/...`, `/?session=...`) are transparently redirected in place via `LegacyQueryRedirect.tsx` (`replace`), preserving all orthogonal query parameters and `#project/...` hashes.
 
 ## Rules for adding or modifying a page

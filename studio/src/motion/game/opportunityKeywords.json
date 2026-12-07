@@ -1,0 +1,10 @@
+{
+  "en": {
+    "prefix": "Suggested generic gameplay keywords: ",
+    "separator": ", "
+  },
+  "zh-CN": {
+    "prefix": "推荐自然玩法关键词：",
+    "separator": "、"
+  }
+}

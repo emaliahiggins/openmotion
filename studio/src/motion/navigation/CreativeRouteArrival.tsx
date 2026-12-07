@@ -20,7 +20,12 @@ export function CreativeRouteArrival({
     lastArrival.current = arrival;
     if (arrival === "explore")
       reportCreativePageView("explore", hasProject, { community, medium: medium ?? "all" });
-    else if (arrival === "motion" || arrival === "design" || arrival === "cinema")
+    else if (
+      arrival === "motion" ||
+      arrival === "design" ||
+      arrival === "cinema" ||
+      arrival === "game"
+    )
       reportCreativePageView("creative_studio", hasProject, { studio: arrival, landing: true });
     else if (arrival)
       reportCreativePageView("model_overview", hasProject, { model: modelOverview });

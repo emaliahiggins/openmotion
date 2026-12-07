@@ -75,9 +75,9 @@ describe.each(["/", "/motion"])("basename %s", (basename) => {
       ["/studios/3d/text-to-video", "studio", false, true],
       ["/scenarios", "scenarios", false, true],
       ["/scenarios/launch-video", "scenario", false, true],
-      ["/game", "not-found", false, true],
-      ["/agent", "not-found", false, true],
-      ["/super-agent", "not-found", false, true],
+      ["/game", "game", false, true],
+      ["/agent", "agent", false, true],
+      ["/super-agent", "agent", false, true],
       ["/skills", "skills", false, true],
       ["/skills/editorial-poster", "skills", false, true],
       ["/models/veo-3", "model-overview", false, true],
@@ -101,14 +101,14 @@ describe.each(["/", "/motion"])("basename %s", (basename) => {
     ];
 
     const mountedCases: typeof cases = [
-      ["/studios/game", "not-found", false, true],
+      ["/studios/game", "game", false, true],
       ["/studios/gamemaker", "skills", false, true],
       ["/studios/GaMe/a/b/c", "not-found", false, true],
       ["/models/HuB/a/b/c/", "not-found", false, true],
       ["/models/hub/a%2Fb", "model-hub", false, true],
       ["/models/hubcap/a", "model-overview", false, true],
       ["/settings/profile/advanced", "not-found", false, true],
-      ["/studios/game/text-to-video", "not-found", false, true],
+      ["/studios/game/text-to-video", "game", false, true],
       ["/studios/Game", "not-found", false, true],
       ["/models/Hub", "not-found", false, true],
       ["/models/Hub/demo", "not-found", false, true],
@@ -567,7 +567,9 @@ describe.each(["/", "/motion"])("basename %s", (basename) => {
       expect(resolveLegacyQueryRedirect("/", "?page=3d&scene=text-to-video")).toBe(
         "/studios/3d/text-to-video",
       );
-      expect(resolveLegacyQueryRedirect("/", "?page=game&game=done")).toBeNull();
+      expect(resolveLegacyQueryRedirect("/", "?page=game&game=done")).toBe(
+        "/studios/game?game=done",
+      );
       expect(resolveLegacyQueryRedirect("/", "?page=shorts")).toBe("/studios/shorts");
 
       // Phase 4c — core surfaces and legacy root/editor entrypoints

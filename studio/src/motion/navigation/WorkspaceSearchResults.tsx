@@ -115,6 +115,7 @@ export default function WorkspaceSearchResults({
   setOffset: (offset: number) => void;
 }) {
   const { t } = useI18n();
+  const gameStudioEnabled = useCloudFeatureEnabled("gameStudio");
   const designStudioEnabled = useCloudFeatureEnabled("designStudio");
   const catalog = useMediaCatalog(Boolean(query)),
     assets = useAssetMatches(query, offset);
@@ -136,7 +137,9 @@ export default function WorkspaceSearchResults({
     catalog.catalog?.status.providers.map((provider) => [provider.id, provider.label]),
   );
   const visibleStudios = creativeStudios.filter(
-    (studio) => designStudioEnabled || studio.id !== "design",
+    (studio) =>
+      (gameStudioEnabled || studio.id !== "game") &&
+      (designStudioEnabled || studio.id !== "design"),
   );
   const groups: [string, Result[]][] = [
     [

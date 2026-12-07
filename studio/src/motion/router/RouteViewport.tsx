@@ -1,7 +1,20 @@
 import { useShellChrome } from "../shell/chromeActions";
 import type { ExploreCampaign } from "../campaign";
-import { Suspense, useContext, type ReactNode, type RefObject } from "react";
-import type { CreativeStudio, TechniqueStudio } from "../../../../shared/studio-catalog";
+import {
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import type { GameCard } from "../../../../shared/game-contract";
+import {
+  findTechniqueStudio,
+  type CreativeStudio,
+  type TechniqueStudio,
+} from "../../../../shared/studio-catalog";
 import { findScenario, type ScenarioId } from "../../../../shared/scenarios";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useI18n } from "../shell/i18n";
@@ -23,7 +36,7 @@ import type {
   SettingsSection,
   WorkspacePage,
 } from "../navigation/workspacePageRouting";
-import type { WorkspaceSource } from "../runtime/workspaceHistory";
+import { useWorkspaceHistory, type WorkspaceSource } from "../runtime/workspaceHistory";
 import {
   LazyAssetsPage,
   LazyBrandKitPage,
@@ -32,6 +45,8 @@ import {
   LazyDesignProjectEditor,
   LazyDesignScenePage,
   LazyExploreStudios,
+  LazyGameStudio,
+  LazyFableModelHub,
   LazyMcpConnectionPage,
   LazyModelHub,
   LazyModelOverview,
@@ -39,9 +54,11 @@ import {
   LazyScenarioHub,
   LazyScenarioWorkspace,
   LazySkillsPage,
+  LazySuperAgentPromptPage,
 } from "./lazyPages";
 import { KeepAliveSlot, useKeepAliveVisited } from "./KeepAliveOutlet";
 import { resolveActiveWorkspaceRoute } from "./routeRegistry";
+import { FABLE_5_2_HUB_ID } from "../modelHubMeta";
 import { useCloudFeatureEnabled } from "../runtime/cloudFeatures";
 
 function RouteLoadingFallback() {
@@ -162,6 +179,43 @@ export function RouteViewport({
   selectAssetRoute,
 }: RouteViewportProps) {
   const { t } = useI18n();
+  const nav = useWorkspaceHistory();
+  const [requestedGameId, setRequestedGameId] = useState<string | null>(null);
+  const consumeRequestedGame = useCallback(() => setRequestedGameId(null), []);
+  const openGameStudioDetail = (game: GameCard) => {
+    const gameStudio = findTechniqueStudio("game");
+    if (gameStudio) {
+      setRequestedGameId(game.id);
+      navigatePage(
+        { specialty: gameStudio, skill: null, templates: false, ...lastExplore },
+        false,
+        "from-page",
+      );
+    }
+  };
+  const fromGameStudio = Boolean(
+    source &&
+    (() => {
+      try {
+        const path = nav.workspacePathname(new URL(source.href).pathname);
+        return /^\/(?:studios\/game|game)(?:\/|$)/.test(path);
+      } catch {
+        // fail-open: invalid history sources return to Explore.
+        return false;
+      }
+    })(),
+  );
+  const returnFromModelHub = () => {
+    if (fromGameStudio && source && nav.restoreWorkspaceSource(source)) return;
+    returnToExplore();
+  };
+  const gameStudioEnabled = useCloudFeatureEnabled("gameStudio");
+  const onGameStudio = page.specialty?.id === "game";
+  useEffect(() => {
+    if (onGameStudio && !gameStudioEnabled) {
+      navigatePage({ explore: true, templates: false, ...lastExplore }, true);
+    }
+  }, [onGameStudio, gameStudioEnabled, navigatePage, lastExplore]);
   const workflowsEnabled = useCloudFeatureEnabled("workflows");
   const designStudioEnabled = useCloudFeatureEnabled("designStudio");
   const brandKitEnabled = useCloudFeatureEnabled("brandKit");
@@ -362,22 +416,36 @@ export function RouteViewport({
       {page.modelHub && !templatesPage && (
         <div className="om-explore-host">
           <RouteSurface>
-            <LazyModelHub
-              id={page.modelHub}
-              hasProject={Boolean(projectId)}
-              onExplore={returnToExplore}
-              onModel={openModelFromPage}
-              onSettings={(section) => void chrome?.openSettings({ section })}
-              onProvider={openProviders}
-              onOpenMcp={() => openMcp(undefined, undefined, true)}
-              onScene={openStudioFromPage}
-              onUse={() => chooseStudio(motionStudio)}
-              onStartScenario={
-                workflowsEnabled && page.modelHub === "gemini-4"
-                  ? () => openScenario("gemini-4-neon", undefined, true)
-                  : undefined
-              }
-            />
+            {page.modelHub === FABLE_5_2_HUB_ID ? (
+              <LazyFableModelHub
+                hasProject={Boolean(projectId)}
+                backLabel={
+                  fromGameStudio ? t("Back to {studio}", { studio: t("Game Studio") }) : undefined
+                }
+                onExplore={returnFromModelHub}
+                onSettings={openSettings}
+                onUse={() => chooseStudio(motionStudio)}
+                onPlayGame={openGameStudioDetail}
+                onOpenAccountTokens={() => openSettings("account")}
+              />
+            ) : (
+              <LazyModelHub
+                id={page.modelHub}
+                hasProject={Boolean(projectId)}
+                onExplore={returnToExplore}
+                onModel={openModelFromPage}
+                onSettings={(section) => void chrome?.openSettings({ section })}
+                onProvider={openProviders}
+                onOpenMcp={() => openMcp(undefined, undefined, true)}
+                onScene={openStudioFromPage}
+                onUse={() => chooseStudio(motionStudio)}
+                onStartScenario={
+                  workflowsEnabled && page.modelHub === "gemini-4"
+                    ? () => openScenario("gemini-4-neon", undefined, true)
+                    : undefined
+                }
+              />
+            )}
           </RouteSurface>
         </div>
       )}
@@ -542,25 +610,58 @@ export function RouteViewport({
         </RouteSurface>
       </KeepAliveSlot>
 
-      {(skillsOpen || page.specialty) && !settings && !templatesPage && (
+      {page.superAgent && !settings && !templatesPage && (
         <div className="om-skills-host">
           <RouteSurface>
-            <LazySkillsPage
-              previewsEnabled={!connectionsOpen}
-              briefs={skillBriefs.current}
-              onCreate={openStudioFromPage}
-              key={page.specialty?.id ?? "skills"}
-              studio={page.specialty ?? undefined}
-              onClose={skillsOpen ? closeSkills : undefined}
-              skillId={page.skill}
-              routeCategory={page.skills ? page.skillCategory : undefined}
-              onCategoryChange={(skillCategory) => navigatePage({ skillCategory }, true)}
-              onSkillChange={(skill) => navigatePage({ skill })}
-              hasProject={Boolean(projectId)}
+            <LazySuperAgentPromptPage
+              onOpenMcpPage={() => openMcp(undefined, undefined, true)}
+              onOpenAccountTokens={() => openSettings("account")}
             />
           </RouteSurface>
         </div>
       )}
+
+      {gameStudioEnabled &&
+        page.specialty?.id === "game" &&
+        !skillsOpen &&
+        !settings &&
+        !templatesPage && (
+          <div className="om-skills-host">
+            <RouteSurface>
+              <LazyGameStudio
+                requestedGameId={requestedGameId}
+                onConsumeRequestedGame={consumeRequestedGame}
+                onExplore={returnToExplore}
+                onOpenAccountTokens={() => openSettings("account")}
+                onOpenSuperAgent={() => navigatePage({ superAgent: true, templates: false })}
+                onOpenModelHub={openModelHub}
+              />
+            </RouteSurface>
+          </div>
+        )}
+
+      {(skillsOpen || page.specialty) &&
+        !(page.specialty?.id === "game" && !skillsOpen) &&
+        !settings &&
+        !templatesPage && (
+          <div className="om-skills-host">
+            <RouteSurface>
+              <LazySkillsPage
+                previewsEnabled={!connectionsOpen}
+                briefs={skillBriefs.current}
+                onCreate={openStudioFromPage}
+                key={page.specialty?.id ?? "skills"}
+                studio={page.specialty ?? undefined}
+                onClose={skillsOpen ? closeSkills : undefined}
+                skillId={page.skill}
+                routeCategory={page.skills ? page.skillCategory : undefined}
+                onCategoryChange={(skillCategory) => navigatePage({ skillCategory }, true)}
+                onSkillChange={(skill) => navigatePage({ skill })}
+                hasProject={Boolean(projectId)}
+              />
+            </RouteSurface>
+          </div>
+        )}
 
       {standaloneMcp && !templatesPage && (
         <SettingsSurfaceBoundary>{mcpPage}</SettingsSurfaceBoundary>

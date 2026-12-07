@@ -347,3 +347,17 @@ export type RoomServerMessage =
   | { type: "state"; view: unknown; tick: number }
   | { type: "over"; winners?: string[] }
   | { type: "error"; message: string };
+
+const gameApiPath = (mount: "motion-api" | "api") => `/${mount}/games`;
+
+export const gameCatalogPath = gameApiPath("motion-api");
+export const gameTemplatePath = (id: string) => `${gameCatalogPath}/${encodeURIComponent(id)}`;
+
+const legacyGameCatalogPath = gameApiPath("api");
+export function gameMediaPath(path: string) {
+  if (!path.startsWith(legacyGameCatalogPath + "/")) return path;
+  return gameCatalogPath + path.slice(legacyGameCatalogPath.length);
+}
+
+export const legacyGameMediaPath = (id: string) =>
+  `${legacyGameCatalogPath}/${encodeURIComponent(id)}/play/`;

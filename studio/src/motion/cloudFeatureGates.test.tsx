@@ -8,7 +8,6 @@ import { setCachedCloudDisklessMode } from "./runtime/cloudRuntime";
 import { CLOUD_P1_FEATURES, setCloudFeatureOverridesForTest } from "./runtime/cloudFeatures";
 import { providerSettingsPreview } from "../../../shared/workspace-url";
 import { MotionApp } from "./MotionApp";
-import { trackMotion } from "../legacy-shell/tracking/tracking";
 import { useWorkspaceEdits } from "./shell/workspaceEdits";
 import { preloadAllWorkspacePages } from "./router/lazyPages";
 import { AssetsPage } from "./AssetsPage";
@@ -220,28 +219,6 @@ async function mountApp(path: string, key = 0) {
 const calledUrls = () =>
   fetcher.mock.calls.map(([input]) => new URL(String(input), location.origin).pathname);
 
-it.each([
-  ["/motion", "motion"],
-  ["/studios/game?game=done", null],
-  ["/game", null],
-  ["/?page=game", null],
-])("reports the creative page arrival for %s only when the studio exists", async (path, studio) => {
-  const track = vi.mocked(trackMotion);
-  track.mockClear();
-  await mountApp(path);
-  await act(() => vi.dynamicImportSettled());
-  const creativeArrival = expect.objectContaining({ page_name: "creative_studio" });
-  if (studio) {
-    expect(track).toHaveBeenCalledWith(
-      "page_view",
-      expect.objectContaining({ page_name: "creative_studio", studio_id: studio, landing: true }),
-    );
-  } else {
-    expect(container.querySelector(".om-not-found h1")?.textContent).toBe("Page not found");
-    expect(track).not.toHaveBeenCalledWith("page_view", creativeArrival);
-  }
-});
-
 describe("Cloud Phase 1 feature gates", () => {
   it("hides deferred P2 surfaces on Explore while keeping Image creation and core navigation intact", async () => {
     await mountApp("/explore");
@@ -259,11 +236,12 @@ describe("Cloud Phase 1 feature gates", () => {
     expect(headerButtons).toContain("Cinema Studio");
     expect(headerButtons).toContain("Workspace assets");
 
-    expect(headerButtons).not.toContain("Game Studio");
+    expect(headerButtons).toContain("Game Studio");
     expect(headerButtons).not.toContain("Workflows");
     expect(headerButtons).not.toContain("Design Studio");
     expect(headerButtons).not.toContain("Brand Kit");
 
+    // Explore body hides deferred sections while retaining Image creation and Stage 1 Game Studio
     expect(container.querySelector('[data-studio="image"]')).not.toBeNull();
     expect(container.querySelector('[data-studio="design"]')).toBeNull();
     expect(container.querySelector('[data-scene="ai-influencer"]')).toBeNull();
@@ -273,7 +251,7 @@ describe("Cloud Phase 1 feature gates", () => {
     expect(footer.textContent).not.toContain("Workflows");
     expect(footer.textContent).not.toContain("Design Studio");
     expect(footer.textContent).not.toContain("Brand Kit");
-    expect(footer.textContent).not.toContain("Game Studio");
+    expect(footer.textContent).toContain("Game Studio");
     expect(footer.textContent).toContain("Motion Studio");
     expect(footer.textContent).toContain("Workspace assets");
 
@@ -284,6 +262,7 @@ describe("Cloud Phase 1 feature gates", () => {
     expect(urls.some((u) => u.includes("/games"))).toBe(false);
     expect(urls.some((u) => u.includes("/brand-kits"))).toBe(false);
 
+    // Search omits disabled studios while keeping Game Studio open in Stage 1
     const searchTrigger = container.querySelector<HTMLButtonElement>(
       'button[aria-label="Search workspace"]',
     )!;
@@ -292,7 +271,7 @@ describe("Cloud Phase 1 feature gates", () => {
     expect(searchPanel.querySelector('input[type="search"]')).not.toBeNull();
     await act(() => vi.dynamicImportSettled());
     const studios = searchPanel.querySelector('[aria-label="Studios"]')!;
-    expect(studios.querySelector('button[aria-label="Game Studio"]')).toBeNull();
+    expect(studios.querySelector('button[aria-label="Game Studio"]')).not.toBeNull();
     expect(studios.querySelector('button[aria-label="Motion Studio"]')).not.toBeNull();
     expect(searchPanel.textContent).not.toContain("Design Studio");
   });

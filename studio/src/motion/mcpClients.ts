@@ -37,6 +37,8 @@ export const cloudSetupClients = cloudSetupClientOrder.map((id) =>
   )!,
 );
 
+export type GameMcpClientId = (typeof cloudSetupClients)[number]["id"];
+
 export function workbuddyTrustNote(t: Translate, patEnabled: boolean): string {
   return t(
     patEnabled
@@ -147,4 +149,9 @@ export function buildCursorMcpInstallDeeplink(
       : null;
   }
   return null;
+}
+
+export function buildVsCodeMcpInstallDeeplink(mcpUrl: string): string {
+  const payload = JSON.stringify({ name: "openmotion", type: "http", url: mcpUrl });
+  return `vscode:mcp/install?${encodeURIComponent(payload)}`;
 }

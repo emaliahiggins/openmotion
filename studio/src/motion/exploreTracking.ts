@@ -1,6 +1,7 @@
 // Reports for Explore, the top creative navigation and the creative Studio pages (Design, Cinema, Sound,
 // Motion landing and model overview). They follow the page_name + area + element convention of the
 // other page reporters. Destinations are catalogue ids only; prompts, example copy and model labels never leave the browser.
+import type { GameCard } from "../../../shared/game-contract";
 import type { StudioDestination } from "./creativeStudios";
 import {
   embeddedView,
@@ -103,6 +104,7 @@ export function reportCreativePageView(
     view_id: newTrackingId(),
     embedded: embeddedView(),
     has_project: hasProject,
+    ...(studio === "game" ? { product_surface: "opengame" as const } : {}),
     ...slugField("studio_id", studio),
     ...slugField("scene_id", scene),
     ...modelFields(model),
@@ -113,9 +115,32 @@ export function reportCreativePageView(
   });
 }
 
+export function reportExploreCollectionBannerView(collectionId: string) {
+  send("surface_view", {
+    page_name: "explore",
+    area: "explore_collection",
+    element: "banner",
+    ...slugField("collection_id", collectionId),
+    ...slugField("hub_id", collectionId),
+  });
+}
+
 // ---------- Model hub ----------
 type HubArea = Extract<Click["area"], `hub_${string}`>;
 /** A model hub click. Video titles, creators and search text never become fields; a scene filter is sent as a stable id. */
+function gameFields(
+  game: Pick<GameCard, "id" | "source" | "genre" | "orientation" | "multiplayer">,
+) {
+  return {
+    ...slugField("game_id", game.id),
+    game_source: game.source,
+    ...slugField("game_genre", game.genre),
+    game_orientation:
+      game.orientation === "portrait" ? ("portrait" as const) : ("landscape" as const),
+    multiplayer: Boolean(game.multiplayer),
+  };
+}
+
 export function reportHubClick(
   hub: string,
   area: HubArea,
@@ -135,6 +160,7 @@ export function reportHubClick(
     copyStatus?: Click["copy_status"];
     interactionMethod?: Click["interaction_method"];
     collection?: string;
+    game?: GameCard | null;
   } = {},
 ) {
   const {
@@ -152,6 +178,7 @@ export function reportHubClick(
     copyStatus,
     interactionMethod,
     collection,
+    game,
   } = fields;
   const filterId = filter === undefined ? {} : optionId(filter);
   send("ui_click", {
@@ -163,6 +190,7 @@ export function reportHubClick(
     ...slugField("hub_video_id", video),
     ...slugField("template_id", template),
     ...modelFields(model),
+    ...(game ? gameFields(game) : {}),
     ...(position === undefined ? {} : { position }),
     ...(signedIn === undefined ? {} : { signed_in: signedIn }),
     ...filterId,
@@ -173,6 +201,26 @@ export function reportHubClick(
     ...(promptEdited === undefined ? {} : { prompt_edited: promptEdited }),
     ...(copyStatus ? { copy_status: copyStatus } : {}),
     ...(interactionMethod ? { interaction_method: interactionMethod } : {}),
+  });
+}
+export function reportHubHeaderBannerView(
+  hub: string,
+  fields: {
+    hookId: NonNullable<Fields<"surface_view">["hook_id"]>;
+    campaignId?: Fields<"surface_view">["campaign_id"];
+    entryId: string;
+    signedIn: boolean;
+  },
+) {
+  send("surface_view", {
+    page_name: "model_hub",
+    area: "hub_header",
+    element: "banner",
+    ...slugField("hub_id", hub),
+    hook_id: fields.hookId,
+    ...(fields.campaignId ? { campaign_id: fields.campaignId } : {}),
+    entry_id: fields.entryId,
+    signed_in: fields.signedIn,
   });
 }
 export function reportHubCardImpression(

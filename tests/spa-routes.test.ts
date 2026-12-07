@@ -60,8 +60,10 @@ test("whitelisted SPA routes match while backend, missing asset, and source path
     "/audio/sfx",
     "/studios/3d",
     "/studios/3d/text-to-video",
+    "/studios/game",
     "/scenarios",
     "/scenarios/product-launch",
+    "/game",
     "/skills",
     "/skills/kinetic-type",
     "/models/gemini-4.0",
@@ -85,9 +87,6 @@ test("whitelisted SPA routes match while backend, missing asset, and source path
   }
 
   const rejected = [
-    "/game",
-    "/agent",
-    "/super-agent",
     "/api",
     "/api/unknown",
     "/motion-api/projects",
@@ -128,7 +127,7 @@ test("standalone SPA paths skip native Studio pre-launch while editor paths extr
   assert.equal(isStandaloneSpaPath("/sound", "?session=conversation"), true);
   assert.equal(isStandaloneSpaPath("/studios/3d", "?session=conversation"), true);
   assert.equal(isStandaloneSpaPath("/studios/3d/text-to-video", "?session=conversation"), true);
-  assert.equal(isStandaloneSpaPath("/studios/game", "?session=conversation&game=done"), false);
+  assert.equal(isStandaloneSpaPath("/studios/game", "?session=conversation&game=done"), true);
   assert.equal(isStandaloneSpaPath("/studios", "?session=conversation"), false);
   assert.equal(isStandaloneSpaPath("/studios/unknown", "?session=conversation"), false);
   assert.equal(isStandaloneSpaPath("/create/text-to-image", "?session=conversation"), true);
@@ -205,6 +204,7 @@ test("unknown and incomplete routes are classified as 404 rather than editor rou
     "/brand-kit",
     "/design/deck",
     "/scenarios",
+    "/studios/game",
     "/settings/local",
     "/templates",
     "/",
@@ -241,6 +241,7 @@ test("spaPathnameToSearch maps semantic SPA pathnames to workspace query paramet
   assert.equal(spaPathnameToSearch("/audio/sfx"), "?page=audio&scene=sfx");
   assert.equal(spaPathnameToSearch("/studios/3d"), "?page=3d");
   assert.equal(spaPathnameToSearch("/studios/3d/text-to-video"), "?page=3d&scene=text-to-video");
+  assert.equal(spaPathnameToSearch("/studios/game", "?game=done"), "?game=done&page=game");
   assert.equal(spaPathnameToSearch("/studios"), "?page=studios");
   assert.equal(spaPathnameToSearch("/templates"), "?templates=1");
   assert.equal(spaPathnameToSearch("/editor/proj-1"), "?page=editor&project=proj-1");

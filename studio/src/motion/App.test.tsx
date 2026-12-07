@@ -711,8 +711,8 @@ it.each([
   "/motion/design/Projects/demo",
   "/motion/models/Hub/demo",
   "/motion/models/Hub/demo/extra",
-  "/motion/studios/game",
-  "/motion/studios/game/text-to-video",
+  "/motion/studios/Game",
+  "/motion/studios/Game/text-to-video",
   "/motion/settings/general",
 ])("renders the Motion 404 at %s", async (pathname) => {
   history.replaceState(null, "", pathname);
