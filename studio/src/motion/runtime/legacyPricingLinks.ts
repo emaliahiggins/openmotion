@@ -1,5 +1,4 @@
 import { isDesktopApp } from "../../utils/desktopHost";
-import { deriveOpenDesignPricingOrigin } from "../../../../shared/opendesign-urls";
 import { resolveDefaultPricingOrigin } from "./accountOffer";
 import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive } from "../campaign";
 
@@ -42,11 +41,12 @@ export function campaignPricingUrl(
   campaign = blackFridayActive(at.getTime()),
   pricingBaseUrl?: string | null,
 ) {
-  const baseOrigin = pricingBaseUrl
-    ? deriveOpenDesignPricingOrigin({ pricingUrl: pricingBaseUrl })
-    : resolveDefaultPricingOrigin();
-  const url = new URL(legacyPricingPath(locale), baseOrigin);
-  url.search = new URLSearchParams({
+  const path = legacyPricingPath(locale);
+  const url = pricingBaseUrl
+    ? new URL(pricingBaseUrl)
+    : new URL(path, resolveDefaultPricingOrigin());
+  if (/^\/pricing\/?$/.test(url.pathname) && !url.search && !url.hash) url.pathname = path;
+  const attribution = new URLSearchParams({
     od_origin: "openmotion",
     od_entry_source: REGISTERED_ENTRY_SOURCE,
     od_entry_id: entryId,
@@ -54,7 +54,9 @@ export function campaignPricingUrl(
     utm_source: "openmotion",
     utm_medium: utmMedium[source],
     ...(campaign ? { utm_campaign: BLACK_FRIDAY_CAMPAIGN } : {}),
-  }).toString();
+  });
+  url.searchParams.delete("utm_campaign");
+  for (const [key, value] of attribution) url.searchParams.set(key, value);
   return url.toString();
 }
 

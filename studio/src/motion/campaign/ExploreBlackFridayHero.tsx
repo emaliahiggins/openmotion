@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -12,8 +13,7 @@ import {
   type MutableRefObject,
   type PointerEvent,
 } from "react";
-import { useI18n } from "./campaign.shellBridge";
-import { trackMotion } from "./campaign.shellBridge";
+import { trackMotion, useI18n } from "./campaign.shellBridge";
 import styles from "./ExploreBlackFridayHero.module.css";
 import { MODEL_LOGO_ASSETS, type ModelLogoAsset } from "../exploreModelLogos";
 import { BLACK_FRIDAY_CORRIDOR_ARTWORKS } from "./blackFridayCorridorArtworks";
@@ -154,6 +154,7 @@ const BlackFridayCountdown = memo(function BlackFridayCountdown({
 }) {
   const { t } = useI18n();
   const { active, countdown } = useHeroCampaignClock();
+  const readLiveCountdown = useEffectEvent(countdown);
   const [time, setTime] = useState(countdown);
   const [displayDigits, setDisplayDigits] = useState<[string, string, string] | null>(null);
 
@@ -172,7 +173,6 @@ const BlackFridayCountdown = memo(function BlackFridayCountdown({
     return () => window.clearInterval(timer);
   }, [active, countdown, onExpire, playing]);
 
-  // Precision staggered countdown digit roll-in synced with the signature opening sequence
   useEffect(() => {
     if (!playing || skipIntro) {
       setDisplayDigits(null);
@@ -212,7 +212,7 @@ const BlackFridayCountdown = memo(function BlackFridayCountdown({
 
       if (now - lastEmit >= 32) {
         lastEmit = now;
-        const live = countdown();
+        const live = readLiveCountdown();
         const targets = [Number(live.hours), Number(live.minutes), Number(live.seconds)];
         const ranges = [23, 59, 59];
         const next: [string, string, string] = ["00", "00", "00"];
@@ -238,7 +238,7 @@ const BlackFridayCountdown = memo(function BlackFridayCountdown({
 
     rafId = window.requestAnimationFrame(stepRoll);
     return () => window.cancelAnimationFrame(rafId);
-  }, [countdown, playing]);
+  }, [playing]);
 
   const countdownAria = t(
     "Black Friday round ends in {hours} hours {minutes} minutes {seconds} seconds",

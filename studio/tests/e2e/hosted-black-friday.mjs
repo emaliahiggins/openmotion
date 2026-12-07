@@ -60,6 +60,21 @@ async function verifyCampaign(signedIn) {
     await page.reload();
     await expect(hero).toBeVisible();
     await expect(modal).toHaveCount(0);
+    await context.route("https://open-design.ai/pricing/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>Pricing</title>" }),
+    );
+    const href = new URL(await heroClaim.getAttribute("href"));
+    const [pricing] = await Promise.all([
+      context.waitForEvent("page"),
+      heroClaim.click({ button: "middle" }),
+    ]);
+    await expect(pricing).toHaveURL(
+      (url) =>
+        url.pathname === href.pathname &&
+        url.searchParams.get("od_entry_id") === href.searchParams.get("od_entry_id"),
+    );
+    await expect(page).toHaveURL(/\/motion\/explore$/u);
+    await pricing.close();
 
     await page.goto("/motion/model-hub/seedance-2-5");
     const hubOffer = page.getByRole("link", { name: "Black Friday 50% Off", exact: true });

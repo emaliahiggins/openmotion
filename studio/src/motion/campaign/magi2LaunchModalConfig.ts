@@ -360,6 +360,7 @@ export function buildMagi2ConsolePlanUrl(
   entryId: string,
   options?: {
     consoleUrl?: string | null;
+    hostedHref?: string;
     at?: Date;
     locationHref?: string;
     campaign?: boolean;
@@ -367,7 +368,9 @@ export function buildMagi2ConsolePlanUrl(
 ): string {
   const at = options?.at ?? new Date();
   const campaign = options?.campaign ?? blackFridayActive(at.getTime());
-  const target = resolveConsolePlanBase(options?.consoleUrl);
+  const target = options?.hostedHref
+    ? new URL(options.hostedHref)
+    : resolveConsolePlanBase(options?.consoleUrl);
 
   target.searchParams.set("billing", "plan");
   target.searchParams.set("od_origin", "openmotion");

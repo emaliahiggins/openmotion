@@ -56,10 +56,16 @@ export function useBlackFridayPromo() {
 
 export function useExploreCampaign(filters: ExploreFilters, campaign?: ExploreCampaign) {
   const hosted = useHostedCampaign(campaignPlacement.hero);
+  const end = hosted?.end;
+  const [expired, setExpired] = useState<number>();
+  const expire = useCallback(() => setExpired(end), [end]);
   const enabled = campaignsEnabled();
   const fallback = useExplore(filters, enabled);
   if (hosted !== undefined) {
-    return { ...fallback, showHero: Boolean(hosted) && !filters.community && !filters.medium };
+    return {
+      expire,
+      showHero: Boolean(hosted) && end !== expired && !filters.community && !filters.medium,
+    };
   }
   return enabled && campaign ? campaign : fallback;
 }

@@ -280,7 +280,8 @@ export function Magi2LaunchModal({
   const copy = resolveMagi2ModalCopy(locale, t, arm);
   const getConsoleHref = () =>
     buildMagi2ConsolePlanUrl(entryId, {
-      consoleUrl: hosted?.href ?? consoleUrl,
+      consoleUrl,
+      hostedHref: hosted?.href,
       campaign: hosted ? true : undefined,
     });
   const [initH, initM, initS, initCs] = readMagi2CountdownParts(

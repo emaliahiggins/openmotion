@@ -52,6 +52,26 @@ const render = (node: React.ReactNode) =>
   act(() => root.render(<I18nProvider initialLocale="zh-CN">{node}</I18nProvider>));
 const params = (href: string) => new URL(href).searchParams;
 
+it("preserves an explicit hosted Pricing destination when adding campaign fields", () => {
+  const url = new URL(
+    campaignPricingUrl(
+      "zh-CN",
+      "openmotion_bf_hero",
+      "hosted-entry",
+      new Date("2026-12-10T12:00:00Z"),
+      true,
+      "https://pricing.example.test/plans/annual?from=studio#offers",
+    ),
+  );
+  expect(url.pathname + url.hash).toBe("/plans/annual#offers");
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({
+    from: "studio",
+    od_entry_id: "hosted-entry",
+    utm_medium: "hero",
+    utm_campaign: "black_friday_2026",
+  });
+});
+
 it("builds a Pricing link that carries the OpenMotion entry the website keeps through checkout", () => {
   const url = new URL(
     campaignPricingUrl(

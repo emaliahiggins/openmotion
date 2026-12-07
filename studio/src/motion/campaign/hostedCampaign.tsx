@@ -30,7 +30,8 @@ const empty: CampaignState = new Map();
 const HostedCampaign = createContext<CampaignState | undefined>(undefined);
 
 export function HostedCampaignProvider({ children }: { children: ReactNode }) {
-  const bridge = useShellSdk()?.bridge;
+  const sdk = useShellSdk();
+  const bridge = sdk?.available("campaigns@1") ? sdk.bridge : undefined;
   const [snapshot, setSnapshot] = useState(empty);
   useEffect(() => {
     if (!bridge) return;

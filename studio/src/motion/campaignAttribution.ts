@@ -31,8 +31,9 @@ export function openCampaignCheckout(
   hostedPlacement = hostedPlacements.get(hookId) ?? hookId,
 ) {
   const standalone = isStandaloneSession();
+  const sdk = getShellSdk();
   const nativeLink =
-    !getShellSdk() ||
+    !sdk ||
     (!isDesktopApp() &&
       (event.defaultPrevented ||
         event.button !== 0 ||
@@ -42,6 +43,14 @@ export function openCampaignCheckout(
         event.altKey));
   if (nativeLink) {
     if (standalone) markNativeCheckoutPending(hookId, entryId);
+    else if (!event.defaultPrevented && campaignId) {
+      void sdk?.bridge.invoke("campaigns@1", "rememberCheckout", {
+        hookId,
+        entryId,
+        campaignId,
+        placement: hostedPlacement,
+      });
+    }
     return;
   }
   event.preventDefault();
