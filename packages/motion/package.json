@@ -12,6 +12,8 @@
       "types": "./dist/App.d.ts",
       "import": "./dist/App.js"
     },
+    "./ExploreServer": "./dist/ExploreServer.js",
+    "./ExploreHydrate": "./dist/ExploreHydrate.js",
     "./open-design.json": "./dist/open-design.json"
   },
   "peerDependencies": {

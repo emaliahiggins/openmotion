@@ -50,7 +50,7 @@ export function startupManifest(): Plugin {
             ...manifest.od,
             app: {
               ...manifest.od.app,
-              loading: { version: "1", html, css, providesHeader: true },
+              loading: { version: "1", html, css, providesHeader: true, skeleton: "gallery" },
               preload: [manifest.od.app.mount.expose],
             },
           },

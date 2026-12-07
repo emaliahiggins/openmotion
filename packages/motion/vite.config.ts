@@ -75,7 +75,14 @@ export default defineConfig({
   ],
   worker: { plugins: () => [motionPackageGraph(true)] },
   build: {
-    lib: { entry: { App: entry }, formats: ["es"] },
+    lib: {
+      entry: {
+        App: entry,
+        ExploreServer: fileURLToPath(new URL("./src/explore-ssr-server.ts", import.meta.url)),
+        ExploreHydrate: fileURLToPath(new URL("./src/explore-ssr-hydrate.ts", import.meta.url)),
+      },
+      formats: ["es"],
+    },
     outDir: fileURLToPath(new URL("./dist", import.meta.url)),
     emptyOutDir: true,
     cssCodeSplit: true,

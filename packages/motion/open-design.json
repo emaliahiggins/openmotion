@@ -182,6 +182,14 @@
     },
     "app": {
       "mount": { "expose": "./App", "version": "1" },
+      "hydrate": { "expose": "./ExploreHydrate", "version": "1" },
+      "server": {
+        "expose": "./ExploreServer",
+        "version": "1",
+        "routes": [
+          { "path": "/explore", "timeoutMs": 1800, "data": { "catalog": "/api/template-catalog" } }
+        ]
+      },
       "nav": [
         {
           "path": "/",
