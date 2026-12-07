@@ -1,0 +1,55 @@
+import { readFileSync } from "node:fs";
+import type { Plugin } from "vite";
+import manifest from "./open-design.json" with { type: "json" };
+
+export function startupManifest(): Plugin {
+  return {
+    name: "motion:startup-manifest",
+    generateBundle() {
+      const standalone = readFileSync(new URL("../../studio/index.html", import.meta.url), "utf8");
+      const chinese = standalone.match(/class="motion-loading-label">([^<]+)<\/span>/)?.[1];
+      const english = standalone.match(
+        /querySelector\("\.motion-loading-label"\)\.textContent = "([^"]+)"/,
+      )?.[1];
+      if (!chinese || !english) this.error("Cannot read the standalone Motion startup labels.");
+      const css = readFileSync(new URL("./startup.css", import.meta.url), "utf8");
+      const mark = readFileSync(
+        new URL("../design-system/brand/loading-mark.svg", import.meta.url),
+        "utf8",
+      )
+        .replace(/^<!--[\s\S]*?-->\s*/, "")
+        .replaceAll('fill="#202020"', 'fill="currentColor"')
+        .replace("<svg ", '<svg aria-hidden="true" ');
+      const html = `<div class="om-startup-frame">
+  <div class="om-startup-header" aria-hidden="true">
+    <span class="om-startup-brand">OpenDesign</span>
+    <div class="om-startup-nav">
+      <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <div class="om-startup-actions"><span></span><span></span><span></span></div>
+  </div>
+  <div class="om-startup-workspace">
+    <div class="om-startup-mark">${mark.trim()}</div>
+    <span lang="en">${english}</span>
+    <span lang="zh-CN">${chinese}</span>
+  </div>
+</div>`;
+      this.emitFile({
+        type: "asset",
+        fileName: "open-design.json",
+        source: JSON.stringify({
+          ...manifest,
+          $schema: `../${manifest.$schema}`,
+          od: {
+            ...manifest.od,
+            app: {
+              ...manifest.od.app,
+              loading: { version: "1", html, css, providesHeader: true },
+              preload: [manifest.od.app.mount.expose],
+            },
+          },
+        }),
+      });
+    },
+  };
+}

@@ -12,7 +12,7 @@
       "types": "./dist/App.d.ts",
       "import": "./dist/App.js"
     },
-    "./open-design.json": "./open-design.json"
+    "./open-design.json": "./dist/open-design.json"
   },
   "peerDependencies": {
     "@opendesignai/contracts": "0.1.0-alpha.1",

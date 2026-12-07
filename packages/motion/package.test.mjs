@@ -31,8 +31,8 @@ const readOutput = (file) => readFileSync(join(fileURLToPath(dist), file), "utf8
 test("the manifest resolves to the built mount and its declarations", () => {
   assert.deepEqual(validateManifest(manifest), []);
   const installed = new URL(
-    "../../node_modules/@opendesignai/motion/open-design.json",
-    import.meta.url,
+    pkg.exports["./open-design.json"],
+    new URL("../../node_modules/@opendesignai/motion/", import.meta.url),
   );
   assert.ok(
     existsSync(new URL(manifest.$schema, installed)),
@@ -50,6 +50,17 @@ test("the manifest resolves to the built mount and its declarations", () => {
     .filter((node) => node.type === "ExportNamedDeclaration")
     .flatMap((node) => node.specifiers.map(({ exported }) => exported.name));
   assert.deepEqual(names, ["mount"]);
+});
+
+test("the built manifest provides the Motion startup surface and its mount preload", () => {
+  const { loading, preload, mount } = manifest.od.app;
+  assert.equal(loading.version, "1");
+  assert.equal(loading.providesHeader, true);
+  assert.deepEqual(preload, [mount.expose]);
+  assert.match(loading.html, /class="om-startup-header"/);
+  assert.match(loading.html, /class="om-startup-mark">\s*<svg .*viewBox="0 0 291 291"/);
+  assert.match(loading.css, /prefers-reduced-motion/);
+  assert.doesNotMatch(loading.html, /<script|<link|<iframe/);
 });
 
 test("the entry imports only eager CSS and the package styles honor Motion scope", async (t) => {
