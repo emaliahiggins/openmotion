@@ -77,6 +77,8 @@ export interface DisklessStudioDeps {
   readonly skipDeterministicFonts?: boolean;
   readonly fetchImpl?: typeof fetch;
   readonly studioVersion?: string;
+  readonly previewOrigin?: string | null;
+  readonly gamePlayOrigin?: string | null;
   readonly renderProgressKeepaliveMs?: number;
 }
 

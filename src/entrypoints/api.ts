@@ -3926,7 +3926,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
 
   const detectedFontsDir = deps.fontsDir ?? (existsSync("/app/fonts") ? "/app/fonts" : undefined);
 
-  const studioDeps: DisklessStudioDeps & { readonly previewOrigin: string | null } = {
+  const studioDeps: DisklessStudioDeps = {
     db,
     storage,
     hotTextCache: deps.hotTextCache,
@@ -3942,11 +3942,11 @@ export function createApiApp(deps: CreateApiAppDeps): {
     runtimeRoot,
     studioVersion: VERSION,
     previewOrigin: previewHostIsolationEnabled && previewOriginUrl ? previewOriginUrl.origin : null,
+    gamePlayOrigin: gamePlayOriginUrl?.origin ?? null,
     studioOrigin: appOriginUrl.origin,
   };
   const studioApp = createDisklessStudioApp(studioDeps);
   app.route("/", studioApp);
-
   // -------------------------------------------------------------------------
   // 10. Built Studio SPA Static Assets & `index.html` Fallback (Non-API Routes)
   // -------------------------------------------------------------------------
@@ -4015,16 +4015,16 @@ export function createApiApp(deps: CreateApiAppDeps): {
         ...(previewHostIsolationEnabled && previewOriginUrl
           ? [`<link rel="preconnect" href="${previewOriginUrl.origin}" crossorigin>`]
           : []),
-        ...(gamePlayOriginUrl
-          ? [`<link rel="preconnect" href="${gamePlayOriginUrl.origin}" crossorigin>`]
+        ...(studioDeps.gamePlayOrigin
+          ? [`<link rel="preconnect" href="${studioDeps.gamePlayOrigin}" crossorigin>`]
           : []),
       ].join("");
       const previewOriginMeta =
         previewHostIsolationEnabled && previewOriginUrl
           ? `<meta name="openmotion-preview-origin" content="${previewOriginUrl.origin}">`
           : "";
-      const gamePlayOriginMeta = gamePlayOriginUrl
-        ? `<meta name="openmotion-game-play-origin" content="${gamePlayOriginUrl.origin}">`
+      const gamePlayOriginMeta = studioDeps.gamePlayOrigin
+        ? `<meta name="openmotion-game-play-origin" content="${studioDeps.gamePlayOrigin}">`
         : "";
       const escapeMetaAttr = (value: string) =>
         value

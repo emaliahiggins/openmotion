@@ -2,6 +2,7 @@ import type { RuntimeEnv } from "@opendesignai/contracts";
 import { workspacePathname } from "./runtime/workspaceHistory";
 import {
   declareCloudDisklessMode,
+  isolatedGamePlayOrigin,
   legacyPreviewOrigin,
   RUNTIME_CONFIG_TIMEOUT_MS,
 } from "./runtime/cloudRuntime";
@@ -10,7 +11,7 @@ import { prefetchEditorBootstrap } from "../utils/editorOpeningValidation";
 import { studioApiFetch } from "../utils/studioApiFetch";
 import { requestedProject, validWorkspaceProject } from "./workspaceRouting";
 
-type RuntimeDescriptor = { previewOrigin: string | null };
+type RuntimeDescriptor = { previewOrigin: string | null; gamePlayOrigin: string | null };
 type HostedRuntime = {
   controller?: AbortController;
   descriptor?: RuntimeDescriptor;
@@ -31,9 +32,13 @@ function requestDescriptor(runtime: HostedRuntime): Promise<RuntimeDescriptor | 
   runtime.request = studioApiFetch(MOTION_RUNTIME_CONFIG_ROUTE, { signal: controller.signal })
     .then(async (response) => {
       if (!response.ok) throw new Error(`Motion runtime descriptor returned ${response.status}`);
-      const { previewOrigin } = (await response.json()) as { previewOrigin?: unknown };
+      const { previewOrigin, gamePlayOrigin } = (await response.json()) as {
+        previewOrigin?: unknown;
+        gamePlayOrigin?: unknown;
+      };
       return {
         previewOrigin: typeof previewOrigin === "string" ? new URL(previewOrigin).origin : null,
+        gamePlayOrigin: isolatedGamePlayOrigin(gamePlayOrigin),
       };
     })
     .finally(() => clearTimeout(timeout))
@@ -125,10 +130,16 @@ function connectProduct(env: RuntimeEnv, basePath?: string): () => void {
   if (typeof diskless !== "boolean" && import.meta.env.DEV) {
     console.warn("features.diskless is not set; Motion runs as diskless.");
   }
-  const restoreMode = declareCloudDisklessMode(diskless !== false);
   const runtime: HostedRuntime = {};
+  const readGamePlayOrigin = diskless === false
+    ? undefined
+    : async () => {
+      const result = await requestDescriptor(runtime);
+      return result instanceof Error ? null : result.gamePlayOrigin;
+    };
+  const restoreMode = declareCloudDisklessMode(diskless !== false, readGamePlayOrigin);
   hosted = runtime;
-  if (diskless === false) runtime.descriptor = { previewOrigin: null };
+  if (diskless === false) runtime.descriptor = { previewOrigin: null, gamePlayOrigin: null };
   else void requestDescriptor(runtime);
   const projectId = directEditorProject(basePath);
   const releaseBootstrap = projectId ? prefetchEditorBootstrap(projectId) : undefined;

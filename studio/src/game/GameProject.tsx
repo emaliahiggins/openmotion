@@ -31,6 +31,7 @@ import { localized, pending, statusLabels, useGameTitle } from "./gameDisplay";
 export function GameProject({
   game,
   playOrigin,
+  requireIsolatedPlay,
   cloudHostedGames,
   offline,
   suspendPreview,
@@ -40,7 +41,8 @@ export function GameProject({
   notify,
 }: {
   game: GameCardWithMeta;
-  playOrigin: string | null;
+  playOrigin: string | null | undefined;
+  requireIsolatedPlay?: boolean;
   cloudHostedGames: boolean;
   offline: boolean;
   suspendPreview?: boolean;
@@ -69,6 +71,7 @@ export function GameProject({
   const gameTitle = useGameTitle();
   const mine = game.source === "mine";
   const playable = !pending(game) && game.status !== "failed";
+  const missingPlayOrigin = requireIsolatedPlay && game.source === "template" && playOrigin === null;
   const hasCode = cloudHostedGames && playable && !game.external;
   const status = mine ? statusLabels[game.status] : undefined;
 
@@ -109,7 +112,7 @@ export function GameProject({
     return () => window.removeEventListener("message", onMessage);
   }, [game.id, reload, url]);
 
-  const loadPlayable = useEffectEvent(() => playableUrl(game, playOrigin));
+  const loadPlayable = useEffectEvent(() => playableUrl(game, playOrigin, requireIsolatedPlay));
   const { id, playUrl, multiplayer, external } = game;
   useEffect(() => {
     if (!playable) {
@@ -118,8 +121,8 @@ export function GameProject({
     }
     let revoked: string | null = null,
       cancelled = false;
-    const withRoom = (value: string) => {
-      if (!multiplayer || value.startsWith("blob:") || external) return value;
+    const withRoom = (value: string | null) => {
+      if (!value || !multiplayer || value.startsWith("blob:") || external) return value;
       const target = new URL(value, location.href);
       if (!target.searchParams.has("room"))
         target.searchParams.set("room", "play-" + Math.random().toString(36).slice(2, 8));
@@ -129,10 +132,10 @@ export function GameProject({
       .then(withRoom)
       .then((next) => {
         if (cancelled) {
-          if (next.startsWith("blob:")) URL.revokeObjectURL(next);
+          if (next?.startsWith("blob:")) URL.revokeObjectURL(next);
           return;
         }
-        if (next.startsWith("blob:")) revoked = next;
+        if (next?.startsWith("blob:")) revoked = next;
         setUrl(next);
       })
       .catch(() => {
@@ -142,7 +145,7 @@ export function GameProject({
       cancelled = true;
       if (revoked) URL.revokeObjectURL(revoked);
     };
-  }, [id, playUrl, playOrigin, playable, reload, multiplayer, external]);
+  }, [id, playUrl, playOrigin, playable, reload, multiplayer, external, requireIsolatedPlay]);
 
   const recordPlay = useEffectEvent(() => {
     void gameApi
@@ -553,7 +556,9 @@ export function GameProject({
               />
             </>
           ) : (
-            <span className="om-muted">{t("Loading game…")}</span>
+            <span className="om-muted">
+              {t(missingPlayOrigin ? "This game could not be loaded." : "Loading game…")}
+            </span>
           )}
         </div>
       </section>
