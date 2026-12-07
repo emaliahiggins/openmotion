@@ -432,6 +432,7 @@ it("opens the contribution guide section for submitting a skill, like the templa
 it("serves Skill covers from first-party assets and streams previews only during playback", async () => {
   const firstPartyMedia =
     /^https:\/\/releases\.open-design\.ai\/open-motion\/media\/sha256\/[a-f0-9]{64}\.(mp4|gif|webp)$/;
+  const webpPoster = /\.webp(?:\?no-inline)?$/;
   const previews = motionSkills.flatMap((skill) =>
     [skill.cover?.video, skill.cover?.gif].filter(Boolean),
   );
@@ -442,9 +443,9 @@ it("serves Skill covers from first-party assets and streams previews only during
     for (const url of [cover.video, cover.gif, cover.poster]) {
       if (!url) continue;
       if (/^https?:\/\//.test(url)) expect(url, id).toMatch(firstPartyMedia);
-      else expect(url, id).toMatch(/\.webp$/);
+      else expect(url, id).toMatch(webpPoster);
     }
-    if (cover.video || cover.gif) expect(cover.poster, id).toMatch(/\.webp$/);
+    if (cover.video || cover.gif) expect(cover.poster, id).toMatch(webpPoster);
   }
   const skill = motionSkills.find((entry) => entry.id === "motionmaxxing")!;
   act(() => root.render(<SkillMedia skill={skill} />));
