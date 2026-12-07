@@ -30,6 +30,7 @@ export type GameKitId = typeof GAME_KIT_IDS[number];
 
 const GAME_ID_RE = GAME_TEMPLATE_ID_PATTERN;
 const SHA256_RE = /^[a-f0-9]{64}$/;
+const PRISM_GAME_COVER_RE = /^https:\/\/r\.open-design\.ai\/files\/[a-f0-9]{64}$/;
 const MAX_KIT_TEXT_BYTES = 512 * 1024;
 
 const KIT_METADATA: Readonly<Record<GameKitId, { title: string; description: string; license: string }>> = {
@@ -332,6 +333,7 @@ export class GameCatalogService {
 
       const rawCover = typeof raw.cover === 'string' && isSafeRelativeAssetPath(raw.cover) ? raw.cover : null;
       const resolvedCover = rawCover ? await resolveContainedFile(templateDir, rawCover) : null;
+      const hostedCover = typeof raw.cover === 'string' && PRISM_GAME_COVER_RE.test(raw.cover) ? raw.cover : null;
       const hasInRepoIndex = Boolean(await resolveContainedFile(templateDir, 'index.html'));
       const downloadEntry = Object.hasOwn(downloads, id) ? downloads[id] : undefined;
       const validBundle =
@@ -362,7 +364,7 @@ export class GameCatalogService {
         ...(raw.orientation === 'portrait' || raw.orientation === 'landscape' ? { orientation: raw.orientation } : {}),
         ...(raw.playableAd ? { playableAd: true } : {}),
         status: raw.status ?? 'published',
-        cover: resolvedCover ? `/motion-api/games/${encodeURIComponent(id)}/cover` : null,
+        cover: resolvedCover ? `/motion-api/games/${encodeURIComponent(id)}/cover` : hostedCover,
         playUrl: buildStaticGamePlayUrl(id, this.gamePlayPublicOrigin),
         bundleUrl: validBundle ? buildGameBundleUrl(validBundle.sha256) : null,
         bundleSha256: validBundle ? validBundle.sha256 : null,
