@@ -191,13 +191,16 @@ export async function startLocalBackend({
   const children: ChildProcess[] = [];
   const startup = new AbortController();
   const stop = () => {
-    for (const child of children) child.kill();
+    for (const child of children) {
+      if (!child.killed && child.exitCode === null && child.signalCode === null) child.kill();
+    }
   };
   const fail = (error: Error) => {
     startup.abort(error);
     stop();
   };
   const launch = async (label: string, args: string[], childEnv: NodeJS.ProcessEnv) => {
+    startup.signal.throwIfAborted();
     const child = spawn(process.execPath, args, { cwd, env: childEnv, stdio: "inherit" });
     children.push(child);
     child.once("error", fail);
