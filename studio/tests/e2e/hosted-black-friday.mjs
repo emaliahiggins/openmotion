@@ -51,6 +51,13 @@ async function verifyCampaign(signedIn) {
     const heroClaim = page.getByRole("link", { name: "Claim 50% Off", exact: true });
     await expect(modal).toBeAttached();
     await expect(modal).toBeVisible();
+    const modalClose = modal.getByRole("button", { name: "Close Black Friday popup" });
+    const modalLink = modal.getByRole("link", { name: "Start Unlimited" });
+    await expect(modalClose).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(modalLink).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(modalClose).toBeFocused();
     for (const style of ["serifRoman", "serifItalic"]) {
       await expect(hero.locator(`[class*=${style}]`)).toHaveCSS(
         "font-family",
@@ -75,7 +82,6 @@ async function verifyCampaign(signedIn) {
       );
     });
     assert.deepEqual(loadedFaces, [true, true, true, true]);
-    const modalLink = modal.getByRole("link", { name: "Start Unlimited" });
     await expect(modalLink).toHaveAttribute("href", /\/cloud\/dashboard\?billing=plan&/u);
     await expect(modalLink).toHaveAttribute(
       "href",
@@ -87,7 +93,7 @@ async function verifyCampaign(signedIn) {
       /utm_medium=hero.*utm_campaign=black_friday_2026/u,
     );
 
-    await modal.getByRole("button", { name: "Close Black Friday popup" }).dispatchEvent("click");
+    await modalClose.dispatchEvent("click");
     await expect(modal).toHaveCount(0);
     await page.reload();
     await expect(hero).toBeVisible();
@@ -273,8 +279,8 @@ async function verifyLandscapeCampaign() {
       "Campaign crosses the bottom safe area",
     );
     await expect(modal).toHaveCSS("overflow-y", "auto");
+    await expect(close).toBeFocused();
     await close.click({ trial: true });
-    await close.focus();
     await page.keyboard.press("Tab");
     await expect(cta).toBeFocused();
     await expect(cta).toBeInViewport({ ratio: 1 });
@@ -294,7 +300,7 @@ async function verifyLandscapeCampaign() {
 try {
   for (const signedIn of [false, true]) {
     await verifyCampaign(signedIn);
-    console.log(`Hosted Black Friday expiry passed (signed in: ${signedIn})`);
+    console.log(`Hosted Black Friday focus and expiry passed (signed in: ${signedIn})`);
   }
   await verifyHostedDestinations();
   console.log("Hosted Black Friday native destinations passed");

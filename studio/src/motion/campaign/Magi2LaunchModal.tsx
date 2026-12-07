@@ -130,7 +130,7 @@ export function Magi2LaunchModal({
   }, [closeModal]);
 
   useDialogBehavior({
-    open: mounted && !dismissed,
+    open,
     onClose: handleKeyboardClose,
     containerRef: dialogRef,
   });
@@ -226,13 +226,21 @@ export function Magi2LaunchModal({
 
     renderCountdown();
 
-    const rafId = window.requestAnimationFrame(() => {
+    let rafId: number;
+    const showDialog = () => {
       if (closingRef.current) return;
+      const dialog = dialogRef.current;
+      // The platform can mount Motion while keeping its host hidden during startup.
+      if (dialog && window.getComputedStyle(dialog).visibility === "hidden") {
+        rafId = window.requestAnimationFrame(showDialog);
+        return;
+      }
       const reduced = prefersReducedMotion();
       setOpen(true);
       setPlaying(!reduced && !document.hidden);
       playVideoIfAllowed();
-    });
+    };
+    rafId = window.requestAnimationFrame(showDialog);
 
     const intervalMs = prefersReducedMotion() ? 1000 : 40;
     const clockTimer = window.setInterval(() => {
