@@ -14,6 +14,8 @@ import {
   isSpaRoutePath,
 } from "../shared/spa-routes.ts";
 import { resolveStudioModule } from "./boundary/resolve-studio-module.ts";
+import { gameBoundaryProblems } from "./boundary/game-imports.ts";
+import { gameSourcePrefix } from "./boundary/policy.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const studioDir = path.resolve(root, "studio");
@@ -310,6 +312,10 @@ export async function checkRouting(): Promise<void> {
   const i18nDirs = ["i18n", "motion/i18n"].map((dir) => path.resolve(studioSrcDir, dir) + path.sep);
   for (const file of graph.files) {
     assert.ok(
+      !path.relative(root, file).split(path.sep).join("/").startsWith(gameSourcePrefix),
+      `Studio App Shell must load Game asynchronously (import chain: ${formatChain(graph.fileChain.get(file))}).`,
+    );
+    assert.ok(
       !(file.endsWith(".json") && i18nDirs.some((dir) => file.startsWith(dir))),
       `Studio App Shell must not statically import locale dictionary JSON "${path.relative(root, file)}" (import chain: ${formatChain(graph.fileChain.get(file))}).`,
     );
@@ -333,9 +339,12 @@ export async function checkRouting(): Promise<void> {
     !breadcrumbGraph.files.has(settingsCenterPath),
     `WorkspaceBreadcrumb.tsx must not statically import SettingsCenter.tsx (import chain: ${formatChain(breadcrumbGraph.fileChain.get(settingsCenterPath))}).`,
   );
+
+  const gameProblems = await gameBoundaryProblems(root);
+  assert.equal(gameProblems.length, 0, gameProblems.join("\n"));
 }
 
 if (isMain(import.meta.url)) {
   await checkRouting();
-  console.log("Studio routing prefixes and App Shell static boundary checks passed.");
+  console.log("Studio routing, App Shell and Game boundary checks passed.");
 }

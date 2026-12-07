@@ -19,6 +19,7 @@ const MIGRATED_LEGACY_QUERY_PAGES = new Set([
   "skills",
   // Phase 4b — creative studios domain
   "assets",
+  "agent",
   "audio",
   "cinema",
   "create",
@@ -30,6 +31,7 @@ const MIGRATED_LEGACY_QUERY_PAGES = new Set([
   "marketing",
   "explainer",
   "3d",
+  "game",
   // Phase 4c — core surfaces
   "explore",
   "motion",

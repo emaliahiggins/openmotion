@@ -365,7 +365,10 @@
     "Black Friday: up to 50% off your first year": "黑五首年最低5折",
     "Enjoy this offer with Plus or higher": "Plus 及以上即可享受",
     "Upgrade (generation offer)": "立即升级",
-    "Requires upgrade to Plus": "需升级到 Plus"
+    "Requires upgrade to Plus": "需升级到 Plus",
+    "View all": "查看全部",
+    "Portrait": "竖屏",
+    "Landscape": "横屏"
   },
   "ja": {
     "Newest": "最新",
@@ -421,7 +424,10 @@
     "Black Friday: up to 50% off your first year": "ブラックフライデー：初年度最大50%オフ",
     "Enjoy this offer with Plus or higher": "Plus 以上でこの特典を利用できます",
     "Upgrade (generation offer)": "アップグレード",
-    "Requires upgrade to Plus": "Plus へのアップグレードが必要"
+    "Requires upgrade to Plus": "Plus へのアップグレードが必要",
+    "View all": "全て見る",
+    "Portrait": "縦画面",
+    "Landscape": "横画面"
   },
   "ko": {
     "Newest": "최신",
@@ -477,7 +483,10 @@
     "Black Friday: up to 50% off your first year": "블랙 프라이데이 첫해 최대 50% 할인",
     "Enjoy this offer with Plus or higher": "Plus 이상 요금제에서 이 혜택을 누리세요",
     "Upgrade (generation offer)": "업그레이드",
-    "Requires upgrade to Plus": "Plus 업그레이드 필요"
+    "Requires upgrade to Plus": "Plus 업그레이드 필요",
+    "View all": "모두 보기",
+    "Portrait": "세로 화면",
+    "Landscape": "가로 화면"
   },
   "de": {
     "Newest": "Neueste",
@@ -533,7 +542,10 @@
     "Black Friday: up to 50% off your first year": "Black Friday: bis zu 50 % Rabatt im ersten Jahr",
     "Enjoy this offer with Plus or higher": "Dieses Angebot gilt ab Plus",
     "Upgrade (generation offer)": "Upgrade",
-    "Requires upgrade to Plus": "Upgrade auf Plus erforderlich"
+    "Requires upgrade to Plus": "Upgrade auf Plus erforderlich",
+    "View all": "Alle anzeigen",
+    "Portrait": "Hochformat",
+    "Landscape": "Querformat"
   },
   "fr": {
     "Newest": "Plus récents",
@@ -589,7 +601,10 @@
     "Black Friday: up to 50% off your first year": "Black Friday : jusqu’à 50 % de réduction la première année",
     "Enjoy this offer with Plus or higher": "Offre accessible dès la formule Plus",
     "Upgrade (generation offer)": "Améliorer",
-    "Requires upgrade to Plus": "Passage à Plus requis"
+    "Requires upgrade to Plus": "Passage à Plus requis",
+    "View all": "Tout voir",
+    "Portrait": "Portrait",
+    "Landscape": "Paysage"
   },
   "ru": {
     "Newest": "Новые",
@@ -645,7 +660,10 @@
     "Black Friday: up to 50% off your first year": "Чёрная пятница: скидка до 50% на первый год",
     "Enjoy this offer with Plus or higher": "Предложение доступно с тарифа Plus",
     "Upgrade (generation offer)": "Улучшить тариф",
-    "Requires upgrade to Plus": "Требуется переход на Plus"
+    "Requires upgrade to Plus": "Требуется переход на Plus",
+    "View all": "Посмотреть все",
+    "Portrait": "Вертикальные",
+    "Landscape": "Горизонтальные"
   },
   "es": {
     "Newest": "Más recientes",
@@ -701,7 +719,10 @@
     "Black Friday: up to 50% off your first year": "Black Friday: hasta un 50 % de descuento el primer año",
     "Enjoy this offer with Plus or higher": "Disfruta de esta oferta con Plus o un plan superior",
     "Upgrade (generation offer)": "Mejorar plan",
-    "Requires upgrade to Plus": "Requiere el plan Plus"
+    "Requires upgrade to Plus": "Requiere el plan Plus",
+    "View all": "Ver todo",
+    "Portrait": "Vertical",
+    "Landscape": "Horizontal"
   },
   "pt-BR": {
     "Newest": "Mais recentes",
@@ -757,7 +778,10 @@
     "Black Friday: up to 50% off your first year": "Black Friday: até 50% de desconto no primeiro ano",
     "Enjoy this offer with Plus or higher": "Aproveite a oferta com o plano Plus ou superior",
     "Upgrade (generation offer)": "Fazer upgrade",
-    "Requires upgrade to Plus": "Requer upgrade para Plus"
+    "Requires upgrade to Plus": "Requer upgrade para Plus",
+    "View all": "Ver tudo",
+    "Portrait": "Vertical",
+    "Landscape": "Horizontal"
   },
   "it": {
     "Newest": "Più recenti",
@@ -813,7 +837,10 @@
     "Black Friday: up to 50% off your first year": "Black Friday: fino al 50% di sconto sul primo anno",
     "Enjoy this offer with Plus or higher": "Approfitta dell’offerta con Plus o un piano superiore",
     "Upgrade (generation offer)": "Fai l’upgrade",
-    "Requires upgrade to Plus": "Richiede il passaggio a Plus"
+    "Requires upgrade to Plus": "Richiede il passaggio a Plus",
+    "View all": "Visualizza tutto",
+    "Portrait": "Verticale",
+    "Landscape": "Orizzontale"
   },
   "tr": {
     "Newest": "En yeni",
@@ -869,6 +896,9 @@
     "Black Friday: up to 50% off your first year": "Black Friday: ilk yıl %50’ye varan indirim",
     "Enjoy this offer with Plus or higher": "Plus ve üstü planlarla bu fırsattan yararlanın",
     "Upgrade (generation offer)": "Yükselt",
-    "Requires upgrade to Plus": "Plus’a yükseltme gerekli"
+    "Requires upgrade to Plus": "Plus’a yükseltme gerekli",
+    "View all": "Tümünü görüntüle",
+    "Portrait": "Dikey",
+    "Landscape": "Yatay"
   }
 }

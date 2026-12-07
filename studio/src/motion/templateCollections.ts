@@ -1,3 +1,4 @@
+import { slugField, optionId } from "./shell/reporting";
 import { matchesTemplateCategory, type GalleryTemplate } from "../../../shared/catalog";
 import { facetValues } from "./templateDiscovery";
 import {
@@ -73,4 +74,13 @@ export function templatesInCollection(
     if (brand) seenBrands.add(brand);
   }
   return [...firstWorks, ...otherWorks];
+}
+
+export function templateShelfTarget(value: TemplateCollection | "all" | null) {
+  if (!value || value === "all") return { collection_id: "all" };
+  const selectedFacet = collectionFacet(value);
+  return {
+    ...slugField("collection_id", value),
+    ...(selectedFacet ? { filter_group: selectedFacet.key, ...optionId(selectedFacet.value) } : {}),
+  };
 }

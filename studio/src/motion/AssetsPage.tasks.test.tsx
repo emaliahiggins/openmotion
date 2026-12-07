@@ -8,6 +8,7 @@ import { assetRequest } from "./assetClient";
 import { gatewayRequest } from "./gatewayClient";
 import type { LibraryAsset } from "../../../shared/asset-library";
 import type { GenerationJob } from "../../../shared/gateway";
+import { gameCatalogPath } from "../../../shared/game-contract";
 
 vi.mock("@/shell/i18n", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shell/i18n")>()),
@@ -100,6 +101,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  const fetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === gameCatalogPath
+      ? Promise.resolve(Response.json({ games: [] }))
+      : fetch(input, init),
+  );
   jobs = [];
   offline = false;
   delayedJobs = undefined;
@@ -148,6 +155,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 async function flush() {
   await act(async () => {

@@ -5,6 +5,8 @@ export const shellInventory = "scripts/boundary/shell-files.txt";
 export const shellMovesFile = "scripts/boundary/shell-moves.txt";
 export const nonProductInventory = "scripts/boundary/non-product-sources.txt";
 export const baselineFile = "scripts/boundary/shell-import-baseline.tsv";
+export const gameImportBaselineFile = "scripts/boundary/game-import-baseline.tsv";
+export const gameSourcePrefix = "studio/src/game/";
 export const motionPackageGraphBaselineFile = "scripts/boundary/motion-package-graph-baseline.txt";
 export const testPattern =
   /\.(?:test|spec)\.|\/(?:__tests__|__fixtures__)\/|\/test-setup\.ts$|(?:Test(?:Harness|Mocks|Helpers)|testHelpers)\.tsx?$|\/webmcpTestUtils\.ts$/;

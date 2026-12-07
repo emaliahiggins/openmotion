@@ -40,7 +40,12 @@ async function resolvable(candidates: string[]): Promise<Set<string>> {
     "../legacy-shell/billing/EntitlementPromoModal.css",
     "../motion/billing/EntitlementTouchpointCards.css",
   ];
-  const css = compiled.build(candidates) + hostStyles.map(file => readFileSync(path.join(STYLES_DIR, file), "utf8")).join("\n");
+  const gameStyles = listSourceFiles((file) => file.startsWith("game/") && file.endsWith(".css"));
+  const css = [
+    compiled.build(candidates),
+    ...hostStyles.map((file) => readFileSync(path.join(STYLES_DIR, file), "utf8")),
+    ...gameStyles.values(),
+  ].join("\n");
   const selectors = new Set<string>();
   for (const [, selector] of css.matchAll(CLASS_SELECTOR)) {
     selectors.add(selector.replace(/\\(.)/g, "$1"));

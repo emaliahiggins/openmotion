@@ -21,10 +21,14 @@ vi.mock("@hyperframes/sdk", () => refuse("@hyperframes/sdk"));
 vi.mock("dockview-react", () => refuse("dockview-react"));
 
 describe("entries a host imports for its first screen", () => {
-  it.each(["./ui", "./player"])(
-    "%s loads without the editor, the parsers, gsap or media decoding",
-    async (entry) => {
-      await expect(import(resolve(packageDir, subpaths[entry].source))).resolves.toBeDefined();
+  it.each([
+    { entry: "./ui", source: "./src/ui.ts", load: () => import("./ui") },
+    { entry: "./player", source: "./src/playerEntry.ts", load: () => import("./playerEntry") },
+  ])(
+    "$entry loads without the editor, the parsers, gsap or media decoding",
+    async ({ entry, source, load }) => {
+      expect(subpaths[entry].source).toBe(source);
+      await expect(load()).resolves.toBeDefined();
     },
     // The icon set alone is thousands of modules to transform on a cold run.
     30_000,

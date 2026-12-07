@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
+// @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { createFakeHost } from "@opendesignai/contracts/testing";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { buildCloudIntegrationInfo } from "../../../../shared/integration";
+import { gameCatalogPath } from "../../../../shared/game-contract";
 import { connectLegacyTracking } from "../../legacy-host/tracking";
 import { StudioRouterProvider } from "../router/createAppRouter";
 import { preloadAllWorkspacePages } from "../router/lazyPages";
@@ -285,5 +288,146 @@ it("opens the header resource and search tooltips inside the Motion mount", asyn
       expect.soft(target.contains(tooltip!), label).toBe(true);
       await act(async () => trigger!.blur());
     }
+  });
+});
+
+async function withMountedPage(
+  path: string,
+  check: (element: HTMLDivElement, shell: ReturnType<typeof createFakeHost>) => Promise<void>,
+) {
+  history.replaceState(null, "", "/motion" + path);
+  const element = document.createElement("div");
+  document.body.append(element);
+  const shell = createFakeHost({ product: "motion", basePath: "/motion" });
+  const app = mount(element, shell.context());
+  try {
+    await act(async () => app.ready);
+    await check(element, shell);
+  } finally {
+    await act(async () => app.unmount());
+    element.remove();
+  }
+}
+
+it.each(["/studios/game", "/game", "/?page=game&tracking_context=legacy"])(
+  "opens Game Studio from %s and tracks its arrival once",
+  async (path) => {
+    await withMountedPage(path, async (element, shell) => {
+      expect(element.querySelector('section[aria-label="Game Studio"]')).not.toBeNull();
+      expect(location.pathname).toBe("/motion/studios/game");
+      if (path.includes("tracking_context"))
+        expect(location.search).toBe("?tracking_context=legacy");
+      expect(
+        shell.state.tracked.filter(
+          ({ event, properties }) => event === "page_view" && properties?.studio_id === "game",
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          properties: expect.objectContaining({
+            page_name: "creative_studio",
+            product_surface: "opengame",
+            landing: true,
+            nav_layout: "top",
+            has_project: false,
+          }),
+        }),
+      ]);
+    });
+  },
+);
+
+it("links to Game Studio from creative navigation, Explore and Assets", async () => {
+  setCloudFeatureOverridesForTest({ cloudHostedGames: true });
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    new URL(String(input), location.origin).pathname === gameCatalogPath
+      ? Response.json({ games: [] })
+      : fallback(input, init),
+  );
+  await withMountedPage("/explore", async (element) => {
+    const click = async (selector: string) => {
+      const button = element.querySelector<HTMLButtonElement>(selector);
+      expect(button, selector).not.toBeNull();
+      await act(async () => button!.click());
+    };
+    expect
+      .soft(
+        element.querySelector('nav[aria-label="Creative studio"] button[aria-label="Game Studio"]'),
+      )
+      .not.toBeNull();
+    expect
+      .soft(
+        [...element.querySelectorAll("main button")].some((button) =>
+          button.textContent?.includes("Game Studio"),
+        ),
+      )
+      .toBe(true);
+    await act(async () => navigateWorkspaceHistory("/assets"));
+    const games = [...element.querySelectorAll("button")].find(
+      (button) => button.textContent === "Games",
+    );
+    expect(games).toBeDefined();
+    await act(async () => games!.click());
+    await click(".om-asset-empty button");
+    expect(location.pathname).toBe("/motion/studios/game");
+  });
+});
+
+it("lets the Fable model hub open a curated game in mounted Game Studio", async () => {
+  await withMountedPage("/model-hub/fable-5-2", async (element) => {
+    const play = element.querySelector<HTMLButtonElement>(
+      'section[aria-label="Curated Fable 5.2 games"] button[aria-label^="Try game:"]',
+    );
+    expect(play).not.toBeNull();
+    await act(async () => play!.click());
+    expect(location.pathname).toBe("/motion/studios/game");
+    expect(element.querySelector("iframe")).not.toBeNull();
+  });
+});
+
+it("opens Super Agent and the MCP catalogue link within the Motion mount", async () => {
+  const integration = buildCloudIntegrationInfo({
+    publicOrigin: "https://studio.example.test",
+    version: "1",
+    workspaceId: "fixture",
+    authMode: "oidc",
+    oauth2Enabled: true,
+    patEnabled: true,
+    tools: [],
+  });
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    new URL(String(input), location.origin).pathname.endsWith("/integration")
+      ? Response.json(integration)
+      : fallback(input, init),
+  );
+  await withMountedPage("/?page=agent&embed=1", async (element, shell) => {
+    expect(location.pathname).toBe("/motion/agent");
+    expect(location.search).toBe("?embed=1");
+    expect(shell.state.title).toContain("Super Agent");
+
+    const workbuddy = element.querySelector<HTMLButtonElement>(
+      '[data-testid="superagent-client-chip-workbuddy"]',
+    );
+    expect(workbuddy).not.toBeNull();
+    await act(async () => workbuddy!.click());
+    const patSettings = element.querySelector<HTMLButtonElement>(
+      '[data-testid="workbuddy-pat-settings-link"]',
+    );
+    expect(patSettings).not.toBeNull();
+    await act(async () => patSettings!.click());
+    expect(shell.state.chrome).toContainEqual({
+      method: "openSettings",
+      params: { section: "account" },
+    });
+    expect(location.pathname).toBe("/motion/agent");
+
+    await act(async () => navigateWorkspaceHistory("/mcp-setup"));
+    const gameStudioLink = [...element.querySelectorAll("button")].find(
+      (button) => button.textContent === "Explore 274+ OpenGame templates",
+    );
+    expect(gameStudioLink).toBeDefined();
+    await act(async () => gameStudioLink!.click());
+    expect(location.pathname).toBe("/motion/studios/game");
   });
 });

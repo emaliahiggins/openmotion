@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   baselineFile,
+  gameImportBaselineFile,
   shellInventory,
   shellMovesFile,
   consume,
@@ -78,6 +79,8 @@ export function inventoryProblems(checkout: string) {
     [baselineFile, listedFiles(checkout, baselineFile)],
     [motionPackageGraphBaselineFile, graphRows],
   ]);
+  if (existsSync(path.join(checkout, gameImportBaselineFile)))
+    baselines.set(gameImportBaselineFile, listedFiles(checkout, gameImportBaselineFile));
   const problems = new Set<string>();
   for (const [file, count] of occurrences(graphRows)) {
     if (count > 1)
@@ -156,7 +159,7 @@ export function inventoryProblems(checkout: string) {
     for (const { file, current, prior } of priorBaselines) {
       const counts = occurrences(
         prior.map((row) => {
-          const paths = file === baselineFile ? row.split("\t") : [row];
+          const paths = file.endsWith(".tsv") ? row.split("\t") : [row];
           return paths.map((source) => moves.get(source) ?? source).join("\t");
         }),
       );

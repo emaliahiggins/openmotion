@@ -1,3 +1,4 @@
+import { STANDALONE_ASSET_DRAFT_KEY, readStandaloneAssetDraft } from "./standaloneAssetDraft";
 import { useSessionClient } from "./sessionSdk";
 import { Button } from "open-design-ui/button";
 import * as tracking from "./pageTracking";
@@ -8,7 +9,7 @@ import { assetVersion, type LibraryAsset } from "../../../shared/asset-library";
 import { assetPromptForReuse } from "./assetPromptForReuse";
 import { resumableJob, type GenerationJob } from "../../../shared/gateway";
 import { useI18n, useCloudFeatureEnabled, useAccountSummary } from "./AssetsPage.shellBridge";
-import { clearPersistedStudioDraft, readPersistedStudioDrafts } from "./AssetsPage.shellBridge";
+import { clearPersistedStudioDraft } from "./AssetsPage.shellBridge";
 import { savePersistedStudioDraft } from "./AssetsPage.shellBridge";
 import { openBillingUpgrade, useCloudWebMode } from "./AssetsPage.shellBridge";
 import { AssetsGuestEmptyState } from "./AssetsPage.shellBridge";
@@ -25,6 +26,7 @@ import {
 import { Menu, MenuRadioGroup, MenuRadioItem } from "../components/ui/Menu";
 import { IconButton } from "open-design-ui/icon-button";
 import { Tooltip } from "../components/ui/Tooltip";
+import { GameAssetsView, GameAssetsShelf, useMyGames } from "../game";
 import { AssetTaskMenu } from "./AssetTaskHistory";
 import {
   assetTasks,
@@ -58,30 +60,8 @@ import {
   ReferenceImageError,
 } from "./compressReferenceImage";
 import { imageModelLabel, isOpenDesignProvider } from "./imageMenuModels";
-import { AssetGalleryToolbar } from "./AssetGalleryToolbar";
+import { AssetLibraryToolbar } from "./AssetGalleryToolbar";
 import "./assets.css";
-
-const STANDALONE_ASSET_DRAFT_KEY = "assets/standalone";
-
-function readStandaloneAssetDraft(): AssetDraft | undefined {
-  const saved = readPersistedStudioDrafts<AssetDraft>()[STANDALONE_ASSET_DRAFT_KEY];
-  if (!saved || typeof saved !== "object") return undefined;
-  const hasContent =
-    (typeof saved.prompt === "string" && saved.prompt.trim().length > 0) ||
-    (Array.isArray(saved.references) && saved.references.length > 0);
-  if (!hasContent) return undefined;
-  return {
-    modality: saved.modality === "video" || saved.modality === "audio" ? saved.modality : "image",
-    prompt: typeof saved.prompt === "string" ? saved.prompt : "",
-    references: Array.isArray(saved.references) ? saved.references : [],
-    ...(saved.relight ? { relight: saved.relight } : {}),
-    ...(saved.videoChoices ? { videoChoices: saved.videoChoices } : {}),
-    ...(saved.shotPreferences ? { shotPreferences: saved.shotPreferences } : {}),
-    ...(saved.preferredModel ? { preferredModel: saved.preferredModel } : {}),
-    ...(saved.model ? { model: saved.model } : {}),
-    ...(saved.parameters ? { parameters: saved.parameters } : {}),
-  };
-}
 
 export function AssetsPage({
   active,
@@ -206,7 +186,13 @@ export function AssetsPage({
     active,
     lockedSource: mediaGenerations ? "generated" : undefined,
   });
+  // Games made in Game Studio appear in the library view only when cloud-hosted games are enabled (Stage 2 / local).
+  const cloudHostedGamesEnabled = useCloudFeatureEnabled("cloudHostedGames");
   const soundEffectsEnabled = useCloudFeatureEnabled("soundEffects");
+  const [gamesView, setGamesView] = useState(false);
+  const showGames = !studio && cloudHostedGamesEnabled && gamesView;
+
+  const myGames = useMyGames(active && !studio && cloudHostedGamesEnabled);
   // One page view each time the library is shown; the page stays mounted while hidden. Inside a Design, Cinema or
   // Sound Studio the same page is that Studio's form, so it reports the Studio and scene instead of the library.
   const arrival = studio
@@ -1202,17 +1188,12 @@ export function AssetsPage({
   );
   const soundWorkbench = studio?.destination.scene.modality === "audio" && !audioStudio;
   const libraryToolbar = (
-    <AssetGalleryToolbar
+    <AssetLibraryToolbar
       browser={browser}
-      onKindChange={(next) => {
-        if (next !== kind)
-          tracking.reportAssetsClick(
-            "assets_library",
-            next === "trash" ? "trash_view" : "kind_filter",
-            { asset_kind: next },
-          );
-        setKind(next);
-      }}
+      enabled={cloudHostedGamesEnabled}
+      gamesView={gamesView}
+      setGamesView={setGamesView}
+      setKind={setKind}
     />
   );
   const detailModels = studio?.catalog.catalog?.models;
@@ -1582,13 +1563,32 @@ export function AssetsPage({
                         toast.showToast(t("Download started"), "info");
                       }}
                     />
+                  ) : showGames ? (
+                    <GameAssetsView toolbar={libraryToolbar} data={myGames} query={browser.query} />
                   ) : (
                     <AssetBrowserContent
                       browser={browser}
                       hoverPreview={active}
                       leadingTiles={leadingPlaceholderTiles}
                       emptyContent={studioEmpty}
-                      toolbar={studio ? blankCanvas ? <></> : undefined : libraryToolbar}
+                      toolbar={
+                        studio ? (
+                          blankCanvas ? (
+                            <></>
+                          ) : undefined
+                        ) : (
+                          <>
+                            {libraryToolbar}
+                            {cloudHostedGamesEnabled && (
+                              <GameAssetsShelf
+                                browser={browser}
+                                data={myGames}
+                                onViewAll={() => setGamesView(true)}
+                              />
+                            )}
+                          </>
+                        )
+                      }
                       onOpen={(asset) => {
                         tracking.reportAssetsClick("assets_library", "open_asset", {
                           modality: asset.modality,

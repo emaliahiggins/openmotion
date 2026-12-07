@@ -16,10 +16,13 @@ export const LAZY_PAGE_MODULE_PATHS = [
   "design/DesignProjectEditor.tsx",
   "scenario/ScenarioHub.tsx",
   "scenario/ScenarioWorkspace.tsx",
+  "game/GameStudio.tsx",
+  "game/SuperAgentPromptPage.tsx",
   "motion/AssetsPage.tsx",
   "motion/SkillsPage.tsx",
   "motion/ModelOverview.tsx",
   "motion/ModelHub.tsx",
+  "game/FableModelHub.tsx",
   "legacy-shell/settings/SettingsCenter.tsx",
   "motion/McpConnectionPage.tsx",
   "motion/BrandKitPage.tsx",
@@ -36,9 +39,12 @@ export type LazyPageKey =
   | "designEditor"
   | "scenarioHub"
   | "scenario"
+  | "game"
+  | "agent"
   | "assets"
   | "skills"
   | "modelOverview"
+  | "fableModelHub"
   | "modelHub"
   | "settings"
   | "mcp"
@@ -92,6 +98,14 @@ export function preloadStudioRoute(target: string): void {
   }
   if (target === "cinema") {
     preloadWorkspacePage("cinema");
+    return;
+  }
+  if (target === "game") {
+    preloadWorkspacePage("game");
+    return;
+  }
+  if (target === "agent") {
+    preloadWorkspacePage("agent");
     return;
   }
   if (target === "workflows") {
@@ -161,6 +175,18 @@ export const LazyScenarioWorkspace = lazyPage("scenario", () =>
   import("../../scenario/ScenarioWorkspace").then((module) => ({
     default: module.ScenarioWorkspace,
   })),
+);
+
+export const LazyFableModelHub = lazyPage("fableModelHub", () =>
+  import("../../game").then(({ loadFableModelHub }) => loadFableModelHub()),
+);
+
+export const LazyGameStudio = lazyPage("game", () =>
+  import("../../game").then(({ loadGameStudio }) => loadGameStudio()),
+);
+
+export const LazySuperAgentPromptPage = lazyPage("agent", () =>
+  import("../../game").then(({ loadSuperAgentPromptPage }) => loadSuperAgentPromptPage()),
 );
 
 export const LazyAssetsPage = lazyPage("assets", () =>

@@ -1,3 +1,4 @@
+import { parseSafeHttpUrl } from "../../../../shared/opendesign-urls";
 import { useEffect, useState } from "react";
 import { studioApiFetch } from "../../utils/studioApiFetch";
 
@@ -34,6 +35,14 @@ function runtimeMeta(selector: string): boolean {
 export function legacyPreviewOrigin(): string | undefined {
   return typeof document === "undefined" ? undefined :
     document.querySelector<HTMLMetaElement>('meta[name="openmotion-preview-origin"]')?.content;
+}
+
+export function legacyGamePlayOrigin(): string | null {
+  if (declaration || typeof document === "undefined") return null;
+  const content = document.head
+    ?.querySelector<HTMLMetaElement>('meta[name="openmotion-game-play-origin"]')
+    ?.content;
+  return parseSafeHttpUrl(content)?.origin ?? null;
 }
 
 export function hasCloudShellSignal(signal: keyof typeof cloudShellSignals): boolean {

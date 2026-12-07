@@ -35,6 +35,7 @@ import { HorizontalRail } from "./HorizontalRail";
 import { McpClientAvatar } from "./McpClientAvatar";
 import { McpDeveloperDrawer } from "./McpDeveloperDrawer";
 import { McpFeatureCarousels } from "./McpFeatureCarousels";
+import { McpGameStudioLink } from "../game";
 import { McpHeroAmbientCanvas } from "./McpHeroAmbientCanvas";
 import { McpHeroShowcaseStage } from "./McpHeroShowcaseStage";
 import { McpManualConfiguration } from "./McpManualConfiguration";
@@ -624,14 +625,13 @@ export function McpConnectionPage({
                     </Button>
                   )}
                 </div>
-
+                <McpGameStudioLink client={client.id} onRouteChange={changeRoute} />
                 {httpTransport && isWorkbuddy && (
                   <p className="om-mcp-hero-note" data-testid="mcp-workbuddy-trust-note">
                     <RemixIcon name="information-line" size={14} aria-hidden="true" />
                     <span>{workbuddyTrustNote(t, httpTransport.auth.pat)}</span>
                   </p>
                 )}
-
                 {httpTransport && isDoubao && (
                   <p className="om-mcp-hero-note" data-testid="mcp-doubao-http-note">
                     <RemixIcon name="information-line" size={14} aria-hidden="true" />

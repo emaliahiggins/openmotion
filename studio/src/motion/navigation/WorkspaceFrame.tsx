@@ -87,6 +87,7 @@ import { reportCreativeClick } from "../exploreTracking";
 import { CreativeRouteArrival } from "./CreativeRouteArrival";
 import type { ScenarioId } from "../../../../shared/scenarios";
 import { isWorkspacePageOpen, resolveNavTrackingPage } from "../router/routeRegistry";
+import { resolveCreativeNavPage } from "../router/routeRegistry";
 import { StudioRouterProvider } from "../router/createAppRouter";
 import { useWorkspaceBlocker } from "../router/useWorkspaceBlocker";
 import { OverlayLayer } from "../router/OverlayLayer";
@@ -1033,8 +1034,7 @@ function WorkspaceFrameInner({
     },
     [navigatePage],
   );
-  const currentPage =
-    templatesPage || page.explore || skillsOpen ? "explore" : standaloneMcp ? "mcp" : null;
+  const currentPage = resolveCreativeNavPage(page, templatesPage, standaloneMcp);
   const openCinemaTemplate = (template: CinemaTemplate, position: number) => {
     reportCreativeClick("creative_studio", "studio_bar", "try_prompt", {
       studio: "cinema",
@@ -1088,12 +1088,10 @@ function WorkspaceFrameInner({
       fromPage ? "from-page" : undefined,
     );
   };
-  const openPage = (target: "explore" | "mcp", client?: McpClient, example?: string) => {
-    if (target === "explore") {
-      openHome();
-      return;
-    }
-    openMcp(client, example);
+  const openPage = (target: "explore" | "mcp" | "agent", client?: McpClient, example?: string) => {
+    if (target === "explore") openHome();
+    else if (target === "agent") navigatePage({ superAgent: true, templates: false });
+    else openMcp(client, example);
   };
   const desktopMenuHandlerRef = useRef<(action: DesktopMenuAction) => void>(() => {});
   desktopMenuHandlerRef.current = (action) => {
@@ -1377,7 +1375,9 @@ function WorkspaceFrameInner({
       {Magi2Modal && (
         <Magi2Modal
           trackingPage={navTrackingPage}
-          suppressed={hostChrome || presentation.embedded}
+          suppressed={
+            hostChrome || presentation.embedded || page.specialty?.id === "game" || page.superAgent
+          }
         />
       )}
     </WorkspaceChromeContext.Provider>

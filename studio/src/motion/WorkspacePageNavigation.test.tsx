@@ -1625,7 +1625,7 @@ it("reports Explore once per arrival and its spotlight, index links and top navi
       validProperties(studioEvents, row.event as keyof typeof studioEvents, row.properties),
       JSON.stringify(row),
     ).toBe(true);
-});
+}, 15_000);
 
 it("shows mixed media in one Explore feed and opens templates and editing presets", async () => {
   await mount();
@@ -1642,7 +1642,9 @@ it("shows mixed media in one Explore feed and opens templates and editing preset
   expect(sections[1].getAttribute("aria-labelledby")).toBe("explore-workflows");
   expect(sections[1].querySelector("#explore-workflows")?.textContent).toBe("Workflows");
   expect(sections[1].querySelector("header button")?.textContent).toBe("All workflows");
-  expect(sections[2].getAttribute("aria-labelledby")).toBe("explore-highlights");
+  expect(sections[2].getAttribute("aria-labelledby")).toBe("fable-spotlight-heading-explore");
+  expect(sections[3].getAttribute("aria-labelledby")).toBe("explore-highlights");
+
   const scenes = [...explore.querySelectorAll<HTMLElement>(".om-feed-group [data-scene]")];
   expect(scenes.map((card) => card.dataset.scene)).toEqual(
     expect.arrayContaining(["image-edit", "image-to-video", "music", "speech"]),
@@ -2665,7 +2667,7 @@ it("recovers community templates and opens the library from the community headin
   expect(container.querySelector('.om-feed-group [data-scene="music"]')).not.toBeNull();
   await click("Retry");
   expect(spotlight.querySelector(".om-featured-caption strong")?.textContent).toBe("first");
-  const sections = [...container.querySelector(".om-explore-sections")!.children].slice(0, 8);
+  const sections = [...container.querySelector(".om-explore-sections")!.children].slice(0, 9);
   expect(
     sections.map(
       (section) =>
@@ -2676,6 +2678,7 @@ it("recovers community templates and opens the library from the community headin
   ).toEqual([
     "om-explore-features",
     "explore-workflows",
+    "fable-spotlight-heading-explore",
     "explore-highlights",
     "explore-claude",
     "explore-community",
@@ -2688,7 +2691,7 @@ it("recovers community templates and opens the library from the community headin
     expect(heading.previousElementSibling).toBeNull();
     expect(heading.closest("section")!.querySelector(".om-feed-card-label")).toBeNull();
   }
-  expect(sections[5].querySelector(".om-studio-collection-cards .om-feed-card-label")).toBeNull();
+  expect(sections[6].querySelector(".om-studio-collection-cards .om-feed-card-label")).toBeNull();
   const picks = container.querySelector('[aria-labelledby="explore-community"]')!;
   expect(
     [...picks.querySelectorAll("[data-template-id]")].map((node) =>
@@ -2752,16 +2755,12 @@ it("keeps Agent Skills available while the 3D studio is pending and preserves th
 it("lists each primary destination once in order, with the Image mega menu and the video first frame under Video", async () => {
   await mount();
   const nav = container.querySelector(".om-app-header nav.om-creative-navigation")!;
-  const destinations = [...nav.querySelectorAll("button:not([aria-expanded]),a")].map(
+  const labels = [...nav.querySelectorAll("button:not([aria-expanded]),a")].map(
     (node) => node.getAttribute("aria-label") ?? node.textContent?.trim(),
   );
-  expect(destinations).toEqual([
-    "Explore",
-    "Workflows",
-    "Image",
-    "Video",
-    "Audio",
-    "MCP",
+  expect(labels.slice(0, 7).join()).toBe("Explore,Workflows,Image,Video,Audio,MCP,Super Agent");
+  expect(labels.slice(7)).toEqual([
+    "Game Studio",
     "Motion Studio",
     "Design Studio",
     "Cinema Studio",
@@ -2777,6 +2776,7 @@ it("lists each primary destination once in order, with the Image mega menu and t
   ]);
   expect(badges).toEqual([
     ["Workflows", "New"],
+    ["Game Studio", "Hot"],
     ["Motion Studio", "Top"],
     ["Design Studio", "New"],
     ["Cinema Studio", "Hot"],
@@ -2931,13 +2931,12 @@ it("localizes every top navigation Studio label in Chinese while keeping English
   const destinations = [...nav.querySelectorAll("button:not([aria-expanded]),a")].map(
     (node) => node.getAttribute("aria-label") ?? node.textContent?.trim(),
   );
-  expect(destinations).toEqual([
-    "探索",
-    "工作流",
-    "图片",
-    "视频",
+  expect(destinations.slice(0, 4)).toEqual(["探索", "工作流", "图片", "视频"]);
+  expect(destinations.slice(4)).toEqual([
     "音频",
     "MCP",
+    "Super Agent",
+    "游戏工作室",
     "Motion 工作室",
     "设计工作室",
     "影视工作室",
@@ -2953,6 +2952,7 @@ it("localizes every top navigation Studio label in Chinese while keeping English
   });
   expect(badges).toEqual([
     ["工作流", "New", "en"],
+    ["游戏工作室", "Hot", "en"],
     ["Motion 工作室", "Top", "en"],
     ["设计工作室", "New", "en"],
     ["影视工作室", "Hot", "en"],

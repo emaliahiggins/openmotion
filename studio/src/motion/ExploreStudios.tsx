@@ -1,11 +1,11 @@
 import { Button } from "open-design-ui/button";
 import { HorizontalRail } from "./HorizontalRail";
-import { collectionFacet, industryCollection } from "./templateCollections";
+import { collectionFacet, industryCollection, templateShelfTarget } from "./templateCollections";
 import { TemplateIndustryMenu } from "./TemplateIndustryMenu";
 import { SkillSubmissionLink } from "./SkillSubmissionLink";
 import { templateContributionUrl } from "./templateContribution";
 import { MotionIcon } from "./icons";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { scheduleIdlePreloads } from "../utils/idlePreload";
 import { preloadMotionProjectEditor } from "./MotionProjectEditor";
 import { useStudioHost } from "./StudioHost";
@@ -77,6 +77,8 @@ import { ScenarioHighlights } from "./ScenarioHighlights";
 import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
 import "./sceneDiscovery.css";
 
+const LazyFableSpotlight = lazy(async () => (await import("../game")).loadExploreFableSpotlight());
+
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (
   area: ExploreArea,
@@ -89,19 +91,10 @@ const cardArea = (section: string): { area: ExploreArea; collection?: string } =
     ? { area: "explore_feed" }
     : { area: "explore_collection", collection: section };
 
-function templateShelfTarget(value: ExploreTemplateFilter | null) {
-  if (!value || value === "all") return { collection_id: "all" };
-  const selectedFacet = collectionFacet(value);
-  return {
-    ...slugField("collection_id", value),
-    ...(selectedFacet ? { filter_group: selectedFacet.key, ...optionId(selectedFacet.value) } : {}),
-  };
-}
-
 const templateVideoDestination = mediaEditorDestination("text-to-video");
 const discoveryStudios = [
   motionStudio,
-  ...creativeStudios.filter((studio) => studio.surface !== "editor"),
+  ...creativeStudios.filter((studio) => studio.surface !== "editor" && studio.id !== "game"),
 ];
 const mediaCollections = {
   image: {
@@ -590,8 +583,12 @@ function CapabilityIndex({
     { openAssets, openLibrary, openSkills } = useWorkspaceChrome(),
     openProviders = useOpenProviderSettings(),
     designStudioEnabled = useCloudFeatureEnabled("designStudio");
+
+  const gameStudioEnabled = useCloudFeatureEnabled("gameStudio");
   const indexedStudios = creativeStudios.filter(
-    (studio) => designStudioEnabled || studio.id !== "design",
+    (studio) =>
+      (gameStudioEnabled || studio.id !== "game") &&
+      (designStudioEnabled || studio.id !== "design"),
   );
   const [skillCategory, setSkillCategory] = useState<SkillCategory | null>(null);
   const [modelsFor, setModelsFor] = useState<StudioScene["modality"] | null>(null);
@@ -1149,6 +1146,9 @@ function ExploreCollection({
               onOpenHub={props.onOpenScenarioHub}
             />
           )}
+          <Suspense fallback={null}>
+            <LazyFableSpotlight active={active} onModelHub={props.onModelHub} />
+          </Suspense>
           <ExploreHighlights
             onChooseStudio={onChooseStudio}
             onOpenBlackFriday={props.onOpenBlackFriday}

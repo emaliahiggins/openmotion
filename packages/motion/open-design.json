@@ -22,6 +22,8 @@
       "schemaVersion": 1,
       "legacyKeys": [
         { "key": "hf-studio-debug", "legacy": "hf-studio-debug", "area": "local" },
+        { "key": "om-game-sidebar", "legacy": "om-game-sidebar", "area": "local" },
+        { "key": "om-game-instructions", "legacy": "om-game-instructions", "area": "local" },
         {
           "key": "hf-studio-browser-export",
           "legacy": "hf-studio-browser-export",

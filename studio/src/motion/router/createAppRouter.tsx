@@ -1,10 +1,12 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
 import {
   Outlet,
+  Navigate,
   RouterProvider,
   createBrowserRouter,
   createMemoryRouter,
   parsePath,
+  useLocation,
   type RouteObject,
 } from "react-router";
 import { defaultWorkspaceHistory, type WorkspaceHistory } from "../runtime/workspaceHistory";
@@ -32,6 +34,17 @@ function leaf(path: string, id: WorkspaceRouteId): RouteObject {
   return { path, caseSensitive: true, handle: handleFor(id), element: null };
 }
 
+function LegacyGameRedirect() {
+  const { pathname, search, hash, state } = useLocation();
+  return (
+    <Navigate
+      replace
+      to={{ pathname: "/studios/game" + pathname.slice("/game".length), search, hash }}
+      state={state}
+    />
+  );
+}
+
 function motionRoutes(mounted: boolean): RouteObject[] {
   return [
     {
@@ -52,6 +65,11 @@ function motionRoutes(mounted: boolean): RouteObject[] {
     leaf("sound/:tab", "studio"),
     leaf("audio", "studio"),
     leaf("audio/:tab", "studio"),
+    leaf("studios/game", "game"),
+    leaf("studios/game/*", "game"),
+    { ...leaf("game/*", "game"), element: <LegacyGameRedirect /> },
+    leaf("agent", "agent"),
+    leaf("super-agent", "agent"),
     leaf("studios/:studioId", "skills"),
     leaf("studios/:studioId/:scene", "studio"),
     leaf("scenarios", "scenarios"),

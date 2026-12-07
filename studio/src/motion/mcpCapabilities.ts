@@ -303,7 +303,6 @@ export const animeOpeningScenario = {
   prompt:
     "Plan an anime opening over a floating city at sunset. Inspect available image and first-frame video models on the OpenDesign Model Gateway with openmotion_media_use. Generate a keyframe and let me choose the saved version. Animate that version, track each original job with openmotion_assets_use, then assemble the clip in a new editable project with openmotion_create_project and open its preview with openmotion_open_preview.",
 };
-
 export const mcpScenarios = [
   animeOpeningScenario,
   {
@@ -398,6 +397,7 @@ export const mcpScenarios = [
   },
   ...creativeStudios
     .filter((studio) => studio.surface === "techniques" && studio.id !== "3d")
+    .filter((studio) => studio.id !== "game")
     .map((studio) => ({
       id: studio.id,
       icon: studio.icon,

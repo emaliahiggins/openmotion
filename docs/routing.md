@@ -28,6 +28,12 @@ External mounts disable campaigns. The standalone SPA calls the shared mount imp
 
 Motion renders creative navigation, workspace search, project navigation, and a lightweight 404 fallback. The standalone entry supplies header branding and actions, connection and desktop update notices, login recovery, Google One Tap, the entitlement host, the launch promotion, and the lazy Settings and 404 surfaces. Hosted settings and navigation across products go through `chrome@1`.
 
+## Temporary Game frontend
+
+The Motion cutover copy lives in [`studio/src/game/`](../studio/src/game/), including Game Studio, the Super Agent prompt page, the Fable showcase, and their feature-owned assets, translations, and tests. Consumers import only [`game/index.ts`](../studio/src/game/index.ts). Game routes and the Explore spotlight load asynchronously. Assets uses lightweight game display and API helpers, so it can render the Games category when enabled without pulling in the bundled template and community catalog.
+
+`npm run check` rejects deep imports from outside Game and checks imports from Game into the rest of Studio against the [Game import baseline](../scripts/boundary/game-import-baseline.tsv). Each row records one import site by source and target. The check covers Vitest module mocks and requires resolvable dynamic imports in Studio and the Motion package. The CI inventory check prevents adding rows to the baseline. Shared contracts, the shell SDK, and design system packages sit outside the Studio import budget. Removing the cutover copy also requires removing its Motion route and navigation wiring, locale registrations, and references in asset verification tooling.
+
 ## Canonical URL contract
 
 Every workspace destination has a canonical semantic pathname. Do not add new `/?page=...` query destinations.
@@ -41,6 +47,8 @@ Every workspace destination has a canonical semantic pathname. Do not add new `/
 | Design Studio | `/design/:scene` · `/design/projects/:id` | HTML Design Studio scenes (`prototype`, `deck`, `document`, `web-clone`, `projects`) and project editor. Legacy Design image links rewrite to `/create/:scene`. Retired `/create/character` and `/design/character` links open `/create/image-edit`. |
 | Sound Studio & Audio tab | `/sound` · `/sound/:tab` · `/audio/:tab` | `/sound` opens Sound Studio home; `/sound/:tab` opens Sound Studio workbench; `/audio/:tab` opens the top-level Audio tab. |
 | Specialty studios | `/studios/:studioId` · `/studios/:studioId/:scene` | Covers `shorts`, `marketing`, `explainer`, and `3d` (with optional `?skill=...`). |
+| Game Studio | `/studios/game` (optional `?game=...`) | The `/game` shortcut preserves the query and hash. The Fable showcase at `/model-hub/fable-5-2` opens playable games here. |
+| Super Agent | `/agent` | The Game Studio prompt page also accepts `/super-agent`. |
 | Workflows / Scenarios | `/scenarios` · `/scenarios/:id` | Scenario hub (`?category=...`) and workspace (`?run=...&step=...&mode=agent`). |
 | Skills library | `/skills` · `/skills/:id` | Optional `?category=...`. |
 | Models & Model Hubs | `/models/:id` · `/model-hub/:id` | Provider-qualified model IDs are URL-encoded in `:id`. |
@@ -53,6 +61,7 @@ Every workspace destination has a canonical semantic pathname. Do not add new `/
 ### Orthogonal query parameters and legacy compatibility
 
 - **Cross-page overlays and host embeds** remain orthogonal query parameters that compose cleanly on top of any canonical path: `?templates=1`, `?collection=...`, `?view=creators`, `?creator=...`, `?template=...`, `?embed=1`, `?hostChrome=1`, `?tracking_context=...`. Root template/embed links (`/?templates=1&embed=1`, `/?hostChrome=1`) intentionally stay at `/` without redirecting.
+- **Hosted Motion** uses the mount basename for both canonical routes and legacy bookmarks. On a `/motion` mount, `/motion/game` and `/motion/?page=game` resolve to `/motion/studios/game`.
 - **Legacy bookmarks** (`/?page=...`, bare `/`, `/?project=...#project/...`, `/#project/...`, `/?session=...`) are transparently redirected in place via `LegacyQueryRedirect.tsx` (`replace`), preserving all orthogonal query parameters and `#project/...` hashes.
 
 ## Rules for adding or modifying a page

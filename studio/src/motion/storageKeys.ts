@@ -1,6 +1,8 @@
 export const STUDIO_UI_PREFERENCES_KEY = "hf-studio-ui-preferences";
 export const MVP_DOCK_PREFERENCES_KEY = "motion.mvp.dock.v1";
 export const HOME_DRAFT_STORAGE_KEY = "motion.home.draft.v1";
+export const GAME_SIDEBAR_KEY = "om-game-sidebar";
+export const GAME_INSTRUCTIONS_KEY = "om-game-instructions";
 export const STUDIO_DEBUG_KEY = "hf-studio-debug";
 
 export const projectPreferencesKey = (projectId: string | null, key: string) =>
@@ -18,6 +20,8 @@ export const MOTION_STORAGE_MIGRATION_KEYS = {
   local: {
     static: [
       STUDIO_DEBUG_KEY,
+      GAME_SIDEBAR_KEY,
+      GAME_INSTRUCTIONS_KEY,
       "hf-studio-browser-export",
       "hf-studio-render-settings",
       STUDIO_UI_PREFERENCES_KEY,

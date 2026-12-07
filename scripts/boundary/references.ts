@@ -328,6 +328,24 @@ function collectModuleReferences(
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       if (
+        ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        ["vi", "vitest"].includes(callee.expression.text) &&
+        ["mock", "doMock", "unmock", "doUnmock", "importActual", "importMock"].includes(
+          callee.name.text,
+        )
+      ) {
+        const [argument] = node.arguments;
+        if (
+          argument &&
+          !(
+            ts.isCallExpression(argument) &&
+            argument.expression.kind === ts.SyntaxKind.ImportKeyword
+          )
+        )
+          return expressionSite(argument, "static");
+      }
+      if (
         callee.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(callee) && callee.text === "require" && !binding(callee))
       ) {

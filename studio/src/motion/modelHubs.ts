@@ -4,6 +4,7 @@ import { findMediaStudio } from "../../../shared/studio-catalog";
 import { studioDestination, type StudioDestination } from "./creativeStudios";
 import seedanceHeroPoster from "./model-hubs/seedance-2-5/hero.webp?no-inline";
 import gptImageHeroPoster from "./model-hubs/gpt-image-2-6/hero.webp?no-inline";
+import { fableGameHub } from "../game";
 import { buildGptImageShowcaseCases, buildSeedanceShowcaseCases } from "./model-hubs/curatedCases";
 import { MODEL_HUB_LATEST_MODELS, MODEL_HUB_MATCHERS } from "./modelHubMeta";
 
@@ -52,6 +53,8 @@ export interface HubShowcaseCase {
  */
 export interface ModelHub {
   id: string;
+  /** Optional hub surface kind; `'game'` renders the playable game collection & remix showcase. */
+  kind?: "game";
   title: string;
   /** Full name of the model people can use today, shown wherever access is explained. */
   modelName: string;
@@ -71,6 +74,8 @@ export interface ModelHub {
   /** Optional primary Studio destination when launching directly from the hub hero. */
   primaryDestination?: StudioDestination;
   primaryCta?: string;
+  /** Concise capability highlights rendered as chips on game model hubs. */
+  highlights?: readonly string[];
 
   /** Optional Black Friday promo note / bundled models highlighted in the hero. */
   promoModels?: string[];
@@ -140,6 +145,7 @@ export const modelHubs: ModelHub[] = [
     cases: buildGptImageShowcaseCases(designTextToImage),
     videos: [],
   },
+  fableGameHub,
   {
     id: "gemini-4",
     title: "Gemini 4",

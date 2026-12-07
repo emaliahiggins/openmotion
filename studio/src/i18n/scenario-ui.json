@@ -1,7 +1,7 @@
 {
   "zh-CN": {
-    "Supported formats \u00b7 {formats}": "支持的格式 · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "图片（{images}） · 视频（{video}） · 音频（{audio}）",
+    "Supported formats · {formats}": "支持的格式 · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "图片（{images}） · 视频（{video}） · 音频（{audio}）",
     "Choose a first frame to continue.": "请选择一张首帧图片后再继续。",
     "Changed fields ({count})": "有变化的字段（{count}）",
     "No field changes": "两个版本的字段内容一致。",
@@ -933,8 +933,8 @@
     "Could not save. Try again.": "保存失败，请重试。"
   },
   "ja": {
-    "Supported formats \u00b7 {formats}": "対応形式 · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "画像（{images}） · 動画（{video}） · 音声（{audio}）",
+    "Supported formats · {formats}": "対応形式 · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "画像（{images}） · 動画（{video}） · 音声（{audio}）",
     "Choose a first frame to continue.": "続行するには最初のフレーム画像を選択してください。",
     "Changed fields ({count})": "変更された項目（{count}）",
     "No field changes": "項目に変更はありません。",
@@ -1866,8 +1866,8 @@
     "Could not save. Try again.": "保存できませんでした。もう一度お試しください。"
   },
   "ko": {
-    "Supported formats \u00b7 {formats}": "지원 형식 · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "이미지({images}) · 동영상({video}) · 오디오({audio})",
+    "Supported formats · {formats}": "지원 형식 · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "이미지({images}) · 동영상({video}) · 오디오({audio})",
     "Choose a first frame to continue.": "계속하려면 첫 프레임 이미지를 선택하세요.",
     "Changed fields ({count})": "변경된 필드({count})",
     "No field changes": "변경된 필드가 없습니다.",
@@ -2799,8 +2799,8 @@
     "Could not save. Try again.": "저장하지 못했습니다. 다시 시도하세요."
   },
   "de": {
-    "Supported formats \u00b7 {formats}": "Unterstützte Formate · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "Bilder ({images}) · Video ({video}) · Audio ({audio})",
+    "Supported formats · {formats}": "Unterstützte Formate · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "Bilder ({images}) · Video ({video}) · Audio ({audio})",
     "Choose a first frame to continue.": "Wähle ein Startbild aus, um fortzufahren.",
     "Changed fields ({count})": "Geänderte Felder ({count})",
     "No field changes": "Keine Feldänderungen.",
@@ -3732,8 +3732,8 @@
     "Could not save. Try again.": "Speichern fehlgeschlagen. Bitte erneut versuchen."
   },
   "fr": {
-    "Supported formats \u00b7 {formats}": "Formats pris en charge · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "Images ({images}) · Vidéo ({video}) · Audio ({audio})",
+    "Supported formats · {formats}": "Formats pris en charge · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "Images ({images}) · Vidéo ({video}) · Audio ({audio})",
     "Choose a first frame to continue.": "Sélectionnez une image de départ pour continuer.",
     "Changed fields ({count})": "Champs modifiés ({count})",
     "No field changes": "Aucun champ modifié.",
@@ -4665,8 +4665,8 @@
     "Could not save. Try again.": "Enregistrement impossible. Réessaie."
   },
   "ru": {
-    "Supported formats \u00b7 {formats}": "Поддерживаемые форматы · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "Изображения ({images}) · Видео ({video}) · Аудио ({audio})",
+    "Supported formats · {formats}": "Поддерживаемые форматы · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "Изображения ({images}) · Видео ({video}) · Аудио ({audio})",
     "Choose a first frame to continue.": "Чтобы продолжить, выберите изображение для первого кадра.",
     "Changed fields ({count})": "Изменённые поля ({count})",
     "No field changes": "Поля не изменились.",
@@ -5598,8 +5598,8 @@
     "Could not save. Try again.": "Не удалось сохранить. Попробуйте ещё раз."
   },
   "es": {
-    "Supported formats \u00b7 {formats}": "Formatos compatibles · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "Imágenes ({images}) · Vídeo ({video}) · Audio ({audio})",
+    "Supported formats · {formats}": "Formatos compatibles · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "Imágenes ({images}) · Vídeo ({video}) · Audio ({audio})",
     "Choose a first frame to continue.": "Elige una imagen para el primer fotograma para continuar.",
     "Changed fields ({count})": "Campos modificados ({count})",
     "No field changes": "No hay cambios en los campos.",
@@ -6531,8 +6531,8 @@
     "Could not save. Try again.": "No se pudo guardar. Inténtalo de nuevo."
   },
   "pt-BR": {
-    "Supported formats \u00b7 {formats}": "Formatos compatíveis · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "Imagens ({images}) · Vídeo ({video}) · Áudio ({audio})",
+    "Supported formats · {formats}": "Formatos compatíveis · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "Imagens ({images}) · Vídeo ({video}) · Áudio ({audio})",
     "Choose a first frame to continue.": "Selecione uma imagem para o primeiro quadro para continuar.",
     "Changed fields ({count})": "Campos alterados ({count})",
     "No field changes": "Nenhum campo foi alterado.",
@@ -7464,8 +7464,8 @@
     "Could not save. Try again.": "Não foi possível salvar. Tente novamente."
   },
   "it": {
-    "Supported formats \u00b7 {formats}": "Formati supportati · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "Immagini ({images}) · Video ({video}) · Audio ({audio})",
+    "Supported formats · {formats}": "Formati supportati · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "Immagini ({images}) · Video ({video}) · Audio ({audio})",
     "Choose a first frame to continue.": "Seleziona un’immagine per il primo fotogramma per continuare.",
     "Changed fields ({count})": "Campi modificati ({count})",
     "No field changes": "Nessun campo modificato.",
@@ -8397,8 +8397,8 @@
     "Could not save. Try again.": "Salvataggio non riuscito. Riprova."
   },
   "tr": {
-    "Supported formats \u00b7 {formats}": "Desteklenen biçimler · {formats}",
-    "Images ({images}) \u00b7 Video ({video}) \u00b7 Audio ({audio})": "Görseller ({images}) · Video ({video}) · Ses ({audio})",
+    "Supported formats · {formats}": "Desteklenen biçimler · {formats}",
+    "Images ({images}) · Video ({video}) · Audio ({audio})": "Görseller ({images}) · Video ({video}) · Ses ({audio})",
     "Choose a first frame to continue.": "Devam etmek için bir ilk kare görseli seçin.",
     "Changed fields ({count})": "Değişen alanlar ({count})",
     "No field changes": "Hiçbir alan değişmedi.",
