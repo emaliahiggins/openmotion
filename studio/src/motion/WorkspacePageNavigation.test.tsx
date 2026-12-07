@@ -2290,7 +2290,7 @@ it("shows every Studio in Explore and opens the selected example or technique", 
   expect(page()).toMatchObject({ explore: true, templates: true, creators: true });
 }, 15_000);
 
-it("opens a saved media collection and returns to the full feed from the global Explore entry", async () => {
+it("returns from a saved media collection without waiting for the Explore poster", async () => {
   history.replaceState(null, "", firstUrl.replace("#", "&page=explore&medium=audio#"));
   await mount();
   expect(container.querySelector(".om-explore h1")?.textContent).toBe("Audio");
@@ -2299,8 +2299,15 @@ it("opens a saved media collection and returns to the full feed from the global 
       (section) => section.dataset.studio,
     ),
   ).toEqual(["sound"]);
-  await click("Explore");
+  const footer = container.querySelector(".om-capability-index");
+  expect(footer).not.toBeNull();
+  await act(async () => button("Explore").click());
   expect(page()).toMatchObject({ explore: true, community: null, medium: null });
+  const poster = container.querySelector<HTMLImageElement>(
+    '.om-feature-slide[data-scene="motion"] .om-feature-camera img',
+  );
+  expect(poster?.style.opacity).toBe("0");
+  expect(container.querySelector(".om-capability-index")).toBe(footer);
   expect(container.querySelectorAll(".om-studio-collection")).toHaveLength(9);
 });
 
