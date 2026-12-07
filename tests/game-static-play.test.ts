@@ -95,6 +95,43 @@ function guard(proto,prop){}
     assert.match(auditStaticGameFiles('demo', files).errors.join('\n'), /frame-busting/);
   });
 
+  test('confines navigation through window aliases and preserves application property chains', () => {
+    const aliases = [
+      'self.top.location.replace(url)',
+      'this.parent.location.href = url',
+      'globalThis.top.location.assign(url)',
+      'document.defaultView.parent.location = url',
+      'window . document . defaultView . top . location = url',
+    ];
+    const appCode = [
+      'state.self.top.location.replace(url)',
+      'state . parent.location.href = url',
+      'state . document.defaultView.top.location.assign(url)',
+      'const atParent = self.parent.location === url',
+    ];
+    const documentWith = (code: string) => `<!doctype html><html><head>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <script data-single-file-assets="1">function run(url) { ${code}; }</script>
+      </head><body><canvas></canvas></body></html>`;
+    const audit = (html: Buffer) => auditStaticGameFiles('demo', new Map([
+      ['index.html', html],
+      ['game.json', Buffer.from('{"id":"demo"}')],
+    ]));
+
+    for (const expression of aliases) {
+      const raw = documentWith(expression);
+      assert.match(audit(Buffer.from(raw)).errors.join('\n'), /frame-busting/, expression);
+      const prepared = prepareStaticPlayHtml(raw).html;
+      assert.match(prepared.toString(), /function run\(url\) \{ window\.location/, expression);
+      assert.equal(audit(prepared).ok, true, expression);
+    }
+
+    const original = documentWith(appCode.join('; '));
+    assert.equal(audit(Buffer.from(original)).ok, true);
+    const prepared = prepareStaticPlayHtml(original).html.toString();
+    for (const expression of appCode) assert.ok(prepared.includes(expression), expression);
+  });
+
   test('enforces cookieless static play origin isolation and canonical URL format', () => {
     const url = buildStaticGamePlayUrl('https://play.opengame-static.example/', 'catch-goose-3d', {
       appOrigin: 'https://app.example.test',

@@ -442,7 +442,7 @@ function insertAfterHeadOpen(html: string, snippet: string): string {
 }
 
 const STATIC_HTML_REGIONS = /<!--[\s\S]*?(?:-->|$)|(<(script|style|textarea|title|xmp)(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/\2\s*>|$)|(<link(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>)/gi;
-const PARENT_NAVIGATION = /(?<![\w$.])(?:window\s*\.\s*)?(?:top|parent)\s*\.\s*location(?=\s*(?:(?:\.\s*href\s*)?=(?!=|>)|\.\s*(?:assign|replace)\s*\())/g;
+const PARENT_NAVIGATION = /(?<![\w$]|\.\s*)(?:(?:window|self|this|globalThis|(?:window\s*\.\s*)?document\s*\.\s*defaultView)\s*\.\s*)?(?:top|parent)\s*\.\s*location(?=\s*(?:(?:\.\s*href\s*)?=(?!=|>)|\.\s*(?:assign|replace)\s*\())/g;
 const INLINE_ASSET_SCRIPT = /\sdata-single-file-assets\s*=\s*["']1["']/i;
 const LEGACY_INLINE_XHR = /^var ox=XMLHttpRequest\.prototype\.open,os=XMLHttpRequest\.prototype\.send;[^\n]*\r?\nXMLHttpRequest\.prototype\.send=function\(\)\{[^\n]*\r?\n(?=function guard\(proto,prop\))/m;
 const NATIVE_INLINE_XHR = [
