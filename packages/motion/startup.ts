@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Plugin } from "vite";
 import manifest from "./open-design.json" with { type: "json" };
+import { startupStyles } from "./startup-styles.ts";
 
 function inlineBrandGraphic(path: string) {
   return readFileSync(new URL(`../design-system/${path}`, import.meta.url), "utf8")
@@ -20,7 +21,7 @@ export function startupManifest(): Plugin {
         /querySelector\("\.motion-loading-label"\)\.textContent = "([^"]+)"/,
       )?.[1];
       if (!chinese || !english) this.error("Cannot read the standalone Motion startup labels.");
-      const css = readFileSync(new URL("./startup.css", import.meta.url), "utf8");
+      const css = startupStyles();
       const mark = inlineBrandGraphic("brand/loading-mark.svg");
       const wordmark = inlineBrandGraphic("opendesign-dark.svg");
       const html = `<div class="om-startup-frame">
@@ -31,10 +32,12 @@ export function startupManifest(): Plugin {
     </div>
     <div class="om-startup-actions"><span></span><span></span><span></span></div>
   </div>
-  <div class="om-startup-workspace" data-od-startup-content>
-    <div class="om-startup-mark">${mark}</div>
-    <span lang="en">${english}</span>
-    <span lang="zh-CN">${chinese}</span>
+  <div class="om-startup-workspace" data-od-startup-content role="status">
+    <div class="motion-loading">
+      <span class="motion-loading-mark" aria-hidden="true">${mark}</span>
+      <span class="motion-loading-label" lang="en">${english}</span>
+      <span class="motion-loading-label" lang="zh-CN">${chinese}</span>
+    </div>
   </div>
 </div>`;
       this.emitFile({

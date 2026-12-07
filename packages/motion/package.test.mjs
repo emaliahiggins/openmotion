@@ -21,6 +21,7 @@ import manifest from "@opendesignai/motion/open-design.json" with { type: "json"
 import { inventoryProblems } from "../../scripts/boundary/inventory.ts";
 import { assertBuiltCssScope } from "./check-built-css.mjs";
 import { assertNoBundledReact } from "./check-bundled-react.mjs";
+import tokens from "../design-system/tokens.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
 
 const dist = new URL("./dist/", import.meta.url);
@@ -59,10 +60,22 @@ test("the built manifest provides the Motion startup surface and its mount prelo
   assert.deepEqual(preload, [mount.expose]);
   assert.match(loading.html, /class="om-startup-header"/);
   assert.match(loading.html, /class="om-startup-brand"><svg [^>]*viewBox="0 0 1705 291"/);
-  assert.match(loading.html, /class="om-startup-workspace" data-od-startup-content>/);
-  assert.match(loading.html, /class="om-startup-mark">\s*<svg .*viewBox="0 0 291 291"/);
+  assert.match(loading.html, /class="om-startup-workspace" data-od-startup-content role="status">/);
+  assert.match(
+    loading.html,
+    /class="motion-loading-mark" aria-hidden="true">\s*<svg .*viewBox="0 0 291 291"/,
+  );
   assert.match(loading.css, /prefers-reduced-motion/);
-  assert.ok(loading.css.includes(':where([data-od-startup="motion"]) .om-startup-mark'));
+  assert.ok(loading.css.includes(`--motion-text:${tokens.themes.dark.text};`));
+  assert.ok(loading.css.includes(`--motion-text:${tokens.themes.light.text};`));
+  assert.ok(loading.css.includes(`--motion-font-sans:${tokens.shared["font-sans"]};`));
+  const recipe = readFileSync(new URL("../design-system/loading.css", import.meta.url), "utf8");
+  assert.ok(
+    loading.css.includes(
+      recipe.match(/@keyframes motion-preview-mark-breathe[\s\S]*?\n}/)?.[0] ?? "missing animation",
+    ),
+  );
+  assert.ok(loading.css.includes(':where([data-od-startup="motion"]) .motion-loading-mark'));
   assert.doesNotMatch(loading.html, /<script|<link|<iframe/);
 });
 
