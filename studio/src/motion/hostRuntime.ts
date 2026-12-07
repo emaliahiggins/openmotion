@@ -131,12 +131,13 @@ function connectProduct(env: RuntimeEnv, basePath?: string): () => void {
     console.warn("features.diskless is not set; Motion runs as diskless.");
   }
   const runtime: HostedRuntime = {};
-  const readGamePlayOrigin = diskless === false
-    ? undefined
-    : async () => {
-      const result = await requestDescriptor(runtime);
-      return result instanceof Error ? null : result.gamePlayOrigin;
-    };
+  const readGamePlayOrigin =
+    diskless === false
+      ? undefined
+      : async () => {
+          const result = await requestDescriptor(runtime);
+          return result instanceof Error ? null : result.gamePlayOrigin;
+        };
   const restoreMode = declareCloudDisklessMode(diskless !== false, readGamePlayOrigin);
   hosted = runtime;
   if (diskless === false) runtime.descriptor = { previewOrigin: null, gamePlayOrigin: null };

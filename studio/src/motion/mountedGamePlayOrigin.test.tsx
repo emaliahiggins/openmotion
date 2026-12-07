@@ -28,11 +28,14 @@ it.each(["descriptor", "older catalog", "same host"] as const)(
     const { default: GameStudio } = await loadGameStudio();
     const descriptor = Promise.withResolvers<Response>();
     const catalog = Promise.withResolvers<Response>();
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      if (String(input) === MOTION_RUNTIME_CONFIG_ROUTE) return descriptor.promise;
-      if (String(input) === gameCatalogPath) return catalog.promise;
-      return Promise.resolve(Response.json({}, { status: 404 }));
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input) === MOTION_RUNTIME_CONFIG_ROUTE) return descriptor.promise;
+        if (String(input) === gameCatalogPath) return catalog.promise;
+        return Promise.resolve(Response.json({}, { status: 404 }));
+      }),
+    );
     const { env } = titleHost.context();
     const host = document.createElement("div");
     document.body.append(host);
@@ -55,20 +58,30 @@ it.each(["descriptor", "older catalog", "same host"] as const)(
       expect(document.querySelector(".om-game-stage iframe")).toBeNull();
 
       const origin = "https://play.example.test";
-      descriptor.resolve(Response.json({
-        gamePlayOrigin: source === "descriptor" ? origin : source === "same host" ? location.origin : undefined,
-      }));
+      descriptor.resolve(
+        Response.json({
+          gamePlayOrigin:
+            source === "descriptor" ? origin : source === "same host" ? location.origin : undefined,
+        }),
+      );
       if (source !== "descriptor") {
-        catalog.resolve(Response.json({
-          games: [{ ...template, source: "template", playUrl: `/game-media/${template.id}/index.html` }],
-          playOrigin: source === "older catalog" ? origin : location.origin,
-        }));
+        catalog.resolve(
+          Response.json({
+            games: [
+              { ...template, source: "template", playUrl: `/game-media/${template.id}/index.html` },
+            ],
+            playOrigin: source === "older catalog" ? origin : location.origin,
+          }),
+        );
       }
       await flush();
-      expect(document.querySelector<HTMLIFrameElement>(".om-game-stage iframe")?.src)
-        .toBe(source === "same host" ? undefined : `${origin}/games/${template.id}/index.html`);
+      expect(document.querySelector<HTMLIFrameElement>(".om-game-stage iframe")?.src).toBe(
+        source === "same host" ? undefined : `${origin}/games/${template.id}/index.html`,
+      );
       if (source === "same host") {
-        expect(document.querySelector(".om-game-stage")?.textContent).toContain("This game could not be loaded.");
+        expect(document.querySelector(".om-game-stage")?.textContent).toContain(
+          "This game could not be loaded.",
+        );
       }
     } finally {
       catalog.resolve(Response.json({ games: [] }));

@@ -71,7 +71,8 @@ export function GameProject({
   const gameTitle = useGameTitle();
   const mine = game.source === "mine";
   const playable = !pending(game) && game.status !== "failed";
-  const missingPlayOrigin = requireIsolatedPlay && game.source === "template" && playOrigin === null;
+  const missingPlayOrigin =
+    requireIsolatedPlay && game.source === "template" && playOrigin === null;
   const hasCode = cloudHostedGames && playable && !game.external;
   const status = mine ? statusLabels[game.status] : undefined;
 

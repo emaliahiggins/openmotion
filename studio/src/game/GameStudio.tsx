@@ -106,8 +106,10 @@ export function GameStudio({
   const [catalogPlayOrigin, setCatalogPlayOrigin] = useState<string | null>();
   const [runtimePlayOrigin, setRuntimePlayOrigin] = useState<string | null>();
   const playOriginPending = runtimePlayOrigin === undefined || catalogPlayOrigin === undefined;
-  const mountedPlayOrigin = runtimePlayOrigin ?? catalogPlayOrigin ?? (playOriginPending ? undefined : null);
-  const standalonePlayOrigin = catalogPlayOrigin === undefined ? legacyPlayOrigin : catalogPlayOrigin;
+  const mountedPlayOrigin =
+    runtimePlayOrigin ?? catalogPlayOrigin ?? (playOriginPending ? undefined : null);
+  const standalonePlayOrigin =
+    catalogPlayOrigin === undefined ? legacyPlayOrigin : catalogPlayOrigin;
   const playOrigin = requireIsolatedPlay ? mountedPlayOrigin : standalonePlayOrigin;
   const [offline, setOffline] = useState(false);
   const [deferred, setDeferred] = useState(false);
