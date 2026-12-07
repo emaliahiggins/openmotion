@@ -459,6 +459,21 @@ export function prepareStaticPlayHtml(rawHtml: string | Buffer): {
   let injectedTouchGuard = false;
   let injectedReadySignal = false;
 
+  if (/<script\b[^>]*\bdata-single-file-assets=["']1["']/i.test(html)) {
+    // Packaged storefront metadata is optional in the isolated game player.
+    // A single-file export can reference icons and manifests it never ships.
+    html = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>|<link\b[^>]*>/gi, tag => {
+      if (!/^<link\b/i.test(tag)) return tag;
+      const rel = /\brel=["']([^"']+)["']/i.exec(tag)?.[1]?.toLowerCase();
+      const href = /\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
+      return rel && /^(?:manifest|(?:shortcut )?icon|apple-touch-icon(?:-precomposed)?)$/.test(rel)
+        && href && !/^(?:[a-z]+:|\/|#)/i.test(href) ? '' : tag;
+    });
+    // Keep legacy engine navigation within the game frame; the audit below still
+    // rejects unhandled attempts to navigate or break out of the parent frame.
+    html = html.replace(/\bwindow\.(?:top|parent)\.location(?=(?:\.href)?\s*=(?!=|>))/g, 'window.location');
+  }
+
   if (!/<meta\b[^>]*\bname=["']viewport["']/i.test(html)) {
     html = insertAfterHeadOpen(html, MOBILE_VIEWPORT_META);
     injectedViewport = true;
@@ -534,6 +549,13 @@ function extractInlineChunkKeys(html: string): Set<string> {
     }
   }
   return keys;
+}
+
+/** Remove script bodies so HTML snippets inside JavaScript are not treated as markup. */
+export function staticGameMarkup(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/(<script\b[^>]*>)[\s\S]*?<\/script\s*>/gi, '$1</script>');
 }
 
 /**
@@ -626,7 +648,7 @@ export function auditStaticGameFiles(
     // Check HTML <script src>, <link href>, <img src>, <audio src>, <source src> references.
     const chunkKeys = extractInlineChunkKeys(htmlNoComments);
     const refPattern = /<(?:script|link|img|audio|video|source)\b[^>]*\b(?:src|href)=["']([^"']+)["']/gi;
-    for (const match of htmlNoComments.matchAll(refPattern)) {
+    for (const match of staticGameMarkup(html).matchAll(refPattern)) {
       const rawRef = match[1].trim();
       if (!rawRef || /^(?:https?:|data:|blob:|#|\/\/|mailto:|javascript:)/i.test(rawRef)) continue;
       const cleanRef = rawRef.split('?')[0].split('#')[0];

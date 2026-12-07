@@ -255,8 +255,8 @@ function createMockAssetFetcher(calls: string[]): typeof fetch {
   }) as typeof fetch;
 }
 
-describe('OpenGame Stage 1 — 274 Official Templates, 4 Kits, Blacklist & Public Guest HTTP API', () => {
-  it('syncs 274 official templates (243 TOP赚钱), excludes 3 withdrawn templates, and serves 4 official kits to unauthenticated guests', async () => {
+describe('OpenGame Stage 1 — Official Templates, 4 Kits, Blacklist & Public Guest HTTP API', () => {
+  it('serves 375 official templates, preserves TOP赚钱, and excludes the three withdrawn templates', async () => {
     const { app } = await createMockApiFixture({
       authMode: 'oidc',
       appPublicOrigin: 'https://apps.open-design.ai',
@@ -287,8 +287,8 @@ describe('OpenGame Stage 1 — 274 Official Templates, 4 Kits, Blacklist & Publi
 
     assert.equal(catalog.schemaVersion, 1);
     assert.equal(catalog.playOrigin, 'https://play.opengame.example');
-    assert.equal(catalog.total, 274);
-    assert.equal(catalog.games.length, 274);
+    assert.equal(catalog.total, 375);
+    assert.equal(catalog.games.length, 375);
     assert.equal(catalog.topEarningCount, 243);
     assert.equal(catalog.excludedCount, 3);
     assert.equal(catalog.kits.length, 4);
@@ -317,6 +317,12 @@ describe('OpenGame Stage 1 — 274 Official Templates, 4 Kits, Blacklist & Publi
     // New in-repo templates fruit-gym & slacking-evo must be present
     assert.ok(returnedIds.has('fruit-gym'));
     assert.ok(returnedIds.has('slacking-evo'));
+
+    const hosted = catalog.games.find((game) => game.id === 'car-circle');
+    assert.ok(hosted);
+    assert.match(hosted.cover ?? '', /^https:\/\/r\.open-design\.ai\/files\/[a-f0-9]{64}$/);
+    assert.equal(hosted.playUrl, 'https://play.opengame.example/games/car-circle/index.html');
+    assert.match(hosted.bundleUrl ?? '', /\/open-game\/games\/objects\/[a-f0-9]{64}\.zip$/);
 
     // Guest filter by topEarning=1 returns exact 243
     const topRes = await app.request('/api/games?topEarning=1');
@@ -365,7 +371,7 @@ describe('OpenGame Stage 1 — Catalog without a static play origin', () => {
     assert.equal(listRes.status, 200);
     const catalog = (await listRes.json()) as { playOrigin: string | null; games: Array<{ id: string; playUrl: string | null }> };
     assert.equal(catalog.playOrigin, null);
-    assert.equal(catalog.games.length, 274);
+    assert.equal(catalog.games.length, 375);
     assert.deepEqual(catalog.games.filter((game) => game.playUrl !== null).map((game) => game.id), []);
 
     const detailRes = await app.request('/motion-api/games/catch-goose-3d');
@@ -949,10 +955,10 @@ describe('OpenGame Stage 1 — OAuth Consent De-Biasing, WorkBuddy OAuth, Redire
     assert.doesNotMatch(dockerignore, /^templates\/games$/m);
     assert.doesNotMatch(dockerignore, /^templates\/game-kits$/m);
 
-    // Sanity check: GameCatalogService loads directly from REPO_ROOT with 274 listed templates
+    // Sanity check: GameCatalogService loads directly from REPO_ROOT with 375 listed templates
     const svc = new GameCatalogService({ runtimeRoot: REPO_ROOT });
     const list = await svc.listTemplates();
-    assert.equal(list.total, 274);
+    assert.equal(list.total, 375);
     assert.equal(list.topEarningCount, 243);
     assert.equal(list.kits.length, 4);
   });
