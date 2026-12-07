@@ -1,4 +1,3 @@
-import { safeLocalStorage } from "../../utils/safeStorage";
 import type { GalleryTemplate } from "../../../../shared/catalog";
 export const GITHUB_REPOSITORY = "https://github.com/nexu-io/openmotion";
 export const repositorySupportLinks = [
@@ -24,10 +23,9 @@ export function createRepositoryStarsReader(persist = true) {
   let pending: Promise<number | null> | undefined;
   let retryAt = 0;
   return function readStars(): Promise<number | null> {
-    const storage = persist ? safeLocalStorage() : null;
-    if (!cached && storage) {
+    if (!cached && persist) {
       try {
-        const value = JSON.parse(storage.getItem(CACHE_KEY) ?? "null") as StarsCache | null;
+        const value = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null") as StarsCache | null;
         if (
           value &&
           Number.isSafeInteger(value.count) &&
@@ -54,10 +52,12 @@ export function createRepositoryStarsReader(persist = true) {
         const { stargazers_count: count } = await response.json();
         if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid star count");
         cached = { count, at: Date.now() };
-        try {
-          storage?.setItem(CACHE_KEY, JSON.stringify(cached));
-        } catch {
-          /* Memory cache remains available. */
+        if (persist) {
+          try {
+            localStorage.setItem(CACHE_KEY, JSON.stringify(cached));
+          } catch {
+            /* Memory cache remains available. */
+          }
         }
         return count as number;
       } catch {

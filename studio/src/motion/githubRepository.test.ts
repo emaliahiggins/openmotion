@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { GalleryTemplate } from "../../../shared/catalog";
+import { safeLocalStorage } from "../utils/safeStorage";
 import {
   createRepositoryStarsReader,
   GITHUB_REPOSITORY,
@@ -33,7 +34,7 @@ it("keeps hosted star counts in memory without touching the legacy browser cache
   expect(await read()).toBe(9796);
   expect(await read()).toBe(9796);
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(localStorage.getItem("openmotion.github-stars")).toBeNull();
+  expect(safeLocalStorage()?.getItem("openmotion.github-stars")).toBeNull();
 });
 
 it("hides an expired count when GitHub is unavailable, then retries after the cooldown", async () => {

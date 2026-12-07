@@ -15,8 +15,26 @@ export function GitHubLink({
   className = "",
   hosted = false,
 }: { className?: string; hosted?: boolean } = {}) {
-  const { t, formatNumber } = useI18n();
-  const readStars = hosted ? readSessionStars : readRepositoryStars;
+  const language = useI18n();
+  return (
+    <GitHubLinkView
+      className={className}
+      language={language}
+      readStars={hosted ? readSessionStars : readRepositoryStars}
+    />
+  );
+}
+
+export function GitHubLinkView({
+  className = "",
+  language,
+  readStars = readRepositoryStars,
+}: {
+  className?: string;
+  language: Pick<ReturnType<typeof useI18n>, "t" | "formatNumber">;
+  readStars?: () => Promise<number | null>;
+}) {
+  const { t, formatNumber } = language;
   const [stars, setStars] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;
