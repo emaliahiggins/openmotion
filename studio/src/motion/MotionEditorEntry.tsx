@@ -16,7 +16,7 @@ export type MotionRouteError =
   | { kind: "auth_required"; sessionExpired: boolean }
   | { kind: "auth_unavailable" }
   | { kind: "workspace_not_found" }
-  | { kind: "generic"; message: string };
+  | { kind: "forbidden" | "generic"; message: string };
 
 export function MotionEditorEntry({
   ready,
@@ -54,7 +54,14 @@ export function MotionEditorEntry({
             <div className="motion-home-navigation">
               <WorkspaceMenuButton />
             </div>
-            <RecoveryScreen title={t("Could not open project")} message={routeError.message}>
+            <RecoveryScreen
+              title={t(
+                routeError.kind === "forbidden"
+                  ? "You do not have permission to open this project"
+                  : "Could not open project",
+              )}
+              message={routeError.message}
+            >
               <Button variant="ghost" className="om-button h-auto" data-primary onClick={retry}>
                 {t("Retry")}
               </Button>
