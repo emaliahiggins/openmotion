@@ -60,7 +60,7 @@ test("the built manifest provides the Motion startup surface and its mount prelo
   assert.match(loading.html, /class="om-startup-header"/);
   assert.match(loading.html, /class="om-startup-mark">\s*<svg .*viewBox="0 0 291 291"/);
   assert.match(loading.css, /prefers-reduced-motion/);
-  assert.doesNotMatch(loading.css, /^\s*\.om-startup/m);
+  assert.ok(loading.css.includes(':where([data-od-startup="motion"]) .om-startup-mark'));
   assert.doesNotMatch(loading.html, /<script|<link|<iframe/);
 });
 
