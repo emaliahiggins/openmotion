@@ -11,7 +11,7 @@ const { values } = parseArgs({
 const endpoint = new URL(values["studio-url"]);
 assert(["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname));
 const { chromium, expect } = createRequire(values["playwright-package-json"])("@playwright/test");
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch();
 const end = Date.parse("2026-12-12T00:00:00+08:00");
 
 async function verifyCampaign(signedIn) {

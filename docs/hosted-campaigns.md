@@ -17,7 +17,7 @@ when the visitor opens an offer.
 Build the Motion package with `npm run build:motion` and compose it into an od-platform
 checkout containing the Black Friday registry entry. Start the gateway with the Motion
 smoke registry and mock backend. Use the Playwright installation from that platform
-checkout to run the local test.
+checkout to install Chromium and run the local test.
 
 ```sh
 node studio/tests/e2e/hosted-black-friday.mjs \
