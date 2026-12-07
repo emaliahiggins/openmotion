@@ -72,7 +72,7 @@ export function ApplicationHeader({
   }
 
   return (
-    <header ref={header} className="om-app-header" role={shellSlots ? "banner" : undefined}>
+    <header ref={header} className="om-app-header">
       {shellSlots && <div data-od-header-slot="brand" />}
       {HeaderBrand && <HeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
       <CreativeNavigation
