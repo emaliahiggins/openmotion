@@ -3,6 +3,8 @@ import { federation } from "@module-federation/vite";
 import { defineConfig } from "vite";
 import { motionPackageGraph } from "../../scripts/boundary/motion-package-graph.ts";
 import { createStudioBrowserConfig } from "../../studio/vite.config.ts";
+import { hostedFontsPlugin } from "../design-system/hosted-fonts.mjs";
+import { hostedFontLicenses, hostedFontTokens } from "./hosted-fonts.ts";
 import pkg from "./package.json" with { type: "json" };
 
 const studio = createStudioBrowserConfig();
@@ -17,8 +19,11 @@ export default defineConfig({
   ...studio,
   base: "./",
   publicDir: false,
+  css: { ...studio.css, postcss: { plugins: [...studio.css.postcss.plugins, hostedFontTokens] } },
   plugins: [
     ...studio.plugins,
+    hostedFontsPlugin(),
+    hostedFontLicenses(),
     federation({
       name: "od_motion",
       filename: "remoteEntry.js",

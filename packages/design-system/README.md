@@ -10,6 +10,7 @@ It is a private source package in the standalone root application. The visual wo
 | --- | --- |
 | `tokens.json` | Shared typography, spacing, radii, motion, light/dark semantic colors and Studio aliases. |
 | `tokens.css`, `studio/tokens.css` | Generated browser variables and Tailwind theme declarations; never edit directly. |
+| `fonts.css`, `hosted-fonts.mjs` | Standalone font declarations and the build adapter that derives scoped hosted font stacks and face descriptors from them and `tokens.json`. |
 | `ui.css` | Scoped styles for ordinary HTML pages: tokens, fonts, base, controls and materials. |
 | `tailwind.css` | Studio's token/utility adapter; import after Tailwind, with source discovery owned by the consumer. |
 | [`open-design-ui`](../open-design-ui/README.md) | Shared React controls, live examples and Agent integration. |
