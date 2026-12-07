@@ -252,6 +252,9 @@ export function createStudioPreviewRoutes(
     const variables = parseVariablesQuery(c.req.query("variables"));
     const assetBase = c.get("previewAssetBase");
     const origin = assetBase && new URL(assetBase).origin;
+    // Edge-injected deferred scripts can hold up the runtime's DOMContentLoaded bootstrap.
+    const cacheControl =
+      origin && !sceneFile ? "private, no-cache, no-transform" : "private, no-cache";
     const localBase = `/api/projects/${encodeURIComponent(projectId)}/preview/`;
     const variant = createHash("sha256")
       .update(
@@ -281,7 +284,7 @@ export function createStudioPreviewRoutes(
     try {
       if (origin && !sceneFile) await bridge.ensurePublished();
       if (revalidated) {
-        c.header("Cache-Control", "private, no-cache");
+        c.header("Cache-Control", cacheControl);
         c.header("Vary", "Cookie, Authorization");
         c.header("ETag", expectedTag);
         return c.body(null, 304);
@@ -336,7 +339,7 @@ export function createStudioPreviewRoutes(
         c.header("Cache-Control", "no-store");
         return c.json({ error: "Scene is missing or cannot be isolated", path: sceneFile }, 404);
       }
-      c.header("Cache-Control", "private, no-cache");
+      c.header("Cache-Control", cacheControl);
       c.header("Vary", "Cookie, Authorization");
       c.header("ETag", tag(doc.revision));
       c.header(

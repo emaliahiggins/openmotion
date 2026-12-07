@@ -13,7 +13,9 @@ it("keeps live resize bounds out of timeline refreshes", () => {
   const frame = document.createElement("iframe");
   const origin = "https://preview.test";
   frame.src = origin + "/api/projects/p/preview?pt=active";
-  Object.defineProperty(frame, "contentWindow", { value: { postMessage: vi.fn() } });
+  const readManifest = vi.fn();
+  const child = Object.defineProperty({ postMessage: vi.fn() }, "__clipManifest", { get: readManifest });
+  Object.defineProperty(frame, "contentWindow", { value: child });
   const enrich = vi.fn();
   const route = createPreviewMessageHandler({ iframeRef: { current: frame },
     processTimelineMessageRef: { current: vi.fn() }, enrichMissingCompositionsRef: { current: enrich },
@@ -24,6 +26,7 @@ it("keeps live resize bounds out of timeline refreshes", () => {
   expect(enrich).not.toHaveBeenCalled();
   send("timeline-state");
   expect(enrich).toHaveBeenCalledOnce();
+  expect(readManifest).not.toHaveBeenCalled();
 });
 
 it("keeps authored identity across runtime notifications and only accepts it from the current frame", () => {

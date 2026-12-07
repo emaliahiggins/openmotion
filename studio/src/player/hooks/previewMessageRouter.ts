@@ -187,7 +187,7 @@ function handleStateMessage(
 ): void {
   try {
     if (usePlayerStore.getState().elements.length === 0) {
-      const manifest = (iframe?.contentWindow as IframeWindow | null)?.__clipManifest;
+      const manifest = (iframe?.contentDocument?.defaultView as IframeWindow | null)?.__clipManifest;
       if (manifest && manifest.clips.length > 0) {
         deps.processTimelineMessageRef.current(manifest);
       }
