@@ -221,8 +221,12 @@ export function isMagi2PreviewForced(search?: string): boolean {
 export function readMagi2CountdownParts(
   nowMs = Date.now(),
   forcePreview = false,
+  deadline?: number,
 ): readonly [number, number, number, number] {
-  const remMs = readBlackFridayCountdownRemainingMs(nowMs, forcePreview);
+  const remMs =
+    deadline === undefined
+      ? readBlackFridayCountdownRemainingMs(nowMs, forcePreview)
+      : Math.max(0, deadline - nowMs);
   const totalSec = Math.floor(remMs / 1000);
   return [
     Math.floor(totalSec / 3600),
@@ -356,6 +360,7 @@ export function buildMagi2ConsolePlanUrl(
   entryId: string,
   options?: {
     consoleUrl?: string | null;
+    hostedHref?: string;
     at?: Date;
     locationHref?: string;
     campaign?: boolean;
@@ -363,7 +368,9 @@ export function buildMagi2ConsolePlanUrl(
 ): string {
   const at = options?.at ?? new Date();
   const campaign = options?.campaign ?? blackFridayActive(at.getTime());
-  const target = resolveConsolePlanBase(options?.consoleUrl);
+  const target = options?.hostedHref
+    ? new URL(options.hostedHref)
+    : resolveConsolePlanBase(options?.consoleUrl);
 
   target.searchParams.set("billing", "plan");
   target.searchParams.set("od_origin", "openmotion");

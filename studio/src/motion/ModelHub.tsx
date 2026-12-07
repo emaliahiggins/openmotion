@@ -18,7 +18,7 @@ import type { AssetDraft } from "./AssetComposer";
 import { findModelHub, type HubShowcaseCase } from "./modelHubs";
 import { HubVideoWall } from "./HubVideoWall";
 import { reportHubCardImpression, reportHubClick, reportHubPageView } from "./exploreTracking";
-import { ModelHubCampaignLink, useBlackFridayActive, useModelHubCampaignEntry } from "./campaign";
+import { ModelHubCampaignLink, useBlackFridayPromo, useModelHubCampaignEntry } from "./campaign";
 import { newCampaignEntryId } from "./campaignAttribution";
 import { useTemplateImpressions } from "./useTemplateImpressions";
 import { X_VIDEO_ESCAPE_EVENT, isXVideoUrl, xVideoDocument } from "./xVideoEmbed";
@@ -152,7 +152,7 @@ export function ModelHub({
 }) {
   const { t, locale } = useI18n();
   const cloudWeb = useCloudWebMode();
-  const bfActive = useBlackFridayActive();
+  const bfActive = useBlackFridayPromo();
   const [entryId, rotateEntryId] = useModelHubCampaignEntry();
   const [query, setQuery] = useState("");
   const [mcpConnected, setMcpConnected] = useState(false);
