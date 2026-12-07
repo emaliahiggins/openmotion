@@ -95,6 +95,7 @@ import { RouteViewport } from "../router/RouteViewport";
 import { isNotFoundSpaPath } from "../../../../shared/spa-routes";
 import { isCloudFeatureEnabled, useCloudFeatureEnabled } from "../runtime/cloudFeatures";
 import { parseProjectIdFromHash } from "../../utils/projectRouting";
+import { useHostedMotion } from "../../utils/motionDom";
 import { WorkspaceChromeContext, useWorkspaceChrome, type WorkspaceChrome } from "@/shell/chrome";
 import { useGuestSignIn, useShellChrome } from "../shell/chromeActions";
 import { LegacySettingsBinding } from "../shell/legacySettings";
@@ -323,6 +324,7 @@ function WorkspaceFrameInner({
     navigatePage,
   ]);
   const presentation = workspacePresentation(location.search);
+  const suppressWelcome = (useHostedMotion() && editorRoute) || hostChrome || presentation.embedded;
   const { editor: editorState, controls: edits } = useWorkspaceSaveBarrier(
     waitForSaves,
     t("Working…"),
@@ -1375,9 +1377,7 @@ function WorkspaceFrameInner({
       {Magi2Modal && (
         <Magi2Modal
           trackingPage={navTrackingPage}
-          suppressed={
-            hostChrome || presentation.embedded || page.specialty?.id === "game" || page.superAgent
-          }
+          suppressed={suppressWelcome || page.specialty?.id === "game" || page.superAgent}
         />
       )}
     </WorkspaceChromeContext.Provider>
