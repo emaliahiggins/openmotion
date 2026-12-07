@@ -22,8 +22,11 @@ export const RenderQueuePanel = memo(function RenderQueuePanel() {
   const current = composition === (activeCompPath || 'index.html');
   const fileManager = useFileManagerContextOptional();
 
-  const recheck = renderQueue.recheckFfmpeg;
-  useEffect(() => { recheck(); }, [recheck]);
+  const { recheckFfmpeg, reloadRenders } = renderQueue;
+  useEffect(() => {
+    recheckFfmpeg();
+    reloadRenders();
+  }, [recheckFfmpeg, reloadRenders]);
 
   return (
     <div data-testid="export-panel" className="flex h-full min-h-0 flex-col">

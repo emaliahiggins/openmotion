@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { studioProjectUrl } from "../../utils/studioApiFetch";
 import type { RenderJob } from "./useRenderQueue";
-import { readRenderStatus } from "./renderQueueState";
+import { isPendingRender, readRenderStatus } from "./renderQueueState";
 
 type UpdateJobs = (update: (jobs: RenderJob[]) => RenderJob[]) => void;
 
@@ -22,7 +22,10 @@ export function useRenderProgress(projectId: string | null, jobs: RenderJob[], u
   useEffect(() => () => closeProgress(), [projectId, closeProgress]);
 
   useEffect(() => {
-    const watching = new Set(jobs.filter(job => job.status === "rendering" || job.status === "cancelling").map(job => job.id));
+    const watching = new Set(jobs.filter(job =>
+      job.status === "rendering" || job.status === "cancelling" ||
+      (job.status === "unknown" && job.workerActive === undefined && streams.current.has(job.id))
+    ).map(job => job.id));
     for (const id of streams.current.keys()) if (!watching.has(id)) closeProgress(id);
     if (!projectId) return;
     for (const job of jobs) {
@@ -35,7 +38,7 @@ export function useRenderProgress(projectId: string | null, jobs: RenderJob[], u
         try {
           const data = JSON.parse(event.data);
           const status = readRenderStatus(data.status);
-          updateJobs(previous => previous.map(old => old.id !== job.id ? old : {
+          updateJobs(previous => previous.map(old => old.id !== job.id || !isPendingRender(old) ? old : {
             ...old,
             filename: typeof data.filename === "string" && data.filename ? data.filename : old.filename,
             status: old.status === "cancelling" && status === "rendering" ? "cancelling" : status ?? old.status,
@@ -52,7 +55,7 @@ export function useRenderProgress(projectId: string | null, jobs: RenderJob[], u
       });
       stream.onerror = () => {
         if (!current()) return;
-        closeProgress(job.id);
+        if (stream.readyState !== EventSource.CONNECTING) closeProgress(job.id);
         updateJobs(previous => previous.map(old => old.id === job.id && (old.status === "rendering" || old.status === "cancelling")
           ? { ...old, status: "unknown", workerActive: undefined, requestNotFound: false, error: "Progress connection lost. Check the original export." } : old));
       };

@@ -17,7 +17,10 @@ const { beginStudioIo } = await import("../../telemetry/ioRecovery");
 type ServerJob = { id: string; nativeJobId: string; filename: string; status: string; progress: number; createdAt: number; requestId?: string; workerActive?: boolean };
 
 class ProgressStream {
+  static CONNECTING = 0;
+  static CLOSED = 2;
   static instances: ProgressStream[] = [];
+  readyState = ProgressStream.CLOSED;
   onerror: (() => void) | null = null;
   listeners = new Map<string, (event: { data: string }) => void>();
   closed = false;
@@ -71,6 +74,22 @@ describe("export attempt recovery", () => {
   it("keeps the accepted native attempt ID instead of using its output filename", async () => {
     const mounted = await start();
     expect(mounted.api().jobs[0]).toMatchObject({ id: "native-1", nativeJobId: "native-1", filename: "Same title.mp4" });
+  });
+
+  it("keeps the editor unlocked while progress reconnects and applies the final filename to the same job", async () => {
+    const mounted = await start();
+    const stream = ProgressStream.instances[0];
+    stream.readyState = ProgressStream.CONNECTING;
+    act(() => stream.onerror?.());
+    expect(mounted.api().jobs[0].status).toBe("unknown");
+    expect(mounted.api().isRendering).toBe(false);
+    expect(stream.closed).toBe(false);
+    act(() => stream.progress({ status: "complete", filename: "Same_title.mp4", progress: 100, fileAvailable: true }));
+    expect(mounted.api().jobs).toEqual([
+      expect.objectContaining({ id: "native-1", filename: "Same_title.mp4", status: "complete", fileAvailable: true }),
+    ]);
+    expect(ProgressStream.instances).toEqual([stream]);
+    expect(stream.closed).toBe(true);
   });
 
   it("keeps a disconnected task unknown, then finds its completed result without exporting again", async () => {
