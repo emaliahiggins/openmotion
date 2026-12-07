@@ -8,6 +8,8 @@ import { PreviewOverlays } from "./PreviewOverlays";
 import { usePreviewBlockDrop } from "./usePreviewBlockDrop";
 import { PreviewReadOnlyProvider } from "../editor/previewReadOnlyContext";
 import { TIMELINE_BLOCK_MIME } from "../../utils/timelineAssetDrop";
+import * as previewLease from "../../player/lib/previewLease";
+import { usePlayerStore } from "../../player/store/playerStore";
 
 const previewState = getPreviewState();
 
@@ -27,6 +29,9 @@ vi.mock("../../captions/components/CaptionOverlay", () => ({
 }));
 vi.mock("../editor/DomEditOverlay", () => ({
   DomEditOverlay: () => <i data-testid="dom-edit-overlay" />,
+}));
+vi.mock("../editor/IsolatedCanvasOverlay", () => ({
+  IsolatedCanvasOverlay: () => <i data-testid="isolated-canvas-overlay" />,
 }));
 vi.mock("../editor/MotionPathOverlay", () => ({
   MotionPathOverlay: () => <i data-testid="motion-path" />,
@@ -50,6 +55,8 @@ function mount(node: React.ReactNode, readOnly = false): void {
 afterEach(() => {
   act(() => root.unmount());
   previewState.captionEditMode = false;
+  usePlayerStore.getState().setPreviewLoadError(false);
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
@@ -82,6 +89,19 @@ describe("PreviewOverlays with the preview read-only", () => {
     expect(has("caption-overlay")).toBe(false);
     expect(has("dom-edit-overlay")).toBe(true);
   });
+});
+
+it("clears isolated canvas overlays for preview recovery and restores them when the error clears", () => {
+  vi.spyOn(previewLease, "isolatedPreviewOrigin").mockReturnValue("https://preview.test");
+  mount(overlays());
+  expect(has("isolated-canvas-overlay")).toBe(true);
+
+  act(() => usePlayerStore.getState().setPreviewLoadError(true));
+  expect(has("isolated-canvas-overlay")).toBe(false);
+  expect(has("motion-path")).toBe(false);
+
+  act(() => usePlayerStore.getState().setPreviewLoadError(false));
+  expect(has("isolated-canvas-overlay")).toBe(true);
 });
 
 describe("usePreviewBlockDrop with the preview read-only", () => {
