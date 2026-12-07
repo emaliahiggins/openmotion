@@ -7,6 +7,7 @@ export const campaignPlacement = {
   modal: "motion:launchModal",
   hero: "motion:explore.hero",
   hub: "motion:modelHub.promo",
+  upgrade: "motion:studio.upgrade",
 } as const;
 
 type PlacementName = (typeof campaignPlacement)[keyof typeof campaignPlacement];

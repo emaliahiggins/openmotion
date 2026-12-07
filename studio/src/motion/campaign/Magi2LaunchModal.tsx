@@ -304,7 +304,13 @@ export function Magi2LaunchModal({
     const targetUrl = getConsoleHref();
     event.currentTarget.href = targetUrl;
     window.setTimeout(() => setEntryId(newCampaignEntryId()), 0);
-    openCampaignCheckout(event, hookId, clickedEntryId, MAGI2_MODAL_CAMPAIGN_ID);
+    openCampaignCheckout(
+      event,
+      hookId,
+      clickedEntryId,
+      MAGI2_MODAL_CAMPAIGN_ID,
+      campaignPlacement.modal,
+    );
     closeModal(false);
   };
 

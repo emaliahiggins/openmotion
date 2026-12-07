@@ -19,8 +19,6 @@ export function newCampaignEntryId() {
 
 const hostedPlacements = new Map<EntitlementHookId, string>([
   ["bf_banner", campaignPlacement.banner],
-  ["bf_modal_image", campaignPlacement.modal],
-  ["bf_modal_discount", campaignPlacement.modal],
   ["bf_hero", campaignPlacement.hero],
   ["bf_hub", campaignPlacement.hub],
 ]);
@@ -30,6 +28,7 @@ export function openCampaignCheckout(
   hookId: EntitlementHookId,
   entryId: string,
   campaignId?: string,
+  hostedPlacement = hostedPlacements.get(hookId) ?? hookId,
 ) {
   const standalone = isStandaloneSession();
   const nativeLink =
@@ -52,7 +51,7 @@ export function openCampaignCheckout(
     entryId,
     attribution: {
       campaignId,
-      placement: standalone ? hookId : (hostedPlacements.get(hookId) ?? hookId),
+      placement: standalone ? hookId : hostedPlacement,
     },
   });
 }

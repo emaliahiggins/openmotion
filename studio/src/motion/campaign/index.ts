@@ -43,12 +43,14 @@ export function blackFridayActive(now?: number) {
 }
 
 export function useBlackFridayActive() {
-  return useActive(campaignsEnabled());
+  const hosted = useHostedCampaign(campaignPlacement.upgrade);
+  const standalone = useActive(campaignsEnabled());
+  return hosted === undefined ? standalone : Boolean(hosted);
 }
 
 export function useBlackFridayPromo() {
   const hosted = useHostedCampaign(campaignPlacement.hub);
-  const standalone = useBlackFridayActive();
+  const standalone = useActive(campaignsEnabled());
   return hosted === undefined ? standalone : Boolean(hosted);
 }
 
