@@ -27,13 +27,19 @@ export function ExportDialog({ open, onOpenChange, triggerRef }: {
       <Popover.Backdrop className="fixed inset-0 z-140" />
       <Popover.Positioner anchor={triggerRef} side="bottom" align="end" sideOffset={8} collisionPadding={12}
         collisionAvoidance={{ side: "none", align: "shift" }} positionMethod="fixed" className="z-150">
-      <Popover.Popup data-testid="export-dialog" finalFocus={triggerRef} aria-describedby={undefined}
+      <Popover.Popup data-testid="export-dialog" data-studio-keyboard-owner finalFocus={triggerRef} aria-describedby={undefined}
         className="hf-floating-motion flex max-h-[var(--available-height)] w-[min(380px,calc(100vw-24px))] flex-col overflow-hidden rounded-xl border border-border bg-surface text-text-1 shadow-menu outline-none h-[640px]">
         <div className="flex shrink-0 items-center justify-between px-3 py-2">
           <Popover.Title className="text-step-14 font-semibold">{t("Export")}</Popover.Title>
           <Popover.Close render={<IconButton aria-label={t("Close")} icon={<RemixIcon name="close-line" size={16} />} />} />
         </div>
-        <Tabs defaultValue="file" className="flex min-h-0 flex-1 flex-col overflow-hidden" onKeyDown={event => event.stopPropagation()}>
+        <Tabs
+          defaultValue="file"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") event.stopPropagation();
+          }}
+        >
           <TabsList aria-label={t("Export method")} className="mx-3 mb-3 flex shrink-0">
             <Tab value="file" className="flex-1 gap-1.5"><RemixIcon name="download-2-line" size={14} />{t("Video")}</Tab>
             <Tab value="captions" onPointerEnter={() => void warmModule(loadCaptionExport)} onFocus={() => void warmModule(loadCaptionExport)} className="flex-1 gap-1.5"><RemixIcon name="closed-captioning-line" size={14} />{t("Captions")}</Tab>

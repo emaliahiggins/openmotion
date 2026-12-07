@@ -96,6 +96,7 @@ export function Select({
       <BaseSelect.Portal container={container}>
         <BaseSelect.Positioner sideOffset={4} alignItemWithTrigger={false} className={POPUP_LAYER}>
           <BaseSelect.Popup
+            data-studio-keyboard-owner
             render={appearance === "boxed" ? <MenuPanel /> : undefined}
             className={cn(
               appearance === "boxed" ? "om-select-popup motion-positioned-menu" :
