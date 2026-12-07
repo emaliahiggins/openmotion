@@ -609,6 +609,7 @@ export function collectOneTapAttribution() {
 export interface UseMotionGoogleOneTapOptions {
   account: CloudAccountSummary | null;
   accountError: boolean;
+  allowAutomaticPrompt: boolean;
   bfBannerVisible: boolean;
   refreshAccount: () => Promise<void>;
   hostChrome?: boolean;
@@ -636,6 +637,7 @@ function currentPageAgeMs(): number {
 export function useMotionGoogleOneTap({
   account,
   accountError,
+  allowAutomaticPrompt,
   bfBannerVisible,
   refreshAccount,
   hostChrome = false,
@@ -762,6 +764,7 @@ export function useMotionGoogleOneTap({
       });
       return;
     }
+    if (!isExplicitRetry && !allowAutomaticPrompt) return;
 
     const generationAtStart = oneTapGeneration;
     let disposed = false;
@@ -1067,7 +1070,7 @@ export function useMotionGoogleOneTap({
       activeCancelHooks.delete(cancelRun);
       cancelRun();
     };
-  }, [eligible, delayMs, loadTimeoutMs, exchangeTimeoutMs, retrySeq]);
+  }, [eligible, allowAutomaticPrompt, delayMs, loadTimeoutMs, exchangeTimeoutMs, retrySeq]);
 }
 
 export function MotionGoogleOneTap(props: UseMotionGoogleOneTapOptions) {

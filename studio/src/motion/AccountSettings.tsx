@@ -17,7 +17,7 @@ import { gatewayRequest, type CloudApiError } from './gatewayClient';
 import { notifyProvidersChanged } from './useProviderDirectory';
 import { clearPrivateSwrCache, setPrivateSwrIdentity } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
-import { markOdSilentSignInResolved, optOutOfOdSilentSignIn, resetOdSilentSignInAfterSignIn, startOdSilentSignInIfEligible } from './odSilentSignIn';
+import { isOdSilentSignInOptedOut, markOdSilentSignInResolved, optOutOfOdSilentSignIn, resetOdSilentSignInAfterSignIn, startOdSilentSignInIfEligible } from './odSilentSignIn';
 import { activeAccountOffer, buildSubscriptionUrl, MULTIMODAL_CAPABILITIES, resolveDefaultConsoleUrl, subscriptionEntryId } from './accountOffer';
 import { isDisplayablePlan, planLabel } from './BalanceEntry';
 import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive, useBlackFridayActive } from './campaignAttribution';
@@ -265,6 +265,7 @@ let cachedAccountSummary: CloudAccountSummary | null = null;
 const accountSummaryListeners = new Set<(value: CloudAccountSummary | null) => void>();
 let accountRequestSequence = 0;
 let lastPublishedRequest = 0;
+let silentSignInRetry: Promise<void> | null = null;
 
 function publishAccountSummary(value: CloudAccountSummary | null, request = ++accountRequestSequence): void {
   lastPublishedRequest = request;
@@ -277,6 +278,23 @@ function publishAccountSummary(value: CloudAccountSummary | null, request = ++ac
 /** Test hook: clear cached account summary between isolated component tests. */
 export function resetAccountSummaryCacheForTest(): void {
   publishAccountSummary(null);
+}
+
+function retryAccountAfterSilentSignIn(): void {
+  if (silentSignInRetry) return;
+  silentSignInRetry = (async () => {
+    for (const delayMs of [250, 750, 2000, 5000]) {
+      await new Promise(resolve => window.setTimeout(resolve, delayMs));
+      if (cachedAccountSummary?.state === 'signed-in' || isOdSilentSignInOptedOut()) return;
+      await refreshAccountSummary(false).catch(() => undefined);
+    }
+  })().finally(() => { silentSignInRetry = null; });
+}
+
+async function recheckAfterSilentSignIn(billing: boolean, notifyAccountChanged: boolean | undefined, completed: boolean) {
+  const account = await refreshAccountSummary(billing, { notifyAccountChanged });
+  if (completed && account?.state === 'signed-out') retryAccountAfterSilentSignIn();
+  return account;
 }
 
 export async function refreshAccountSummary(billing: boolean, options?: {
@@ -294,10 +312,12 @@ export async function refreshAccountSummary(billing: boolean, options?: {
     if ((error as CloudApiError).status !== 401) throw error;
     // A signed-out first load may still hold an OpenDesign session: keep the account loading (syncing avatar,
     // One Tap on hold) while the background sync runs, then read the account again and publish that result.
-    const silentSync = startOdSilentSignInIfEligible();
+    const silentSync = startOdSilentSignInIfEligible(() => {
+      void recheckAfterSilentSignIn(false, undefined, true).catch(() => undefined);
+    });
     if (silentSync) {
-      await silentSync;
-      return refreshAccountSummary(billing, { notifyAccountChanged: options?.notifyAccountChanged });
+      const result = await silentSync;
+      return recheckAfterSilentSignIn(billing, options?.notifyAccountChanged, result === 'complete');
     }
     setPrivateSwrIdentity(null);
     const signedOut = { state: 'signed-out', consoleUrl: resolveDefaultConsoleUrl(), authMode: 'oidc' } as const;
