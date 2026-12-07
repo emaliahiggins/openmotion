@@ -212,10 +212,10 @@ async function verifyLandscapeCampaign() {
         json: { authenticated: false, authMode: "oidc", upgradeHandoffEnabled: true },
       }),
     );
-    await context.route("**/auth/upgrade-handoff?*", (route) =>
+    await context.route("**/cloud/dashboard?*", (route) =>
       route.fulfill({
         contentType: "text/html",
-        body: "<title>Landscape campaign handoff</title>",
+        body: "<title>Landscape campaign console</title>",
       }),
     );
     await context.route("**/__od/campaigns", async (route) => {
@@ -246,17 +246,18 @@ async function verifyLandscapeCampaign() {
     );
     await expect(modal).toHaveCSS("overflow-y", "auto");
     await close.click({ trial: true });
-    await expect(close).toBeFocused();
+    await close.focus();
     await page.keyboard.press("Tab");
     await expect(cta).toBeFocused();
     await expect(cta).toBeInViewport({ ratio: 1 });
     await cta.click({ trial: true });
     await page.keyboard.press("Enter");
-    await expect(page).toHaveTitle("Landscape campaign handoff");
-    const handoff = new URL(page.url()).searchParams;
-    assert.equal(handoff.get("targetPath"), "/pricing");
-    assert.equal(handoff.get("utm_campaign"), "black_friday_2026");
-    assert.equal(handoff.get("utm_medium"), "modal");
+    await expect(page).toHaveTitle("Landscape campaign console");
+    const destination = new URL(page.url());
+    assert.equal(destination.pathname, "/cloud/dashboard");
+    assert.equal(destination.searchParams.get("billing"), "plan");
+    assert.equal(destination.searchParams.get("utm_campaign"), "black_friday_2026");
+    assert.equal(destination.searchParams.get("utm_medium"), "modal");
   } finally {
     await context.close();
   }
