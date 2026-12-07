@@ -5,8 +5,11 @@ import { StandaloneSlotsContext } from "../StandaloneSlotsContext";
 import { useWorkspaceChrome } from "../runtime/WorkspaceChromeContext";
 import { useDesktopChrome } from "@/shell/host";
 import { WorkspaceResourceActions } from "../WorkspaceResourceActions";
+import { GitHubLink } from "../billing/GitHubLink";
+import { CommunityLink } from "../runtime/CommunityLink";
 import { CreativeNavigation, type CreativeNavigationProps } from "./CreativeNavigation";
 import { WorkspaceSearch } from "./WorkspaceSearch";
+import { WorkspaceHeaderBrand } from "./WorkspaceHeaderBrand";
 import type { SettingsSection } from "./workspacePageRouting";
 
 export function ApplicationHeader({
@@ -73,7 +76,12 @@ export function ApplicationHeader({
   }
 
   return (
-    <header ref={header} className="om-app-header">
+    <header
+      ref={header}
+      className="om-app-header"
+      data-od-header-variant={shellSlots ? "account-menu" : undefined}
+    >
+      {shellSlots && <WorkspaceHeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
       {shellSlots && <div data-od-header-slot="brand" />}
       {HeaderBrand && <HeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
       <CreativeNavigation
@@ -83,6 +91,12 @@ export function ApplicationHeader({
       />
       <div className="om-app-header-actions">
         {!compactActions && workspaceActions()}
+        {shellSlots && (
+          <div className="om-app-header-links">
+            <CommunityLink />
+            <GitHubLink />
+          </div>
+        )}
         {shellSlots && <div data-od-header-slot="actions" />}
         {HeaderActions && (
           <HeaderActions

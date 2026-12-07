@@ -96,6 +96,11 @@ it.each([
 
     const navigation = container.querySelector<HTMLElement>('nav[aria-label="Creative studio"]');
     expect(navigation).not.toBeNull();
+    const header = container.querySelector(".om-app-header")!;
+    expect(header.getAttribute("data-od-header-variant")).toBe(mounted ? "account-menu" : null);
+    expect(header.querySelectorAll(".om-app-brand")).toHaveLength(1);
+    expect(header.querySelector('[aria-label="Join OpenMotion on Discord"]')).not.toBeNull();
+    expect(header.querySelector('[aria-label="OpenMotion on GitHub"]')).not.toBeNull();
     expect(
       [...container.querySelectorAll("header [data-od-header-slot]")].map((slot) =>
         slot.getAttribute("data-od-header-slot"),

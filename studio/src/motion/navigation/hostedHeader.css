@@ -1,8 +1,155 @@
+.om-app-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--od-space-8);
+  flex: 0 0 auto;
+}
+.om-app-brand .motion-brand-lockup {
+  height: var(--od-space-16);
+}
+@container (width > 700px) {
+  .om-app-brand .motion-brand-lockup {
+    width: 104px;
+    height: auto;
+  }
+}
+.om-app-header-links {
+  display: flex;
+  align-items: center;
+  gap: var(--od-space-8);
+}
+.om-account-trigger .om-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--od-radius-step-9);
+}
+[data-motion-studio] .om-app-header .motion-github-link {
+  height: 30px;
+  min-height: 30px;
+  border: 1px solid color-mix(in srgb, var(--od-black-friday-ink-light) 18%, transparent);
+  border-radius: var(--od-radius-step-9) !important;
+  background: transparent;
+  color: color-mix(in srgb, var(--od-black-friday-ink-light) 72%, transparent);
+  box-sizing: border-box;
+  transition:
+    background var(--od-duration-fast) var(--od-ease-out),
+    border-color var(--od-duration-fast) var(--od-ease-out),
+    color var(--od-duration-fast) var(--od-ease-out);
+}
+[data-motion-studio] .om-app-header .motion-github-link > svg {
+  color: currentColor;
+  transition: color var(--od-duration-fast) var(--od-ease-out);
+}
+[data-motion-studio] .om-app-header .motion-github-link:is(:hover, :focus-visible) {
+  background: var(--od-header-pill-hover-bg);
+  border-color: color-mix(in srgb, var(--od-black-friday-ink-light) 34%, transparent);
+  color: var(--od-black-friday-ink-light);
+}
+[data-motion-studio] .om-app-header .om-nav-item.om-account-trigger {
+  min-height: 30px;
+  border-radius: var(--od-radius-step-9) !important;
+}
+[data-motion-studio] .om-app-header .om-account-trigger .om-avatar {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--od-radius-step-9) !important;
+  box-sizing: border-box;
+  transition:
+    background var(--od-duration-fast) var(--od-ease-out),
+    border-color var(--od-duration-fast) var(--od-ease-out),
+    color var(--od-duration-fast) var(--od-ease-out);
+}
+[data-motion-studio] .om-app-header .om-account-trigger .om-default-avatar-icon {
+  color: currentColor;
+}
+/* Silent OpenDesign sign-in in progress: the shared skeleton fills the avatar slot until the page navigates. */
+[data-motion-studio] .om-app-header .om-account-trigger .om-avatar-skeleton {
+  width: 100%;
+  height: 100%;
+}
+[data-motion-studio] .om-app-header .om-account-trigger .om-default-avatar-icon-solid {
+  display: none;
+}
+[data-motion-studio]
+  .om-app-header
+  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
+  .om-avatar {
+  background: var(--od-header-pill-hover-bg);
+  border-color: color-mix(in srgb, var(--od-black-friday-ink-light) 34%, transparent);
+  color: var(--od-black-friday-ink-light);
+}
+[data-motion-studio]
+  .om-app-header
+  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
+  .om-default-avatar-icon-outline {
+  display: none;
+}
+[data-motion-studio]
+  .om-app-header
+  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
+  .om-default-avatar-icon-solid {
+  display: block;
+}
+[data-motion-studio][data-theme="light"] .om-app-header .motion-github-link {
+  border-color: var(--color-border-input);
+  color: var(--od-dim);
+}
+[data-motion-studio][data-theme="light"]
+  .om-app-header
+  .motion-github-link:is(:hover, :focus-visible),
+[data-motion-studio][data-theme="light"]
+  .om-app-header
+  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
+  .om-avatar {
+  background: var(--color-hover);
+  border-color: var(--od-border-strong);
+  color: var(--od-strong);
+}
+.om-account-menu {
+  width: 258px;
+  max-width: calc(100vw - 24px);
+}
+/* Signed in: a round avatar framed by the remaining-credits ring, with no tile behind it in any state. */
+[data-motion-studio] .om-app-header .om-account-trigger .om-avatar[data-round],
+[data-motion-studio]
+  .om-app-header
+  .om-account-trigger:is(:hover, :focus-visible, [aria-expanded="true"])
+  .om-avatar[data-round] {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50% !important;
+  background: transparent;
+}
+[data-motion-studio] .om-app-header .om-nav-item.om-account-trigger:has(.om-avatar[data-round]) {
+  border-radius: 50% !important;
+}
+@media (max-width: 680px) {
+  .om-app-header-links a span {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .om-app-header-links {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  [data-motion-studio] .om-app-header .om-app-brand {
+    padding-inline: var(--od-space-4);
+  }
+}
 .om-app-header [data-od-header-slot]:empty {
   display: none;
 }
+.om-app-header[data-od-header-variant="account-menu"] > [data-od-header-slot="brand"] .od-brand {
+  display: none;
+}
 @media (max-width: 560px) {
-  .om-app-header:has(> [data-od-header-slot="brand"]:not(:empty)) {
+  .om-app-header:has(> [data-od-header-slot="brand"]:not(:empty)):not(
+      :has(.od-motion-header-controls)
+    ) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-content: center;
