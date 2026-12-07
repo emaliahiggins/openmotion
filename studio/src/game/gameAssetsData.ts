@@ -58,7 +58,7 @@ export const settingLabels: Record<GameSetting, string> = {
 // Option artwork generated for OpenMotion (one consistent set for genres, styles and settings).
 const optionArt = import.meta.glob(["./art/genre-*.webp", "!./art/genre-figure-*.webp"], {
   eager: true,
-  query: "?url",
+  query: "?url&no-inline",
   import: "default",
 }) as Record<string, string>;
 const art = (name: string) => optionArt[`./art/${name}.webp`] ?? null;

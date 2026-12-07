@@ -90,7 +90,7 @@ const folder = (path: string) => path.split("/").slice(-2, -1)[0];
 // copied into OpenMotion; covers are frames from the creators' own posts, credited on each card.
 const communityCovers = import.meta.glob("./community/*.jpg", {
   eager: true,
-  query: "?url",
+  query: "?url&no-inline",
   import: "default",
 }) as Record<string, string>;
 const curatedZh: Record<string, readonly string[] | undefined> = curatedChineseCopy;
@@ -371,7 +371,7 @@ const optionArt = import.meta.glob(
   ["./art/genre-figure-*.webp", "./art/setting-*.webp", "./art/style-*.webp"],
   {
     eager: true,
-    query: "?url",
+    query: "?url&no-inline",
     import: "default",
   },
 ) as Record<string, string>;

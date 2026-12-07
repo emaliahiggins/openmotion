@@ -1,4 +1,4 @@
-import castleValleyPoster from "./community/omw-castle-valley.jpg";
+import castleValleyPoster from "./community/omw-castle-valley.jpg?no-inline";
 import {
   FABLE_5_2_HUB_ID,
   MODEL_HUB_LATEST_MODELS,
