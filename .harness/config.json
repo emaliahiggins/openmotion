@@ -133,6 +133,11 @@
     "agentsDocs": {},
     "extra": [
       {
+        "id": "ssr-browser-globals",
+        "run": "node --test tests/ssr-browser-globals.test.mjs && node scripts/boundary/ssr-browser-globals.mjs \"$HARNESS_BASE_REF\"",
+        "quick": true
+      },
+      {
         "id": "agent-hooks",
         "run": "od-harness init --check",
         "when": [

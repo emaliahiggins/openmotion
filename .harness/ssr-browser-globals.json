@@ -1,0 +1,7 @@
+[
+  {
+    "file": "studio/src/components/editor/manualEditingAvailability.ts",
+    "initializer": "typeof window !== \"undefined\"\n    ? ((window as Window & { __HF_STUDIO_ENV__?: StudioFeatureFlagEnv }).__HF_STUDIO_ENV__ ?? {})\n    : {}",
+    "reason": "The existing Studio environment override checks typeof window before reading it and uses an empty object on the server."
+  }
+]
