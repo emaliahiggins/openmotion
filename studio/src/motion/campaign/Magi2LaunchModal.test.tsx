@@ -463,7 +463,7 @@ describe("Magi2LaunchModal runtime behavior", () => {
     expect(document.querySelector('[data-testid="magi2-launch-modal"]')).toBeNull();
   });
 
-  it("manages dialog focus on open, closes on Escape, and restores prior focus via useDialogBehavior", () => {
+  it("waits for the dialog to become visible before taking focus and restores focus after Escape", () => {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.textContent = "Trigger";
@@ -477,7 +477,17 @@ describe("Magi2LaunchModal runtime behavior", () => {
       const backdrop = document.querySelector<HTMLElement>(
         '[data-testid="magi2-launch-modal-backdrop"]',
       )!;
-      expect(backdrop.contains(document.activeElement)).toBe(true);
+      backdrop.style.visibility = "hidden";
+      act(() => vi.advanceTimersByTime(40));
+      expect(backdrop.dataset.open).toBe("false");
+      expect(document.activeElement).toBe(trigger);
+
+      backdrop.style.visibility = "visible";
+      act(() => vi.advanceTimersByTime(20));
+      expect(backdrop.dataset.open).toBe("true");
+      expect(document.activeElement).toBe(
+        backdrop.querySelector('[data-testid="magi2-launch-modal-close"]'),
+      );
 
       act(() => {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
