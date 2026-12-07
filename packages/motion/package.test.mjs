@@ -22,6 +22,11 @@ import { inventoryProblems } from "../../scripts/boundary/inventory.ts";
 import { assertBuiltCssScope } from "./check-built-css.mjs";
 import { assertNoBundledReact } from "./check-bundled-react.mjs";
 import { assertHostedFontOutput, hostedFontFiles } from "./check-hosted-fonts.mjs";
+import {
+  hostedFontNotice,
+  hostedFontStyles,
+  readHostedFonts,
+} from "../design-system/hosted-fonts.mjs";
 import tokens from "../design-system/tokens.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
 
@@ -395,16 +400,7 @@ function checkRemote(
     "remoteEntry.js":
       'export { usedShared } from "./assets/_virtual_mf-localSharedImportMap-test.js";',
     "assets/_virtual_mf-localSharedImportMap-test.js": changeMap(sharedMap),
-    "assets/probe.css": `/*!
-Copyright © 2017 IBM Corp.
-SIL OPEN FONT LICENSE Version 1.1
-Copyright 2022 The Instrument Serif Project Authors
-SIL OPEN FONT LICENSE Version 1.1
-*/
-[data-od-product="motion"] {
-  --om-hosted-font-mono: "OpenMotion IBM Plex Mono";
-  --om-hosted-font-display: "OpenMotion Instrument Serif";
-}`,
+    "assets/probe.css": hostedFontNotice() + hostedFontStyles(readHostedFonts().aliases),
     "assets/hosts-fonts.js": `export const fonts = ${JSON.stringify(hostedFontFiles)};`,
     ...Object.fromEntries(hostedFontFiles.map((font) => [`assets/${font}`, "fixture"])),
     ...files,

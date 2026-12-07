@@ -34,9 +34,9 @@ afterEach(() => {
 it("registers the hosted families for the lifetime of the mount", async () => {
   const handle = await mount(document.createElement("div"), context);
   expect([...faces].map(({ family, descriptors }) => [family, descriptors])).toEqual([
-    ["OpenMotion IBM Plex Mono", { display: "swap" }],
-    ["OpenMotion Instrument Serif", { display: "swap" }],
-    ["OpenMotion Instrument Serif", { display: "swap", style: "italic" }],
+    ["OpenMotion IBM Plex Mono", { display: "swap", style: "normal", weight: "400" }],
+    ["OpenMotion Instrument Serif", { display: "swap", style: "normal", weight: "400" }],
+    ["OpenMotion Instrument Serif", { display: "swap", style: "italic", weight: "400" }],
   ]);
   await handle.unmount();
   expect(faces.size).toBe(0);

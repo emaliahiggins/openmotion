@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
+import { hostedFontNotice, readHostedFonts } from "../design-system/hosted-fonts.mjs";
 
-export const hostedFontFiles = [
-  "IBMPlexMono-Regular.woff2",
-  "instrument-serif-latin-400-normal.woff2",
-  "instrument-serif-latin-400-italic.woff2",
-];
+const { aliases, faces } = readHostedFonts();
+export const hostedFontFiles = faces.map(({ asset }) => asset);
 
 export function assertHostedFontOutput(files, readOutput) {
   const scripts = files.filter((file) => file.endsWith(".js")).map(readOutput);
@@ -25,10 +23,13 @@ export function assertHostedFontOutput(files, readOutput) {
     .filter((file) => file.endsWith(".css"))
     .map(readOutput)
     .join("\n");
-  assert.match(css, /--om-hosted-font-mono:\s*"OpenMotion IBM Plex Mono"/u);
-  assert.match(css, /--om-hosted-font-display:\s*"OpenMotion Instrument Serif"/u);
+  const compact = css.replace(/\s+/gu, "");
+  for (const { variable, stack } of aliases) {
+    assert.ok(
+      compact.includes(`${variable}:${stack}`.replace(/\s+/gu, "")),
+      `missing stack for ${variable}`,
+    );
+  }
   assert.doesNotMatch(css, /var\(--(?:od|motion)-font-(?:mono|campaign-display)\b/u);
-  assert.match(css, /Copyright © 2017 IBM Corp\./u);
-  assert.match(css, /Copyright 2022 The Instrument Serif Project Authors/u);
-  assert.equal([...css.matchAll(/SIL OPEN FONT LICENSE Version 1\.1/gu)].length, 2);
+  assert.ok(css.includes(hostedFontNotice().trim()), "missing hosted font licenses");
 }

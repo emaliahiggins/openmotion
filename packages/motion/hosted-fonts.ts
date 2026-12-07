@@ -1,19 +1,21 @@
-import { readFileSync } from "node:fs";
 import type { CSSOptions, Plugin } from "vite";
+import { hostedFontNotice, hostedFontRoles } from "../design-system/hosted-fonts.mjs";
 
 type PostcssOptions = Exclude<NonNullable<CSSOptions["postcss"]>, string>;
 type PostcssPlugin = NonNullable<PostcssOptions["plugins"]>[number];
+
+const fontVariables = hostedFontRoles.map(({ token, variable }) => ({
+  source: new RegExp(`var\\(--(?:od|motion)-${token}(?=[,)])`, "gu"),
+  target: `var(${variable}`,
+}));
 
 export const hostedFontTokens = {
   postcssPlugin: "motion:hosted-font-tokens",
   OnceExit(root) {
     root.walkDecls((declaration) => {
-      declaration.value = declaration.value
-        .replaceAll(/var\(--(?:od|motion)-font-mono(?=[,)])/gu, "var(--om-hosted-font-mono")
-        .replaceAll(
-          /var\(--(?:od|motion)-font-campaign-display(?=[,)])/gu,
-          "var(--om-hosted-font-display",
-        );
+      for (const { source, target } of fontVariables) {
+        declaration.value = declaration.value.replaceAll(source, target);
+      }
     });
   },
 } satisfies PostcssPlugin;
@@ -23,14 +25,12 @@ export function hostedFontLicenses(): Plugin {
     name: "motion:hosted-font-licenses",
     enforce: "post",
     generateBundle(_options, bundle) {
-      const licenses = ["IBM-Plex-Mono-OFL.txt", "Instrument-Serif-OFL.txt"].map((name) =>
-        readFileSync(new URL(`../design-system/fonts/${name}`, import.meta.url), "utf8").trim(),
-      );
+      const notice = hostedFontNotice();
       for (const asset of Object.values(bundle)) {
         if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
         const css = asset.source.toString();
-        if (css.includes("OpenMotion Instrument Serif")) {
-          asset.source = `/*!\n${licenses.join("\n\n")}\n*/\n${css}`;
+        if (hostedFontRoles.every(({ variable }) => css.includes(`${variable}:`))) {
+          asset.source = notice + css;
         }
       }
     },

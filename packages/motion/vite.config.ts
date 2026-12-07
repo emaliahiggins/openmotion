@@ -6,6 +6,7 @@ import ts from "typescript-5";
 import { defineConfig, type Plugin } from "vite";
 import { motionPackageGraph } from "../../scripts/boundary/motion-package-graph.ts";
 import { createStudioBrowserConfig } from "../../studio/vite.config.ts";
+import { hostedFontsPlugin } from "../design-system/hosted-fonts.mjs";
 import { hostedFontLicenses, hostedFontTokens } from "./hosted-fonts.ts";
 import pkg from "./package.json" with { type: "json" };
 import { startupManifest } from "./startup.ts";
@@ -89,6 +90,7 @@ export default defineConfig({
   plugins: [
     ...shared.plugins,
     emitImportedMedia(),
+    hostedFontsPlugin(),
     hostedFontLicenses(),
     esmExternalRequirePlugin({ external: peers }),
     packageEntry(),
