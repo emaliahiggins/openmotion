@@ -36,7 +36,7 @@
     border-color var(--od-duration-fast) var(--od-ease-out),
     color var(--od-duration-fast) var(--od-ease-out);
 }
-[data-motion-studio] .om-app-header .motion-github-link > svg {
+[data-motion-studio] .om-app-header .om-app-header-links .motion-github-link > svg {
   color: currentColor;
   transition: color var(--od-duration-fast) var(--od-ease-out);
 }
@@ -143,7 +143,9 @@
 .om-app-header [data-od-header-slot]:empty {
   display: none;
 }
-.om-app-header[data-od-header-variant="account-menu"] > [data-od-header-slot="brand"] .od-brand {
+.om-app-header[data-od-header-variant="account-menu"] > [data-od-header-slot="brand"] .od-brand,
+.om-app-header[data-od-header-variant="account-menu"]
+  > [data-od-header-slot="brand"]:has(.od-brand):not(:has(select)) {
   display: none;
 }
 @media (max-width: 560px) {

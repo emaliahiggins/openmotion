@@ -2,17 +2,27 @@ import { Tooltip } from "../../components/ui/Tooltip";
 import { useEffect, useState } from "react";
 import { GitHubMark } from "../../../../packages/design-system/react/GitHubMark";
 import { useI18n } from "@/shell/i18n";
-import { GITHUB_REPOSITORY, readRepositoryStars } from "../runtime/githubRepository";
+import {
+  createRepositoryStarsReader,
+  GITHUB_REPOSITORY,
+  readRepositoryStars,
+} from "../runtime/githubRepository";
 import styles from "./GitHubLink.module.css";
 
-export function GitHubLink({ className = "" }: { className?: string } = {}) {
+const readSessionStars = createRepositoryStarsReader(false);
+
+export function GitHubLink({
+  className = "",
+  hosted = false,
+}: { className?: string; hosted?: boolean } = {}) {
   const { t, formatNumber } = useI18n();
+  const readStars = hosted ? readSessionStars : readRepositoryStars;
   const [stars, setStars] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;
     const refresh = () => {
       if (document.visibilityState === "hidden") return;
-      void readRepositoryStars().then((value) => {
+      void readStars().then((value) => {
         if (!cancelled && value !== null) setStars(value);
       });
     };
@@ -24,7 +34,7 @@ export function GitHubLink({ className = "" }: { className?: string } = {}) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, []);
+  }, [readStars]);
   const count =
     stars === null
       ? "10K"

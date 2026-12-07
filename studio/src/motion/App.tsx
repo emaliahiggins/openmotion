@@ -8,7 +8,7 @@ import { MotionApp } from "./MotionApp";
 import { MotionShellProvider } from "./MotionShellProvider";
 import { createStudioLoad, StudioLoadContext } from "./pageViews";
 import { MotionAppShell } from "./runtime/MotionAppShell";
-import { I18nProvider } from "@/shell/i18n";
+import { ensureLocaleLoaded, I18nProvider, isLocale } from "@/shell/i18n";
 import { tracker } from "@/shell/tracking";
 import { setCampaignsEnabled } from "./campaign";
 import { connectWorkspaceRouter, createAppRouter } from "./router/createAppRouter";
@@ -86,7 +86,9 @@ export function mount(
       }
     })());
   }
-  const ready = storage.ready
+  const localeReady =
+    !standalone && isLocale(ctx.locale) ? ensureLocaleLoaded(ctx.locale) : undefined;
+  const ready = Promise.all([storage.ready, localeReady])
     .then(() => {
       if (unmounting || !storage.isCurrent()) return;
       standalone?.beforeRender?.();

@@ -4,6 +4,7 @@ import "../styles/theme.css";
 import "../styles/workspace.css";
 import "../../../../packages/design-system/studio-shell.css";
 import "../styles/application.css";
+import "../navigation/hostedHeader.css";
 import { lazy, useEffect, type ReactNode } from "react";
 import { StudioErrorBoundary } from "../../components/StudioErrorBoundary";
 import { readStudioUiPreferences } from "../../utils/studioUiPreferences";

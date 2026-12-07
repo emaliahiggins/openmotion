@@ -1,3 +1,4 @@
+import { safeLocalStorage } from "../../utils/safeStorage";
 import type { GalleryTemplate } from "../../../../shared/catalog";
 export const GITHUB_REPOSITORY = "https://github.com/nexu-io/openmotion";
 export const repositorySupportLinks = [
@@ -18,14 +19,15 @@ export function templateRepositoryUrl(template: GalleryTemplate): string {
 }
 
 /** One public request shared by both headers; persisted successes survive reloads. */
-export function createRepositoryStarsReader() {
+export function createRepositoryStarsReader(persist = true) {
   let cached: StarsCache | undefined;
   let pending: Promise<number | null> | undefined;
   let retryAt = 0;
   return function readStars(): Promise<number | null> {
-    if (!cached) {
+    const storage = persist ? safeLocalStorage() : null;
+    if (!cached && storage) {
       try {
-        const value = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null") as StarsCache | null;
+        const value = JSON.parse(storage.getItem(CACHE_KEY) ?? "null") as StarsCache | null;
         if (
           value &&
           Number.isSafeInteger(value.count) &&
@@ -53,7 +55,7 @@ export function createRepositoryStarsReader() {
         if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid star count");
         cached = { count, at: Date.now() };
         try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify(cached));
+          storage?.setItem(CACHE_KEY, JSON.stringify(cached));
         } catch {
           /* Memory cache remains available. */
         }

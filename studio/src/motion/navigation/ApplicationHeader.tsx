@@ -1,4 +1,3 @@
-import "./hostedHeader.css";
 import { useContext, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ExploreCommunity } from "../../../../shared/studio-catalog";
 import { StandaloneSlotsContext } from "../StandaloneSlotsContext";
@@ -38,6 +37,7 @@ export function ApplicationHeader({
   const header = useRef<HTMLElement>(null);
   const { headerBrand: HeaderBrand, headerActions: HeaderActions } =
     useContext(StandaloneSlotsContext);
+  const hosted = shellSlots && !HeaderBrand && !HeaderActions;
   const desktopChrome = useDesktopChrome(Boolean(HeaderActions));
   const [compactActions, setCompactActions] = useState(false);
   const desktopInsetTotal = desktopChrome ? desktopChrome.insetLeft + desktopChrome.insetRight : 0;
@@ -79,10 +79,10 @@ export function ApplicationHeader({
     <header
       ref={header}
       className="om-app-header"
-      data-od-header-variant={shellSlots ? "account-menu" : undefined}
+      data-od-header-variant={hosted ? "account-menu" : undefined}
     >
-      {shellSlots && <WorkspaceHeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
-      {shellSlots && <div data-od-header-slot="brand" />}
+      {hosted && <WorkspaceHeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
+      {hosted && <div data-od-header-slot="brand" />}
       {HeaderBrand && <HeaderBrand atExploreHome={atExploreHome} openHome={openHome} />}
       <CreativeNavigation
         {...navigation}
@@ -91,13 +91,13 @@ export function ApplicationHeader({
       />
       <div className="om-app-header-actions">
         {!compactActions && workspaceActions()}
-        {shellSlots && (
+        {hosted && (
           <div className="om-app-header-links">
             <CommunityLink />
-            <GitHubLink />
+            <GitHubLink hosted />
           </div>
         )}
-        {shellSlots && <div data-od-header-slot="actions" />}
+        {hosted && <div data-od-header-slot="actions" />}
         {HeaderActions && (
           <HeaderActions
             settings={settings}
