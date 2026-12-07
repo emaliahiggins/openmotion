@@ -63,11 +63,21 @@ async function verifyCampaign(signedIn) {
     await context.route("https://open-design.ai/pricing/**", (route) =>
       route.fulfill({ contentType: "text/html", body: "<title>Pricing</title>" }),
     );
-    const href = new URL(await heroClaim.getAttribute("href"));
+    await page.evaluate(() => {
+      window.addEventListener(
+        "auxclick",
+        (event) => {
+          const link = event.target.closest("a");
+          if (link) document.documentElement.dataset.clickedOfferHref = link.href;
+        },
+        { once: true },
+      );
+    });
     const [pricing] = await Promise.all([
       context.waitForEvent("page"),
       heroClaim.click({ button: "middle" }),
     ]);
+    const href = new URL(await page.locator("html").getAttribute("data-clicked-offer-href"));
     await expect(pricing).toHaveURL(
       (url) =>
         url.pathname === href.pathname &&
