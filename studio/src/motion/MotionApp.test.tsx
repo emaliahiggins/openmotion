@@ -1270,116 +1270,164 @@ it("shows the desktop guide on narrow mobile viewports when opening an editor ro
   }
 });
 
-it("shows a localized sign-in gate without generic failure or English auth errors when opening a cloud project while logged out (OPEND-5719)", async () => {
-  window.sessionStorage.clear();
-  const projectUuid = "96d90a40-7393-4041-8aa0-4752f676fadc";
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => {
-      if (
-        String(url).includes("/preview/open") ||
-        String(url).includes("/projects") ||
-        String(url).includes("/project/status") ||
-        String(url).includes("/account/summary")
-      ) {
-        return Response.json(
-          {
-            error: "Authentication required",
-            code: "UNAUTHORIZED",
-            errorCode: "auth_required",
-            sessionExpired: false,
-          },
-          { status: 401 },
-        );
-      }
-      return Response.json({});
-    }),
-  );
-  setCachedCloudDisklessMode(true);
-  history.replaceState(null, "", `/editor/${projectUuid}?source=codex`);
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  try {
-    await act(async () =>
-      root.render(
-        <I18nProvider initialLocale="zh-CN">
-          <LegacyStudioSlots>
-            <MotionApp />
-          </LegacyStudioSlots>
-        </I18nProvider>,
-      ),
-    );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
-
-    const authGate = container.querySelector('[data-testid="project-auth-required"]');
-    expect(authGate).not.toBeNull();
-    expect(authGate?.textContent).toContain("登录后打开此项目");
-    expect(authGate?.textContent).toContain("使用 OpenDesign 登录");
-    expect(container.textContent).not.toContain("无法打开项目");
-    expect(container.textContent).not.toContain("Authentication required");
-    // Must not also pop up a duplicate top AuthRecoveryNotice alert bar for the same 401.
-    expect(container.querySelector(".om-auth-recovery-banner")).toBeNull();
-    expect(container.querySelector("[data-viewer-project]")).toBeNull();
-  } finally {
-    act(() => root.unmount());
-    container.remove();
-    history.replaceState(null, "", "/");
-    setCachedCloudDisklessMode(null);
+it.each([
+  { sessionExpired: false, heading: "登录后打开此项目", action: "使用 OpenDesign 登录" },
+  { sessionExpired: true, heading: "重新登录后打开此项目", action: "重新登录" },
+])(
+  "shows localized sign-in recovery when opening a cloud project (expired: $sessionExpired)",
+  async ({ sessionExpired, heading, action }) => {
     window.sessionStorage.clear();
-  }
-});
-
-it("shows localized workspace-mismatch guidance when an authenticated user opens a project from another workspace (OPEND-5719)", async () => {
-  const projectUuid = "96d90a40-7393-4041-8aa0-4752f676fadc";
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => {
-      if (String(url).includes("/preview/open")) {
-        return Response.json(
-          { error: `Project ${projectUuid} was not found in this workspace.`, code: "NOT_FOUND" },
-          { status: 404 },
-        );
-      }
-      if (String(url).endsWith("/projects")) {
-        return Response.json({ activeId: id, projects: [{ id, title: "Other" }], sessions: [] });
-      }
-      return Response.json({ projectId: id, revision: "r1" });
-    }),
-  );
-  setCachedCloudDisklessMode(true);
-  history.replaceState(null, "", `/editor/${projectUuid}`);
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  try {
-    await act(async () =>
-      root.render(
-        <I18nProvider initialLocale="zh-CN">
-          <LegacyStudioSlots>
-            <MotionApp />
-          </LegacyStudioSlots>
-        </I18nProvider>,
-      ),
+    const projectUuid = "96d90a40-7393-4041-8aa0-4752f676fadc";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (
+          String(url).includes("/preview/open") ||
+          String(url).includes("/projects") ||
+          String(url).includes("/project/status") ||
+          String(url).includes("/account/summary")
+        ) {
+          return Response.json(
+            {
+              error: "Authentication required",
+              code: "UNAUTHORIZED",
+              errorCode: "auth_required",
+              sessionExpired,
+            },
+            { status: 401 },
+          );
+        }
+        return Response.json({});
+      }),
     );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
+    setCachedCloudDisklessMode(true);
+    history.replaceState(null, "", `/editor/${projectUuid}?source=codex`);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(
+          <I18nProvider initialLocale="zh-CN">
+            <LegacyStudioSlots>
+              <MotionApp />
+            </LegacyStudioSlots>
+          </I18nProvider>,
+        ),
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
 
-    const notFound = container.querySelector('[data-testid="project-workspace-not-found"]');
-    expect(notFound).not.toBeNull();
-    expect(notFound?.textContent).toContain("当前工作空间中未找到该项目");
-    expect(notFound?.textContent).toContain("账户设置");
-    expect(container.textContent).not.toContain("was not found in this workspace");
-  } finally {
-    act(() => root.unmount());
-    container.remove();
-    history.replaceState(null, "", "/");
-    setCachedCloudDisklessMode(null);
-  }
-});
+      const authGate = container.querySelector('[data-testid="project-auth-required"]');
+      expect(authGate).not.toBeNull();
+      expect(authGate?.querySelector("h1")?.textContent).toBe(heading);
+      expect(authGate?.querySelector("button")?.textContent).toContain(action);
+      expect(container.textContent).not.toContain("无法打开项目");
+      expect(container.textContent).not.toContain("Authentication required");
+      // Must not also pop up a duplicate top AuthRecoveryNotice alert bar for the same 401.
+      expect(container.querySelector(".om-auth-recovery-banner")).toBeNull();
+      expect(container.querySelector("[data-viewer-project]")).toBeNull();
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      history.replaceState(null, "", "/");
+      setCachedCloudDisklessMode(null);
+      window.sessionStorage.clear();
+    }
+  },
+);
+
+it.each([
+  {
+    status: 404,
+    code: "NOT_FOUND",
+    error: "Project was not found in this workspace.",
+    heading: "当前工作空间中未找到该项目",
+    action: "账户设置",
+  },
+  {
+    status: 403,
+    code: "WORKSPACE_FORBIDDEN",
+    error: "No active workspace membership found.",
+    heading: "你没有权限打开此项目",
+    action: "重试",
+  },
+  {
+    status: 403,
+    code: "INSUFFICIENT_SCOPE",
+    error: "Missing required scope 'projects:read'",
+    heading: "你没有权限打开此项目",
+    action: "重试",
+  },
+  {
+    status: 403,
+    code: "FORBIDDEN",
+    error: "Cross-origin cookie mutation blocked (CSRF Origin check failed)",
+    heading: "无法打开项目",
+    action: "重试",
+  },
+  {
+    status: 500,
+    code: "INTERNAL_ERROR",
+    error: "Preview storage could not be reached",
+    heading: "无法打开项目",
+    action: "重试",
+  },
+])(
+  "shows localized project-open recovery for HTTP $status $code",
+  async ({ status, code, error, heading, action }) => {
+    const projectUuid = "96d90a40-7393-4041-8aa0-4752f676fadc";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).includes("/preview/open")) {
+          return Response.json({ error, code }, { status });
+        }
+        if (String(url).endsWith("/projects")) {
+          return Response.json({ activeId: id, projects: [{ id, title: "Other" }], sessions: [] });
+        }
+        return Response.json({ projectId: id, revision: "r1" });
+      }),
+    );
+    setCachedCloudDisklessMode(true);
+    history.replaceState(null, "", `/editor/${projectUuid}`);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(
+          <I18nProvider initialLocale="zh-CN">
+            <LegacyStudioSlots>
+              <MotionApp />
+            </LegacyStudioSlots>
+          </I18nProvider>,
+        ),
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+
+      const recovery = container.querySelector(".motion-project-surface .om-recovery-screen");
+      expect(recovery?.querySelector("h1")?.textContent).toBe(heading);
+      expect(recovery?.textContent).toContain(action);
+      expect(container.textContent).not.toContain(error);
+      expect(container.querySelector("[data-viewer-project]")).toBeNull();
+      if (status === 403) {
+        const details = recovery?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]');
+        expect(details).not.toBeNull();
+        act(() => details?.click());
+        expect(recovery?.querySelector("pre")?.textContent).toBe(error);
+      }
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      history.replaceState(null, "", "/");
+      setCachedCloudDisklessMode(null);
+    }
+  },
+);
 
 it("preserves auth_unavailable recovery banner and retry UI when /preview/open returns 503 AUTH_UNAVAILABLE", async () => {
   const projectUuid = "96d90a40-7393-4041-8aa0-4752f676fadc";

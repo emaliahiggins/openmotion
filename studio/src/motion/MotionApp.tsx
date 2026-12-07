@@ -32,6 +32,7 @@ const noPendingSaves = async () => {};
 function classifyRouteError(err: unknown): MotionRouteError {
   const apiErr = err as Error & {
     status?: number;
+    code?: string;
     authRecovery?: MotionAuthFailure;
   };
   const message = apiErr?.message || "Workspace connection failed";
@@ -43,6 +44,14 @@ function classifyRouteError(err: unknown): MotionRouteError {
   }
   if (apiErr?.status === 404 && /not found in this workspace/i.test(message)) {
     return { kind: "workspace_not_found" };
+  }
+  if (
+    apiErr?.status === 403 &&
+    (apiErr.code === "WORKSPACE_FORBIDDEN" ||
+      apiErr.code === "INSUFFICIENT_SCOPE" ||
+      apiErr.code === "PROJECT_GRANT_REQUIRED")
+  ) {
+    return { kind: "forbidden", message };
   }
   return { kind: "generic", message };
 }
