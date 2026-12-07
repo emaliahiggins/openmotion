@@ -24,7 +24,7 @@ vi.mock("../useMediaCatalog", () => ({
 vi.mock("../ExploreTemplates", () => ({
   ExploreActionLabel: () => null,
   ExploreTemplateCard: () => null,
-  TemplatePromptAction: () => null,
+  TemplateSpotlight: () => null,
   useExploreTemplates: () => ({ pages: [], loading: false, error: null, retry: () => {} }),
   useExploreTemplateShelf: () => ({
     items: [],

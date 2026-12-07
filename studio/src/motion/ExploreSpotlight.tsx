@@ -167,6 +167,7 @@ export function ExploreSpotlight({
   onOpenBlackFriday,
   onModelHub,
   onStartScenario,
+  onFirstPosterPaint,
 }: {
   active: boolean;
   onNavigate: (target: StudioDestination, prompt: string) => void;
@@ -175,6 +176,7 @@ export function ExploreSpotlight({
   onOpenBlackFriday: (trigger: HTMLButtonElement) => void;
   onModelHub: (id: string) => void;
   onStartScenario?: (id: ScenarioId) => void;
+  onFirstPosterPaint: () => void;
 }) {
   const { t } = useI18n();
   const designStudioEnabled = useCloudFeatureEnabled("designStudio");
@@ -188,6 +190,8 @@ export function ExploreSpotlight({
   const root = useRef<HTMLElement>(null);
   const [index, setIndex] = useState(0);
   const activeIndex = index % visibleSlides.length;
+  const [posterSettled, setPosterSettled] = useState(!visibleSlides[0]?.poster);
+  const [firstPosterPainted, setFirstPosterPainted] = useState(false);
   const [paused, setPaused] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -200,7 +204,20 @@ export function ExploreSpotlight({
   const [saveData, setSaveData] = useState(Boolean(connection?.saveData));
   const [manualPlayback, setManualPlayback] = useState(false);
   const clock = useRef({ index: 0, remaining: slideDuration });
-  const playing = active && visible && !paused && !readingSlide && !manualPlayback;
+  const playing =
+    active && visible && firstPosterPainted && !paused && !readingSlide && !manualPlayback;
+
+  useEffect(() => {
+    if (!active || !posterSettled || firstPosterPainted) return;
+    // Let the first poster (or its error fallback) paint before starting other media.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        setFirstPosterPainted(true);
+        onFirstPosterPaint();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, firstPosterPainted, onFirstPosterPaint, posterSettled]);
 
   useEffect(() => {
     const change = () => setSaveData(Boolean(connection?.saveData));
@@ -296,7 +313,11 @@ export function ExploreSpotlight({
           >
             <div className="om-feature-art" aria-hidden="true">
               <div className="om-feature-camera">
-                <ExploreCoverImage src={slide.poster} eager={current} />
+                <ExploreCoverImage
+                  src={i === 0 || current || firstPosterPainted ? slide.poster : undefined}
+                  eager={current}
+                  onSettled={i === 0 ? () => setPosterSettled(true) : undefined}
+                />
                 {current && active && visible && slide.clip && (
                   <FeaturedClip
                     key={saveData ? "manual" : "auto"}

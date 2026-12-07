@@ -5,7 +5,16 @@ import { TemplateIndustryMenu } from "./TemplateIndustryMenu";
 import { SkillSubmissionLink } from "./SkillSubmissionLink";
 import { templateContributionUrl } from "./templateContribution";
 import { MotionIcon } from "./icons";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { scheduleIdlePreloads } from "../utils/idlePreload";
 import { preloadMotionProjectEditor } from "./MotionProjectEditor";
 import { useStudioHost } from "./StudioHost";
@@ -53,7 +62,7 @@ import { useOpenProviderSettings, useWorkspaceChrome } from "@/shell/chrome";
 import {
   ExploreActionLabel,
   ExploreTemplateCard,
-  TemplatePromptAction,
+  TemplateSpotlight,
   useExploreTemplates,
   useExploreTemplateShelf,
   type ExploreTemplateFilter,
@@ -64,7 +73,7 @@ import { ExploreSpotlight, featuredSceneIds } from "./ExploreSpotlight";
 import * as campaign from "./campaign";
 import { SkillMedia } from "./SkillMedia";
 import { ExploreShelf } from "./ExploreShelf";
-import { TemplateGalleryCard, TemplatePoster, TopBrandsLabel } from "./TemplateGalleryCard";
+import { TemplateGalleryCard, TopBrandsLabel } from "./TemplateGalleryCard";
 import { MediaModelChoices } from "./MediaModelChoices";
 import { useMediaCatalog } from "./useMediaCatalog";
 import { destinationTarget, reportCreativeClick, type CreativeTarget } from "./exploreTracking";
@@ -352,49 +361,6 @@ function CommunitySpotlight({
         </Button>
       </div>
     </section>
-  );
-}
-
-function TemplateSpotlight({
-  item,
-  onTry,
-}: {
-  item: GalleryTemplate;
-  onTry: (prompt: string) => void;
-}) {
-  const { t } = useI18n(),
-    { openLibrary } = useWorkspaceChrome();
-  return (
-    <article className="om-featured-template">
-      <Button
-        variant="plain"
-        className="om-featured-open"
-        aria-label={t("Preview template {title}", { title: item.title })}
-        onClick={(event) => {
-          track("explore_featured", "open_template", { template: item.id });
-          openLibrary(event.currentTarget, item);
-        }}
-      >
-        <div className="om-featured-cover">
-          <TemplatePoster key={item.id} template={item} eager brandedFallback />
-        </div>
-        <div className="om-featured-caption">
-          <span className="om-feed-card-label">{t("Community template")}</span>
-          <strong>
-            {item.title}
-            <RemixIcon name="arrow-right-up-line" size={22} />
-          </strong>
-          <small>{item.authorName || item.author || item.brand}</small>
-        </div>
-      </Button>
-      <TemplatePromptAction
-        item={item}
-        onTry={(prompt) => {
-          track("explore_featured", "try_prompt", { template: item.id });
-          onTry(prompt);
-        }}
-      />
-    </article>
   );
 }
 
@@ -928,12 +894,16 @@ function ExploreCollection({
   root,
   firstPages,
   blackFridayHero,
+  secondaryReady,
+  onFirstPosterPaint,
   ...props
 }: ExploreProps & {
   firstPages: Map<string, TemplatePage>;
   community?: ExploreCommunity;
   root: RefObject<HTMLElement | null>;
   blackFridayHero: boolean;
+  secondaryReady: boolean;
+  onFirstPosterPaint: () => void;
 }) {
   const { t, locale } = useI18n();
   const { active, onNavigate, onChooseStudio, onSkill, filters } = props;
@@ -980,7 +950,11 @@ function ExploreCollection({
   // Without an observer, defer to filter interaction rather than eagerly downloading every page.
   const filterSentinel = useLoadMoreOnScroll(
     root,
-    showShelves && active && !filtersRequested && typeof IntersectionObserver !== "undefined",
+    showShelves &&
+      active &&
+      secondaryReady &&
+      !filtersRequested &&
+      typeof IntersectionObserver !== "undefined",
     requestFilters,
     locale,
   );
@@ -1006,7 +980,13 @@ function ExploreCollection({
     ...shelfItems.map((item) => item.id),
     firstPage.map((item) => item.id).join(","),
   ].join("|");
-  const playing = useTemplatePlayback(root, catalogKey, active && showMotion, true, priority);
+  const playing = useTemplatePlayback(
+    root,
+    catalogKey,
+    active && showMotion && secondaryReady,
+    true,
+    priority,
+  );
   const sceneCards = scenes
     .filter((scene) => community || medium || !featuredSceneIds.includes(scene.id))
     .map((scene) => {
@@ -1098,46 +1078,49 @@ function ExploreCollection({
   );
   const showFeatureSplit =
     !blackFridayHero && Boolean(featuredTemplate || initialTemplateError || initialLoading);
+  const features = !medium && (
+    <div className="om-explore-features" data-split={showFeatureSplit}>
+      {community ? (
+        <CommunitySpotlight
+          community={community}
+          skill={skills[0]}
+          onChooseStudio={onChooseStudio}
+        />
+      ) : blackFridayHero ? (
+        <campaign.ExploreBlackFridaySpotlight
+          active={active}
+          motionCover={motionStudioCover}
+          onOpenBlackFriday={props.onOpenBlackFriday}
+          onNavigate={onNavigate}
+          onOpenMotionEditor={props.onOpenMotionEditor}
+          motionEditorDisabled={props.motionEditorDisabled}
+          onModelHub={props.onModelHub}
+        />
+      ) : (
+        <ExploreSpotlight
+          active={active}
+          onOpenBlackFriday={props.onOpenBlackFriday}
+          onNavigate={onNavigate}
+          onOpenMotionEditor={props.onOpenMotionEditor}
+          motionEditorDisabled={props.motionEditorDisabled}
+          onModelHub={props.onModelHub}
+          onStartScenario={props.onStartScenario}
+          onFirstPosterPaint={onFirstPosterPaint}
+        />
+      )}
+      {!blackFridayHero && featuredTemplate && secondaryReady && (
+        <TemplateSpotlight item={featuredTemplate} onTry={tryVideoPrompt} />
+      )}
+      {!blackFridayHero && initialTemplateError && templateError}
+      {!blackFridayHero && (initialLoading || (featuredTemplate && !secondaryReady)) && (
+        <CoverPlaceholder className="om-featured-template-skeleton" />
+      )}
+    </div>
+  );
+  if (!secondaryReady) return <>{features}</>;
   return (
     <>
-      {!medium && (
-        <div className="om-explore-features" data-split={showFeatureSplit}>
-          {community ? (
-            <CommunitySpotlight
-              community={community}
-              skill={skills[0]}
-              onChooseStudio={onChooseStudio}
-            />
-          ) : blackFridayHero ? (
-            <campaign.ExploreBlackFridaySpotlight
-              active={active}
-              motionCover={motionStudioCover}
-              onOpenBlackFriday={props.onOpenBlackFriday}
-              onNavigate={onNavigate}
-              onOpenMotionEditor={props.onOpenMotionEditor}
-              motionEditorDisabled={props.motionEditorDisabled}
-              onModelHub={props.onModelHub}
-            />
-          ) : (
-            <ExploreSpotlight
-              active={active}
-              onOpenBlackFriday={props.onOpenBlackFriday}
-              onNavigate={onNavigate}
-              onOpenMotionEditor={props.onOpenMotionEditor}
-              motionEditorDisabled={props.motionEditorDisabled}
-              onModelHub={props.onModelHub}
-              onStartScenario={props.onStartScenario}
-            />
-          )}
-          {!blackFridayHero && featuredTemplate && (
-            <TemplateSpotlight item={featuredTemplate} onTry={tryVideoPrompt} />
-          )}
-          {!blackFridayHero && initialTemplateError && templateError}
-          {!blackFridayHero && initialLoading && (
-            <CoverPlaceholder className="om-featured-template-skeleton" />
-          )}
-        </div>
-      )}
+      {features}
       {home && (
         <>
           {props.onStartScenario && props.onOpenScenarioHub && (
@@ -1430,17 +1413,19 @@ export function ExploreStudios(props: ExploreProps) {
   const { t, locale } = useI18n();
   const { openLibrary, openSkills } = useWorkspaceChrome();
   const preloadHost = useStudioHost()?.preloadEditorHost;
-  const onHome = props.active && !props.filters.community && !props.filters.medium;
-  useEffect(() => {
-    if (onHome && preloadHost)
-      return scheduleIdlePreloads([preloadMotionProjectEditor, preloadHost]);
-  }, [onHome, preloadHost]);
   const root = useRef<HTMLElement>(null);
   const [firstPages] = useState(() => new Map<string, TemplatePage>());
+  const [heroPainted, setHeroPainted] = useState(false);
+  const onFirstPosterPaint = useCallback(() => setHeroPainted(true), []);
   const { showHero, expire } = campaign.useExploreCampaign(props.filters, props.campaign);
   const community = exploreCommunities.find((item) => item.id === props.filters.community);
   const isExploreHome = !community && !props.filters.medium;
   const showBlackFridayHero = isExploreHome && showHero;
+  const secondaryReady = !isExploreHome || showBlackFridayHero || heroPainted;
+  useEffect(() => {
+    if (props.active && isExploreHome && secondaryReady && preloadHost)
+      return scheduleIdlePreloads([preloadMotionProjectEditor, preloadHost]);
+  }, [isExploreHome, preloadHost, props.active, secondaryReady]);
   return (
     <main
       ref={root}
@@ -1502,11 +1487,13 @@ export function ExploreStudios(props: ExploreProps) {
             community={community}
             root={root}
             blackFridayHero={showBlackFridayHero}
+            secondaryReady={secondaryReady}
+            onFirstPosterPaint={onFirstPosterPaint}
             {...props}
           />
         </div>
       </div>
-      <CapabilityIndex {...props} />
+      {secondaryReady && <CapabilityIndex {...props} />}
     </main>
   );
 }

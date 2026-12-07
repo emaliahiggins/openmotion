@@ -121,6 +121,19 @@ test("the package imports shared dependencies as ESM", () => {
   }
 });
 
+test("bundled raster images and A/V assets ship as files", () => {
+  assert.ok(files.includes("bubble-field.webp"));
+  const coverChunk = files.find((file) => /^skillCoverMedia-.*\.js$/.test(file));
+  assert.ok(coverChunk, "expected a chunk with the Explore hero poster URL");
+  assert.match(readOutput(coverChunk), /bubble-field\.webp\?no-inline/);
+  const inlineMedia =
+    /data:(?:image\/(?:avif|gif|jpeg|png|webp)|audio\/mp4|video\/(?:mp4|webm));base64,[\w+/=]{256}/;
+  for (const file of files.filter((file) => /\.(?:js|css)$/.test(file))) {
+    // Allow tiny source-defined placeholders from rendering dependencies.
+    assert.ok(!inlineMedia.test(readOutput(file)), `inlined media in ${file}`);
+  }
+});
+
 for (const route of ["ExploreStudios", "GameStudio"]) {
   test(`keeps the mount and ${route} static imports within a compressed JS budget`, (t) => {
     const chunks = files.filter((file) => file.startsWith(`${route}-`) && file.endsWith(".js"));

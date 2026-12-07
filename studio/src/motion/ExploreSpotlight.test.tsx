@@ -8,6 +8,9 @@ import { motionStudioCover } from "./skillCatalog";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, host: HTMLDivElement, intersect: (visible: boolean) => void;
+const onFirstPosterPaint = vi.fn();
+const frames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
 const connection = Object.assign(new EventTarget(), { saveData: false });
 const preference = Object.assign(new EventTarget(), { matches: false });
 const video = () => host.querySelector("video");
@@ -16,8 +19,13 @@ const toggle = () =>
   [...slide().querySelectorAll("button")].find((button) =>
     ["Play", "Pause"].includes(button.textContent.trim()),
   )!;
-const render = () =>
-  act(async () =>
+function paintFrame() {
+  const pending = [...frames.values()];
+  frames.clear();
+  act(() => pending.forEach((callback) => callback(performance.now())));
+}
+async function render(settlePoster = true) {
+  await act(async () =>
     root.render(
       <I18nProvider initialLocale="en">
         <ExploreSpotlight
@@ -27,12 +35,26 @@ const render = () =>
           motionEditorDisabled={false}
           onOpenBlackFriday={vi.fn()}
           onModelHub={vi.fn()}
+          onFirstPosterPaint={onFirstPosterPaint}
         />
       </I18nProvider>,
     ),
   );
+  if (settlePoster) {
+    act(() => slide().querySelector("img")!.dispatchEvent(new Event("load")));
+    paintFrame();
+    paintFrame();
+  }
+}
 
 beforeEach(() => {
+  onFirstPosterPaint.mockClear();
+  frames.clear();
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
   connection.saveData = false;
   preference.matches = false;
   host = document.createElement("div");
@@ -59,6 +81,21 @@ afterEach(() => {
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("gives only the first poster a request before paint and releases loading on a poster error", async () => {
+  await render(false);
+  act(() => intersect(true));
+  const poster = slide().querySelector("img")!;
+  expect(poster.getAttribute("fetchpriority")).toBe("high");
+  expect(host.querySelectorAll(".om-feature-camera img")).toHaveLength(1);
+  expect(video()?.hasAttribute("src")).toBe(false);
+  act(() => poster.dispatchEvent(new Event("error")));
+  paintFrame();
+  expect(onFirstPosterPaint).not.toHaveBeenCalled();
+  paintFrame();
+  expect(onFirstPosterPaint).toHaveBeenCalledTimes(1);
+  expect(host.querySelectorAll(".om-feature-camera img").length).toBeGreaterThan(1);
 });
 
 it("keeps Save-Data poster-only until Play, then requests the native MP4 without a Blob", async () => {
