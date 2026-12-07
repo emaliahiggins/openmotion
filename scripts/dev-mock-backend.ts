@@ -24,18 +24,34 @@ const project = {
 const catalog: ProjectCatalog = { activeId: project.id, projects: [project], sessions: [] };
 const projectPath = `api/projects/${project.id}`;
 const trackingPath = "motion-api/tracking";
-const bootstrap = {
+const entryPath = "index.html";
+const entry = {
+  path: entryPath,
+  filename: entryPath,
+  content: `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>${project.title}</title></head>
+<body>
+  <div id="main" data-composition-id="main" data-width="640" data-height="360" data-duration="1">
+    <div id="title" class="clip" data-start="0" data-duration="1" data-track-index="0">${project.title}</div>
+  </div>
+</body>
+</html>`,
+  version: '"mock-index"',
+  missing: false,
+};
+const tree = {
   id: project.id,
   name: project.title,
   title: project.title,
   dir: `/virtual/${project.id}`,
   revision: "mock-revision",
-  entryVersion: '"mock-index"',
+  entryVersion: entry.version,
   versionId: "00000000-0000-4000-8000-000000000004",
   versionNumber: 1,
   historySeq: 1,
-  files: ["index.html"],
-  compositionRevisions: { "index.html": "mock-revision" },
+  files: [entryPath],
+  compositionRevisions: { [entryPath]: "mock-revision" },
   compositions: [],
   fonts: [],
   namingLanguage: "en",
@@ -89,7 +105,6 @@ const reads = new Map<string, unknown>([
   ["motion-api/account/summary", account],
   [trackingPath, tracking],
   ["motion-api/projects", catalog],
-  [`${projectPath}/bootstrap`, bootstrap],
 ]);
 
 function json(response: ServerResponse, payload: unknown, status = 200) {
@@ -150,6 +165,15 @@ export function createMockBackend() {
         });
       }
       if (route && reads.has(route)) return json(response, reads.get(route));
+      if (route === projectPath && url.searchParams.get("view") === "editor") {
+        return json(response, tree);
+      }
+      if (
+        route === `${projectPath}/files/${entryPath}` ||
+        (route === `${projectPath}/file-source` && url.searchParams.get("path") === entryPath)
+      ) {
+        return json(response, entry);
+      }
       if (route === `${projectPath}/renders`) {
         return json(response, { renders: [...jobs.values()].reverse().map(renderPayload) });
       }

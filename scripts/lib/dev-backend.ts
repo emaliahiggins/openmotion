@@ -15,7 +15,7 @@ const wildcardHosts = new Map([
   ["0.0.0.0", loopback],
   ["::", "::1"],
 ]);
-const compose = [
+const composeUp = [
   "compose",
   "-f",
   "deploy/docker-compose.yml",
@@ -24,9 +24,6 @@ const compose = [
   "up",
   "-d",
   "--wait",
-  "postgres",
-  "redis",
-  "s3",
 ];
 
 export function parseBackendTarget(value: string): "mock" | "local" | URL {
@@ -106,13 +103,21 @@ async function ensureDependencies(cwd: string, env: ReturnType<typeof buildDevBa
       "DATABASE_URL, REDIS_URL and S3_ENDPOINT must specify TCP hosts for dependency probing.",
     );
   }
-  const listening = await Promise.all([
-    connectPort(database, 5432),
-    connectPort(redis, 6379),
-    connectPort(s3, s3.protocol === "https:" ? 443 : 80),
-  ]);
-  if (listening.every(Boolean)) return;
+  const dependencies = [
+    { service: "postgres", url: database, port: 5432 },
+    { service: "redis", url: redis, port: 6379 },
+    { service: "s3", url: s3, port: s3.protocol === "https:" ? 443 : 80 },
+  ];
+  const missing = (
+    await Promise.all(
+      dependencies.map(async ({ service, url, port }) =>
+        (await connectPort(url, port)) ? undefined : service,
+      ),
+    )
+  ).filter((service) => service !== undefined);
+  if (missing.length === 0) return;
 
+  const composeArgs = [...composeUp, ...missing];
   const mockCommand = "node --experimental-strip-types scripts/dev-mock-backend.ts";
   try {
     await run("docker", ["info", "--format", "{{.ServerVersion}}"], {
@@ -123,11 +128,11 @@ async function ensureDependencies(cwd: string, env: ReturnType<typeof buildDevBa
     });
   } catch {
     throw new Error(
-      `The Docker daemon is unreachable. Start Docker and retry with: docker ${compose.join(" ")}\n` +
+      `The Docker daemon is unreachable. Start Docker and retry with: docker ${composeArgs.join(" ")}\n` +
         `For UI development without Docker: ${mockCommand}`,
     );
   }
-  await run("docker", compose, { cwd, env, stdio: "inherit" });
+  await run("docker", composeArgs, { cwd, env, stdio: "inherit" });
 }
 
 async function waitForReadiness(url: URL, signal: AbortSignal) {

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, type IncomingMessage } from "node:http";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buffer } from "node:stream/consumers";
@@ -77,10 +78,17 @@ test("accepts mock, local and absolute HTTP targets while rejecting invalid URLs
   }
 });
 
-async function listen(t: TestContext) {
-  const server = createMockBackend();
+async function listenOnLoopback(server: Server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  return address.port;
+}
+
+async function listen(t: TestContext) {
+  const server = createMockBackend();
+  const port = await listenOnLoopback(server);
   t.after(
     () =>
       new Promise<void>((resolve, reject) => {
@@ -88,9 +96,7 @@ async function listen(t: TestContext) {
         server.closeAllConnections();
       }),
   );
-  const address = server.address();
-  assert.ok(address && typeof address !== "string");
-  const origin = `http://127.0.0.1:${address.port}`;
+  const origin = `http://127.0.0.1:${port}`;
   const send = async (path: string, method = "GET", body?: string) => {
     const outgoing = request(new URL(path, origin), {
       method,
@@ -106,7 +112,7 @@ async function listen(t: TestContext) {
       bytes: await buffer(response),
     };
   };
-  return { send, port: address.port };
+  return { send, port };
 }
 
 test("checks the API port before starting dependencies", async (t) => {
@@ -115,6 +121,48 @@ test("checks the API port before starting dependencies", async (t) => {
     startLocalBackend({ env: { PORT: String(port) } }),
     /port .* already in use/,
   );
+});
+
+test("starts only missing dependencies when PostgreSQL and S3 are already listening", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "motion-dev-deps-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(
+    join(cwd, "docker"),
+    '#!/bin/sh\nif [ "$1" = info ]; then exit 0; fi\nprintf "%s\\n" "$@" > compose-args\nexit 42\n',
+    { mode: 0o755 },
+  );
+
+  const database = await listen(t);
+  const storage = await listen(t);
+  const api = createServer();
+  const redis = createServer();
+  const [apiPort, redisPort] = await Promise.all([listenOnLoopback(api), listenOnLoopback(redis)]);
+  await Promise.all([api[Symbol.asyncDispose](), redis[Symbol.asyncDispose]()]);
+
+  await assert.rejects(
+    startLocalBackend({
+      cwd,
+      env: {
+        PATH: cwd,
+        PORT: String(apiPort),
+        DATABASE_URL: `postgres://127.0.0.1:${database.port}/openmotion`,
+        REDIS_URL: `redis://127.0.0.1:${redisPort}`,
+        S3_ENDPOINT: `http://127.0.0.1:${storage.port}`,
+      },
+    }),
+    /exited with 42/,
+  );
+  assert.deepEqual(readFileSync(join(cwd, "compose-args"), "utf8").trimEnd().split("\n"), [
+    "compose",
+    "-f",
+    "deploy/docker-compose.yml",
+    "-f",
+    "deploy/docker-compose.dev-deps.yml",
+    "up",
+    "-d",
+    "--wait",
+    "redis",
+  ]);
 });
 
 function readJson(
@@ -148,10 +196,26 @@ test("serves readiness, runtime, account, tracking and project fixtures", async 
   const runtime = await read(`api/motion/runtime-config?projectId=${project.id}`);
   assert.equal(runtime.diskless, true);
   assert.equal(runtime.previewOrigin, null);
-  const bootstrap = await read(`api/projects/${project.id}/bootstrap`);
-  assert.equal(bootstrap.id, project.id);
-  assert.equal(bootstrap.dir, runtime.projectDir);
-  assert.deepEqual(bootstrap.files, ["index.html"]);
+  const projectPath = `api/projects/${project.id}`;
+  const responses = await Promise.all([
+    send(`${projectPath}?view=editor`),
+    send(`${projectPath}/file-source?path=index.html`),
+    send(`${projectPath}/files/index.html`),
+  ]);
+  assert.deepEqual(
+    responses.map((response) => response.statusCode),
+    [200, 200, 200],
+  );
+  const [tree, entry, preloadedEntry] = responses.map((response) => readJson(response));
+  assert.equal(tree.id, project.id);
+  assert.equal(tree.dir, runtime.projectDir);
+  assert.deepEqual(tree.files, ["index.html"]);
+  assert.deepEqual(entry, preloadedEntry);
+  assert.equal(entry.path, "index.html");
+  assert.equal(entry.filename, "index.html");
+  assert.equal(entry.version, tree.entryVersion);
+  assert.match(entry.content, /<!doctype html>/i);
+  assert.match(entry.content, /data-composition-id="main"/);
 });
 
 test("starts a render, streams progress through completion and serves MP4 bytes", async (t) => {
