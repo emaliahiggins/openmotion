@@ -202,6 +202,7 @@ export function useRenderQueue(
 
   const loadRenders = useCallback(async () => {
     if (!projectId) return;
+    // Job identity at request time lets history yield to newer queue updates.
     const request = { id: ++historyRequest.current, jobs: jobsRef.current };
     setChecking(true);
     try {
