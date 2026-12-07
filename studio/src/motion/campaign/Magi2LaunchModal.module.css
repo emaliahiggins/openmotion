@@ -527,17 +527,17 @@
     --om-m2-safe-right: env(safe-area-inset-right, 0px);
     --om-m2-safe-bottom: env(safe-area-inset-bottom, 0px);
 
-    padding: var(--motion-space-20) calc(var(--motion-space-16) + var(--om-m2-safe-right))
-      calc(var(--motion-space-20) + var(--om-m2-safe-bottom))
-      calc(var(--motion-space-16) + var(--om-m2-safe-left));
+    padding: var(--od-space-20) calc(var(--od-space-16) + var(--om-m2-safe-right))
+      calc(var(--od-space-20) + var(--om-m2-safe-bottom))
+      calc(var(--od-space-16) + var(--om-m2-safe-left));
   }
 
   .modal {
     min-height: 0;
     max-width: calc(
-      100vw - 2 * var(--motion-space-16) - var(--om-m2-safe-left) - var(--om-m2-safe-right)
+      100vw - 2 * var(--od-space-16) - var(--om-m2-safe-left) - var(--om-m2-safe-right)
     );
-    max-height: calc(100dvh - var(--motion-space-40) - var(--om-m2-safe-bottom));
+    max-height: calc(100dvh - var(--od-space-40) - var(--om-m2-safe-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
