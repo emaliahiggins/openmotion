@@ -161,7 +161,7 @@ export function PreviewPane({
     >
       {previewHeader && !isFullscreen && createPortal(<PreviewCanvasMenu />, previewHeader)}
       <div
-        className={`flex-1 min-h-0 relative overflow-hidden ${mvp && !isFullscreen ? "motion-preview-viewport" : ""}`}
+        className={`flex-1 min-h-0 relative overflow-hidden [&:has([data-preview-recovery])>:is([data-preview-edit-overlays],[data-fullscreen-playback-surface])]:invisible ${mvp && !isFullscreen ? "motion-preview-viewport" : ""}`}
         data-preview-pan-surface="true"
         onPointerDown={(e) =>
           !isFullscreen && deselectIfPointerOutsideFrame(e, iframeRef.current, onSelectTimelineElement)
