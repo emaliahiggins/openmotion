@@ -10,7 +10,10 @@ export const hostedFontTokens = {
     root.walkDecls((declaration) => {
       declaration.value = declaration.value
         .replaceAll(/var\(--(?:od|motion)-font-mono(?=[,)])/gu, "var(--motion-hosted-font-mono")
-        .replaceAll("var(--motion-font-campaign-display)", "var(--motion-hosted-font-display)");
+        .replaceAll(
+          /var\(--(?:od|motion)-font-campaign-display(?=[,)])/gu,
+          "var(--motion-hosted-font-display",
+        );
     });
   },
 } satisfies PostcssPlugin;

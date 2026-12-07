@@ -21,6 +21,7 @@ import manifest from "@opendesignai/motion/open-design.json" with { type: "json"
 import { inventoryProblems } from "../../scripts/boundary/inventory.ts";
 import { assertBuiltCssScope } from "./check-built-css.mjs";
 import { assertNoBundledReact } from "./check-bundled-react.mjs";
+import { assertHostedFontOutput, hostedFontFiles } from "./check-hosted-fonts.mjs";
 import tokens from "../design-system/tokens.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
 
@@ -44,7 +45,9 @@ test("the manifest resolves to the built mount and its declarations", () => {
   const target = pkg.exports[expose];
   assert.equal(import.meta.resolve(pkg.name + expose.slice(1)), entry.href);
   assert.ok(target.types.startsWith("./dist/"));
-  assert.match(readFileSync(new URL(target.types, import.meta.url), "utf8"), /function mount\(/);
+  const declaration = readFileSync(new URL(target.types, import.meta.url), "utf8");
+  assert.match(declaration, /function mount\(/);
+  assert.doesNotMatch(declaration, /["']\.\/[^"'\n]+\.css["']/u);
 
   const { body } = parseAst(readFileSync(entry, "utf8"));
   const names = body
@@ -136,21 +139,10 @@ test("bundled raster images and A/V assets ship as files", () => {
 
 test("the hosted entry ships its additional fonts as separate files", () => {
   const entry = readOutput("App.js");
-  for (const font of [
-    "IBMPlexMono-Regular.woff2",
-    "instrument-serif-latin-400-normal.woff2",
-    "instrument-serif-latin-400-italic.woff2",
-  ]) {
-    assert.ok(files.includes(font), `missing font asset: ${font}`);
+  for (const font of hostedFontFiles) {
     assert.ok(entry.includes(`${font}?no-inline`), `missing entry URL: ${font}`);
   }
-  const styles = files
-    .filter((file) => file.endsWith(".css"))
-    .map(readOutput)
-    .find((css) => css.includes("OpenMotion Instrument Serif"));
-  assert.match(styles, /Copyright © 2017 IBM Corp\./u);
-  assert.match(styles, /Copyright 2022 The Instrument Serif Project Authors/u);
-  assert.match(styles, /SIL OPEN FONT LICENSE Version 1\.1/u);
+  assertHostedFontOutput(files, readOutput);
 });
 
 test("the Explore startup manifest points to the emitted hero poster", () => {
@@ -252,13 +244,15 @@ async function buildPackageProbe(dir, root, config = "vite.config.ts") {
   });
 }
 
-test("a second Vite build keeps small Motion media external in both JS and CSS", async (t) => {
+test("a second Vite build keeps Motion media and fonts external", async (t) => {
   const source = "studio/src/motion/bf-upgrade-background.webp";
   const motion = await packageProbe(
     t,
     (specifier) => `
       import styles from ${specifier("studio/src/motion/GenerationOffer.module.css")};
       import poster from ${specifier(source)};
+      import { registerFonts } from ${specifier("packages/motion/src/fonts.ts")};
+      registerFonts(document);
       const image = document.querySelector("img");
       image.className = styles.card;
       image.src = poster;
@@ -294,6 +288,13 @@ test("a second Vite build keeps small Motion media external in both JS and CSS",
     css?.source.includes("/" + poster.fileName),
     "shell CSS must reference the emitted file",
   );
+  const assets = new Map(
+    files.map((file) => [
+      file.fileName,
+      file.type === "asset" ? file.source.toString() : file.code,
+    ]),
+  );
+  assertHostedFontOutput([...assets.keys()], (file) => assets.get(file));
 });
 
 test("the package build rejects a legacy shell module", async (t) => {
@@ -394,7 +395,18 @@ function checkRemote(
     "remoteEntry.js":
       'export { usedShared } from "./assets/_virtual_mf-localSharedImportMap-test.js";',
     "assets/_virtual_mf-localSharedImportMap-test.js": changeMap(sharedMap),
-    "assets/probe.css": "[data-od-product] { color: red; }",
+    "assets/probe.css": `/*!
+Copyright © 2017 IBM Corp.
+SIL OPEN FONT LICENSE Version 1.1
+Copyright 2022 The Instrument Serif Project Authors
+SIL OPEN FONT LICENSE Version 1.1
+*/
+[data-od-product="motion"] {
+  --motion-hosted-font-mono: "OpenMotion IBM Plex Mono";
+  --motion-hosted-font-display: "OpenMotion Instrument Serif";
+}`,
+    "assets/hosts-fonts.js": `export const fonts = ${JSON.stringify(hostedFontFiles)};`,
+    ...Object.fromEntries(hostedFontFiles.map((font) => [`assets/${font}`, "fixture"])),
     ...files,
   })) {
     writeFileSync(join(dir, name), contents);

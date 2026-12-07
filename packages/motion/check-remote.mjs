@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseSync, Visitor } from "rolldown/utils";
 import { assertBuiltCssScope } from "./check-built-css.mjs";
 import { assertNoBundledReact } from "./check-bundled-react.mjs";
+import { assertHostedFontOutput } from "./check-hosted-fonts.mjs";
 import manifest from "./open-design.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
 
@@ -144,6 +145,7 @@ for (const file of jsFiles) {
 
 assert.equal(bareImports.size, 0, `Bare React imports:\n${[...bareImports].join("\n")}`);
 await assertBuiltCssScope(cssFiles, readOutput);
+assertHostedFontOutput(files, readOutput);
 console.log(
   `${sharedVersions.size} host-only singleton shares, 0 bundled React or React Router implementations`,
 );
