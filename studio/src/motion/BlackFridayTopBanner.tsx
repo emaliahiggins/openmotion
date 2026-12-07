@@ -11,6 +11,10 @@ import { trackMotion } from './tracking';
 
 export { COUNTDOWN_CYCLE_SECONDS, readBlackFridayCountdown };
 
+/** The "New: Happywan" line joins the banner copy from 2026-12-08 00:10 Beijing time, after the model launches. */
+export const HAPPYWAN_BANNER_STARTS_AT = Date.parse('2026-12-08T00:10:00+08:00');
+export const happywanBannerActive = (now = Date.now()) => now >= HAPPYWAN_BANNER_STARTS_AT;
+
 // One impression per page load: the banner remounts when the workspace frame does, which is not a new view.
 let impressionReported = false;
 /** Test hook: start a fresh page load. */
@@ -111,7 +115,7 @@ export function BlackFridayTopBanner({ onClose, onExpire, trackingPage }: { onCl
         <p className={styles.offer}>
           {copy.offerBefore}
           <b>{copy.offerHighlight}</b>
-          {copy.offerNew}
+          {happywanBannerActive() && copy.offerNew}
           {copy.offerAfter}
         </p>
         <a className={styles.cta} href={pricingHref} {...pricingLinkTargetProps()} onClick={claimOffer} onAuxClick={event => { if (event.button === 1) claimOffer(event); }}>
