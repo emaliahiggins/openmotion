@@ -197,6 +197,52 @@ async function verifyHostedDestinations() {
   }
 }
 
+async function verifyLandscapeCampaign() {
+  const viewport = { width: 874, height: 402 };
+  const context = await browser.newContext({
+    baseURL: endpoint.origin,
+    locale: "en-US",
+    viewport,
+    reducedMotion: "reduce",
+  });
+  try {
+    await context.route("**/__od/campaigns", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, headers: { ...response.headers(), date: "" } });
+    });
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    const insets = { left: 62, right: 62, bottom: 20 };
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    await page.clock.install({ time: end - 60_000 });
+    await page.goto("/motion/explore");
+
+    const modal = page.getByTestId("magi2-launch-modal");
+    const close = modal.getByRole("button", { name: "Close Black Friday popup" });
+    const cta = modal.getByRole("link", { name: "Start Unlimited" });
+    await expect(close).toBeInViewport({ ratio: 1 });
+    const bounds = await modal.boundingBox();
+    assert(bounds);
+    assert(bounds.x >= insets.left, "Campaign crosses the left safe area");
+    assert(
+      bounds.x + bounds.width <= viewport.width - insets.right,
+      "Campaign crosses the right safe area",
+    );
+    assert(
+      bounds.y + bounds.height <= viewport.height - insets.bottom,
+      "Campaign crosses the bottom safe area",
+    );
+    await expect(modal).toHaveCSS("overflow-y", "auto");
+    await cta.scrollIntoViewIfNeeded();
+    await expect(cta).toBeInViewport({ ratio: 1 });
+    await close.scrollIntoViewIfNeeded();
+    await close.click();
+    await expect(modal).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   for (const signedIn of [false, true]) {
     await verifyCampaign(signedIn);
@@ -204,6 +250,8 @@ try {
   }
   await verifyHostedDestinations();
   console.log("Hosted Black Friday native destinations passed");
+  await verifyLandscapeCampaign();
+  console.log("Hosted Black Friday landscape safe area passed");
 } finally {
   await browser.close();
 }
