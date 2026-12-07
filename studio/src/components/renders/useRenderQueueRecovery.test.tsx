@@ -17,7 +17,10 @@ const { beginStudioIo } = await import("../../telemetry/ioRecovery");
 type ServerJob = { id: string; nativeJobId: string; filename: string; status: string; progress: number; createdAt: number; requestId?: string; workerActive?: boolean };
 
 class ProgressStream {
+  static CONNECTING = 0;
+  static CLOSED = 2;
   static instances: ProgressStream[] = [];
+  readyState = ProgressStream.CLOSED;
   onerror: (() => void) | null = null;
   listeners = new Map<string, (event: { data: string }) => void>();
   closed = false;
@@ -67,10 +70,37 @@ async function start() {
   return queue;
 }
 
+function holdHistory() {
+  const response = json({ renders: history });
+  let finish!: (value: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+  return () => finish(response);
+}
+
 describe("export attempt recovery", () => {
   it("keeps the accepted native attempt ID instead of using its output filename", async () => {
     const mounted = await start();
     expect(mounted.api().jobs[0]).toMatchObject({ id: "native-1", nativeJobId: "native-1", filename: "Same title.mp4" });
+  });
+
+  it("keeps the editor unlocked while progress reconnects and applies the final filename to the same job", async () => {
+    const mounted = await start();
+    const stream = ProgressStream.instances[0];
+    const finishHistory = holdHistory();
+    let reload!: Promise<unknown>;
+    await act(async () => { reload = mounted.api().reloadRenders(); });
+    stream.readyState = ProgressStream.CONNECTING;
+    act(() => stream.onerror?.());
+    await act(async () => { finishHistory(); await reload; });
+    expect(mounted.api().jobs[0].status).toBe("unknown");
+    expect(mounted.api().isRendering).toBe(false);
+    expect(stream.closed).toBe(false);
+    act(() => stream.progress({ status: "complete", filename: "Same_title.mp4", progress: 100, fileAvailable: true }));
+    expect(mounted.api().jobs).toEqual([
+      expect.objectContaining({ id: "native-1", filename: "Same_title.mp4", status: "complete", fileAvailable: true }),
+    ]);
+    expect(ProgressStream.instances).toEqual([stream]);
+    expect(stream.closed).toBe(true);
   });
 
   it("keeps a disconnected task unknown, then finds its completed result without exporting again", async () => {
@@ -233,6 +263,17 @@ describe("export attempt recovery", () => {
     await act(async () => { finish(json({ status: "cancelling" })); await cancel; });
     act(() => { ProgressStream.instances.at(-1)!.progress({ status: "cancelled", progress: 10 }); });
     expect(mounted.api().jobs[0].status).toBe("cancelled");
+  });
+
+  it("preserves cancellation and progress that overtake a render history refresh", async () => {
+    const mounted = await start();
+    const finishHistory = holdHistory();
+    let reload!: Promise<unknown>;
+    await act(async () => { reload = mounted.api().reloadRenders(); });
+    await act(async () => { await mounted.api().cancelRender("native-1"); });
+    act(() => ProgressStream.instances[0].progress({ status: "rendering", progress: 60 }));
+    await act(async () => { finishHistory(); await reload; });
+    expect(mounted.api().jobs[0]).toMatchObject({ status: "cancelling", progress: 60 });
   });
 
   it("does not let a late cancel acknowledgement undo a completed result", async () => {

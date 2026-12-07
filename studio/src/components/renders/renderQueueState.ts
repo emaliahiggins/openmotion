@@ -44,15 +44,16 @@ export function serverRenderJobs(value: unknown): RenderJob[] {
 }
 
 /** Never associate attempts by their display name or output filename. */
-export function mergeRenderJobs(previous: RenderJob[], incoming: RenderJob[]): RenderJob[] {
+export function mergeRenderJobs(previous: RenderJob[], incoming: RenderJob[], snapshot = previous): RenderJob[] {
   const remaining = [...previous];
-  const merged = incoming.map(job => {
-    const index = remaining.findIndex(old => old.id === job.id || Boolean(old.requestId && old.requestId === job.requestId));
-    if (index < 0) return job;
+  const merged = incoming.flatMap(job => {
+    const matches = (old: RenderJob) => old.id === job.id || Boolean(old.requestId && old.requestId === job.requestId);
+    const index = remaining.findIndex(matches);
+    if (index < 0) return snapshot.some(matches) ? [] : [job];
     const old = remaining.splice(index, 1)[0];
-    // An older history response must not undo a terminal event received via SSE.
-    if (!isPendingRender(old) && isPendingRender(job)) return old;
-    return { ...old, ...job };
+    // A history read can be overtaken by progress and cancellation updates.
+    if (isPendingRender(job) && (!isPendingRender(old) || (old.id === job.id && !snapshot.includes(old)))) return [old];
+    return [{ ...old, ...job }];
   });
   return [...remaining, ...merged];
 }
