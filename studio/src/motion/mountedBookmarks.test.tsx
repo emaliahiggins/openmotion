@@ -105,6 +105,13 @@ it.each(["?hostChrome=1", "?templates=1&embed=1"])(
   },
 );
 
+it("leaves the header slots to the enclosing host in an iframe with host chrome", async () => {
+  vi.stubGlobal("parent", {});
+  await open("/motion/explore?hostChrome=1");
+  expect(container.querySelector('.om-application[data-host-chrome="true"]')).not.toBeNull();
+  expect(container.querySelector("[data-od-header-slot]")).toBeNull();
+});
+
 it("restores the host chrome root on Back after remounting Explore", async () => {
   await open("/motion?hostChrome=1");
   expect(container.querySelector("h1")?.textContent).toBe("Could not open project");
