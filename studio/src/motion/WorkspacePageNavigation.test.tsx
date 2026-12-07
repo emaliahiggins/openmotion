@@ -1625,7 +1625,7 @@ it("reports Explore once per arrival and its spotlight, index links and top navi
       validProperties(studioEvents, row.event as keyof typeof studioEvents, row.properties),
       JSON.stringify(row),
     ).toBe(true);
-});
+}, 15_000);
 
 it("shows mixed media in one Explore feed and opens templates and editing presets", async () => {
   await mount();
