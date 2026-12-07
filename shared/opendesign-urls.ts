@@ -35,6 +35,62 @@ export function parseSafeHttpUrl(raw?: string | null): URL | null {
   }
 }
 
+export function normalizeStaticPlayOrigin(raw: string | undefined | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  const parsed = new URL(trimmed);
+  if (
+    parsed.protocol !== "https:" &&
+    !(parsed.protocol === "http:" && isLoopbackHost(parsed.hostname))
+  ) {
+    throw new Error(
+      `GAME_PLAY_PUBLIC_ORIGIN must use https (or loopback http for local dev): ${trimmed}`,
+    );
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("GAME_PLAY_PUBLIC_ORIGIN must not contain credentials");
+  }
+  if (parsed.pathname !== "/" || parsed.search || parsed.hash) {
+    throw new Error(
+      `GAME_PLAY_PUBLIC_ORIGIN must be an origin without path, query, or hash: ${trimmed}`,
+    );
+  }
+  return parsed.origin;
+}
+
+export function assertDistinctCookielessPlayOrigin(
+  playOrigin: string,
+  appOrigin?: string | null,
+): URL {
+  const normalizedPlay = normalizeStaticPlayOrigin(playOrigin);
+  if (!normalizedPlay) throw new Error("Missing static playable origin");
+  const playUrl = new URL(normalizedPlay);
+  if (!appOrigin?.trim()) return playUrl;
+
+  const appUrl = new URL(appOrigin.trim());
+  const playHost = normalizeHostname(playUrl.hostname);
+  const appHost = normalizeHostname(appUrl.hostname);
+  if (isLoopbackHost(playHost) && isLoopbackHost(appHost)) {
+    if (playUrl.origin === appUrl.origin) {
+      throw new Error(
+        `Static playable origin (${playUrl.origin}) must differ from APP_PUBLIC_ORIGIN (${appUrl.origin})`,
+      );
+    }
+    return playUrl;
+  }
+  if (playHost === appHost) {
+    throw new Error(
+      `Static playable host (${playHost}) must be distinct from APP_PUBLIC_ORIGIN host (${appHost}) to guarantee zero main-site cookies`,
+    );
+  }
+  if (playHost.endsWith(`.${appHost}`) || appHost.endsWith(`.${playHost}`)) {
+    throw new Error(
+      `Static playable host (${playHost}) and APP_PUBLIC_ORIGIN (${appHost}) must not be parent or child domains because parent-domain cookies would leak`,
+    );
+  }
+  return playUrl;
+}
+
 /**
  * Derive the matching OpenDesign site origin from the current OpenMotion host when no explicit
  * console/pricing override is configured:

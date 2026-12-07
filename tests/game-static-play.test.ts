@@ -79,6 +79,11 @@ describe("shared/game-static-play contract & helpers", () => {
       "http://127.0.0.1:4173",
     );
     assert.equal(local.origin, "http://127.0.0.1:4299");
+    assert.equal(
+      assertDistinctCookielessPlayOrigin("http://localhost:4000", "https://app.example.test")
+        .origin,
+      "http://localhost:4000",
+    );
     assert.throws(() =>
       assertDistinctCookielessPlayOrigin("http://127.0.0.1:4173", "http://127.0.0.1:4173"),
     );

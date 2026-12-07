@@ -85,6 +85,7 @@ it.each([
   ["https://app.example.test", "https://example.test", null],
   ["https://app.example.test", "https://play.app.example.test", null],
   ["https://app.example.test", "http://play.example.net", null],
+  ["https://app.example.test", "http://localhost:4000", "http://localhost:4000"],
   ["https://app.example.test", "https://play.example.net", "https://play.example.net"],
   ["http://localhost:3000", "http://localhost:3001", "http://localhost:3001"],
   ["http://localhost:3000", "http://localhost:3000", null],

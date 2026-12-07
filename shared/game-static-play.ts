@@ -9,9 +9,17 @@ import {
   WITHDRAWN_GAME_TEMPLATES,
 } from "./game-contract.ts";
 import { mediaOrigin } from "./repository-media.ts";
-import { isLoopbackHost } from "./opendesign-urls.ts";
+import {
+  assertDistinctCookielessPlayOrigin,
+  isLoopbackHost,
+  normalizeStaticPlayOrigin,
+} from "./opendesign-urls.ts";
 
 export { GAME_BUNDLE_OBJECT_PREFIX, isTopEarningGameTags };
+export {
+  assertDistinctCookielessPlayOrigin,
+  normalizeStaticPlayOrigin,
+} from "./opendesign-urls.ts";
 
 /**
  * Shared contract and pure utilities for OpenGame Stage 1 static playable hosting
@@ -131,61 +139,6 @@ export function parseLfsPointer(data: Buffer): { sha256: string; bytes: number }
   const bytes = Number(match[2]);
   if (!Number.isSafeInteger(bytes) || bytes <= 0) return null;
   return { sha256: match[1], bytes };
-}
-
-export function normalizeStaticPlayOrigin(raw: string | undefined | null): string | null {
-  const trimmed = raw?.trim();
-  if (!trimmed) return null;
-  const parsed = new URL(trimmed);
-  assert(
-    parsed.protocol === "https:" ||
-      (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname)),
-    `GAME_PLAY_PUBLIC_ORIGIN must use https (or loopback http for local dev): ${trimmed}`,
-  );
-  assert(
-    !parsed.username && !parsed.password,
-    "GAME_PLAY_PUBLIC_ORIGIN must not contain credentials",
-  );
-  assert(
-    (parsed.pathname === "/" || parsed.pathname === "") && !parsed.search && !parsed.hash,
-    `GAME_PLAY_PUBLIC_ORIGIN must be an origin without path, query, or hash: ${trimmed}`,
-  );
-  return parsed.origin;
-}
-
-/**
- * Validate that the static playable origin is an independent, cookieless host
- * separate from `APP_PUBLIC_ORIGIN` (no shared host; rejects parent/same host
- * cookie bleed when appOrigin is provided on non-loopback hosts).
- */
-export function assertDistinctCookielessPlayOrigin(
-  playOrigin: string,
-  appOrigin?: string | null,
-): URL {
-  const normalizedPlay = normalizeStaticPlayOrigin(playOrigin);
-  assert(normalizedPlay, "Missing static playable origin");
-  const playUrl = new URL(normalizedPlay);
-  if (appOrigin?.trim()) {
-    const appUrl = new URL(appOrigin.trim());
-    const playHost = playUrl.hostname.replace(/\.$/, "");
-    const appHost = appUrl.hostname.replace(/\.$/, "");
-    if (isLoopbackHost(playHost) && isLoopbackHost(appHost)) {
-      assert(
-        playUrl.origin !== appUrl.origin,
-        `Static playable origin (${playUrl.origin}) must differ from APP_PUBLIC_ORIGIN (${appUrl.origin})`,
-      );
-    } else {
-      assert(
-        playHost !== appHost,
-        `Static playable host (${playHost}) must be distinct from APP_PUBLIC_ORIGIN host (${appHost}) to guarantee zero main-site cookies`,
-      );
-      assert(
-        !playHost.endsWith(`.${appHost}`) && !appHost.endsWith(`.${playHost}`),
-        `Static playable host (${playHost}) and APP_PUBLIC_ORIGIN (${appHost}) must not be parent or child domains because parent-domain cookies would leak`,
-      );
-    }
-  }
-  return playUrl;
 }
 
 export function resolveStaticPlayOriginFromEnv(
