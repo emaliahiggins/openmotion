@@ -1,3 +1,3 @@
 export { View } from "./explore-ssr-view";
 
-export const handoff = true;
+export const handoff = ".om-explore .om-gallery-card";
