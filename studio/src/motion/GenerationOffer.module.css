@@ -1,6 +1,6 @@
 .card,
 .subscriptionCard {
-  --offer-art: url("./bf-upgrade-background.webp");
+  --offer-art: url("./bf-upgrade-background.webp?no-inline");
   border-radius: var(--motion-radius-lg);
   background: var(--motion-neutral-n11) var(--offer-art) center / cover no-repeat;
   color: var(--motion-neutral-n0);

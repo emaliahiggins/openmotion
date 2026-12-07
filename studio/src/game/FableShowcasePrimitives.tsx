@@ -103,6 +103,7 @@ export const FableCollectionSpotlight = memo(function FableCollectionSpotlight({
                 : t(genreLabels[game.genre])
             }
             poster={cover}
+            deferPoster
             credit={
               game.external ? `${game.external.author} · ${fableDisplayModel(game)}` : undefined
             }

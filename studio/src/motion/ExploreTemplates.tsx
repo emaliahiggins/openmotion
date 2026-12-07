@@ -15,8 +15,9 @@ import { useEffect, useMemo, useState } from "react";
 import type { GalleryTemplate, TemplatePage } from "../../../shared/catalog";
 import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
-import { TemplateGalleryCard } from "./TemplateGalleryCard";
+import { TemplateGalleryCard, TemplatePoster } from "./TemplateGalleryCard";
 import { motionApi } from "./useWorkspace";
+import { reportCreativeClick } from "./exploreTracking";
 import { useWorkspaceChrome } from "./runtime/WorkspaceChromeContext";
 
 // Each Explore collection owns its loaded pages. New pages append to the existing collection.
@@ -180,7 +181,7 @@ export function ExploreActionLabel({ label }: { label: "Use this prompt" | "Use 
   );
 }
 
-export function TemplatePromptAction({
+function TemplatePromptAction({
   item,
   onTry,
 }: {
@@ -199,6 +200,51 @@ export function TemplatePromptAction({
     >
       <ExploreActionLabel label="Use this prompt" />
     </Button>
+  );
+}
+
+export function TemplateSpotlight({
+  item,
+  onTry,
+}: {
+  item: GalleryTemplate;
+  onTry: (prompt: string) => void;
+}) {
+  const { t } = useI18n(),
+    { openLibrary } = useWorkspaceChrome();
+  return (
+    <article className="om-featured-template">
+      <Button
+        variant="plain"
+        className="om-featured-open"
+        aria-label={t("Preview template {title}", { title: item.title })}
+        onClick={(event) => {
+          reportCreativeClick("explore", "explore_featured", "open_template", {
+            template: item.id,
+          });
+          openLibrary(event.currentTarget, item);
+        }}
+      >
+        <div className="om-featured-cover">
+          <TemplatePoster key={item.id} template={item} eager brandedFallback />
+        </div>
+        <div className="om-featured-caption">
+          <span className="om-feed-card-label">{t("Community template")}</span>
+          <strong>
+            {item.title}
+            <RemixIcon name="arrow-right-up-line" size={22} />
+          </strong>
+          <small>{item.authorName || item.author || item.brand}</small>
+        </div>
+      </Button>
+      <TemplatePromptAction
+        item={item}
+        onTry={(prompt) => {
+          reportCreativeClick("explore", "explore_featured", "try_prompt", { template: item.id });
+          onTry(prompt);
+        }}
+      />
+    </article>
   );
 }
 

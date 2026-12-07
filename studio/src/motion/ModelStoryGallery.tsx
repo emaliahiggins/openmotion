@@ -1,8 +1,9 @@
-import type { MouseEventHandler } from "react";
+import { useEffect, useState, type MouseEventHandler } from "react";
 import { Button } from "open-design-ui/button";
 import type { Model } from "../../../shared/gateway";
 import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
+import { useNearViewport } from "../hooks/useNearViewport";
 import { TemplatePoster } from "./TemplateGalleryCard";
 import type { ModelStory } from "./exploreModelStories";
 import { supportsScene, type StudioDestination } from "./creativeStudios";
@@ -18,6 +19,7 @@ export function StoryCard({
   onClick,
   disabled,
   brandedFallback = true,
+  deferPoster = false,
 }: {
   title: string;
   label?: string;
@@ -29,10 +31,18 @@ export function StoryCard({
   onClick: MouseEventHandler<HTMLButtonElement>;
   disabled?: boolean;
   brandedFallback?: boolean;
+  deferPoster?: boolean;
 }) {
   const { t } = useI18n();
+  const [tile, setTile] = useState<HTMLElement | null>(null);
+  const [posterRequested, setPosterRequested] = useState(false);
+  const inView = useNearViewport(tile, deferPoster && !posterRequested, { rootMargin: "0px" });
+  useEffect(() => {
+    if (inView) setPosterRequested(true);
+  }, [inView]);
+  const posterUrl = !deferPoster || inView || posterRequested ? poster : undefined;
   return (
-    <article className="om-story-item">
+    <article className="om-story-item" ref={deferPoster ? setTile : undefined}>
       <Button
         type="button"
         variant="ghost"
@@ -43,7 +53,7 @@ export function StoryCard({
         <span className="om-scene-tile-art" style={{ objectPosition: position }}>
           <TemplatePoster
             key={poster}
-            template={{ title: t(title), posterUrl: poster }}
+            template={{ title: t(title), posterUrl }}
             brandedFallback={brandedFallback}
           />
         </span>

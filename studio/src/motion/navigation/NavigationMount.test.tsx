@@ -18,6 +18,7 @@ import { LegacyStudioSlots } from "../../legacy-host/LegacyStudioSlots";
 import { MotionApp } from "../MotionApp";
 import { MotionAppShell } from "../runtime/MotionAppShell";
 import { trackMotion } from "../../legacy-shell/tracking/tracking";
+import { finishExplorePosterPaint } from "../workspacePageTestHelpers";
 
 vi.mock("../../legacy-shell/tracking/tracking", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../legacy-shell/tracking/tracking")>()),
@@ -355,6 +356,7 @@ it("links to Game Studio from creative navigation, Explore and Assets", async ()
       : fallback(input, init),
   );
   await withMountedPage("/explore", async (element) => {
+    await finishExplorePosterPaint();
     const click = async (selector: string) => {
       const button = element.querySelector<HTMLButtonElement>(selector);
       expect(button, selector).not.toBeNull();

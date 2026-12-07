@@ -12,6 +12,24 @@ import { startupManifest } from "./startup.ts";
 const entry = fileURLToPath(new URL("./src/App.ts", import.meta.url));
 const peers = Object.keys(pkg.peerDependencies).map((peer) => new RegExp(`^${peer}(?:/|$)`));
 const isPeer = (id: string) => peers.some((peer) => peer.test(id));
+const mediaExtension = String.raw`\.(?:avif|gif|jpe?g|png|webp|mp4|webm|m4a)`;
+const mediaFile = new RegExp(`${mediaExtension}$`, "i");
+
+function emitImportedMedia(): Plugin {
+  return {
+    name: "motion:emit-imported-media",
+    enforce: "pre",
+    resolveId: {
+      filter: { id: new RegExp(String.raw`${mediaExtension}(?:\?url)?$`, "i") },
+      handler(source, importer, options) {
+        // Vite's library build ignores assetsInlineLimit. Keep its normal asset
+        // emission and relative URL handling so the shell can re-bundle the files.
+        const suffix = source.endsWith("?url") ? "&no-inline" : "?no-inline";
+        return this.resolve(source + suffix, importer, options);
+      },
+    },
+  };
+}
 
 function packageEntry(): Plugin {
   return {
@@ -68,12 +86,25 @@ export default defineConfig({
   publicDir: false,
   plugins: [
     ...shared.plugins,
+    emitImportedMedia(),
     esmExternalRequirePlugin({ external: peers }),
     packageEntry(),
     startupManifest(),
     motionPackageGraph(),
   ],
   worker: { plugins: () => [motionPackageGraph(true)] },
+  experimental: {
+    renderBuiltUrl(filename, { hostId, hostType, type }) {
+      if (type !== "asset" || !mediaFile.test(filename)) return;
+      // Keep the opt-out on relative URLs so composing the package in a
+      // second Vite build also leaves small media as independent files.
+      const relative = posix.relative(posix.dirname(hostId), filename);
+      const url = `${relative.startsWith(".") ? relative : "./" + relative}?no-inline`;
+      return hostType === "js"
+        ? { runtime: `new URL(${JSON.stringify(url)}, import.meta.url).href` }
+        : url;
+    },
+  },
   build: {
     lib: { entry: { App: entry }, formats: ["es"] },
     outDir: fileURLToPath(new URL("./dist", import.meta.url)),
