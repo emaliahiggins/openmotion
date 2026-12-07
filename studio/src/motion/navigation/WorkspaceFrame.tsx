@@ -193,7 +193,6 @@ function WorkspaceFrameInner({
     window.parent !== window &&
     new URLSearchParams(routerLocation.search).get("hostChrome") === "1";
   const templatesPage = libraryRequested && !hostChrome;
-  // Resource pages cover the editor without unmounting it.
   const pageOpen = isWorkspacePageOpen(page, templatesPage);
   const editorRoute = !settings && !pageOpen;
   const lastExplore = useRef({ community: page.community, medium: page.medium });
@@ -1227,6 +1226,7 @@ function WorkspaceFrameInner({
             />
           )}
           <ApplicationHeader
+            shellSlots={mounted && !hostChrome}
             portalContainer={mounted ? applicationRef : undefined}
             atExploreHome={page.explore && !page.community && !page.medium && !connectionsOpen}
             specialty={page.specialty}
@@ -1267,7 +1267,7 @@ function WorkspaceFrameInner({
               pendingRevision={autoResumeRetry}
             />
           )}
-          <div className="motion-workspace">
+          <section className="motion-workspace" data-od-content="" tabIndex={-1}>
             {isRoutePending && (
               <div className="motion-route-progress" role="progressbar" aria-hidden="true" />
             )}
@@ -1367,7 +1367,7 @@ function WorkspaceFrameInner({
               selectAssetRoute={selectAssetRoute}
             />
             <OverlayLayer {...overlaySharedProps} placement="in-workspace" />
-          </div>
+          </section>
         </div>
       </Dialog.Root>
       <OverlayLayer {...overlaySharedProps} placement="portal" />

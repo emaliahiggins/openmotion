@@ -1,0 +1,24 @@
+.om-app-header [data-od-header-slot]:empty {
+  display: none;
+}
+@media (max-width: 560px) {
+  .om-app-header:has(> [data-od-header-slot="brand"]:not(:empty)) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    gap: 0 var(--od-space-8);
+    flex-basis: auto;
+    height: auto;
+
+    > .om-app-header-actions {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: end;
+    }
+
+    > .om-creative-navigation {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+}

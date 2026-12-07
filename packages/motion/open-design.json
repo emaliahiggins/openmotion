@@ -192,11 +192,6 @@
           "path": "/skills",
           "label": "Skills",
           "label_i18n": { "zh-CN": "技能", "ja": "スキル" }
-        },
-        {
-          "path": "/brand-kit",
-          "label": "Brand Kit",
-          "label_i18n": { "zh-CN": "品牌套件", "ja": "ブランドキット" }
         }
       ]
     }

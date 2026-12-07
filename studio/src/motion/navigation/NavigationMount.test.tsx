@@ -96,6 +96,11 @@ it.each([
 
     const navigation = container.querySelector<HTMLElement>('nav[aria-label="Creative studio"]');
     expect(navigation).not.toBeNull();
+    expect(
+      [...container.querySelectorAll("header [data-od-header-slot]")].map((slot) =>
+        slot.getAttribute("data-od-header-slot"),
+      ),
+    ).toEqual(mounted ? ["brand", "actions"] : []);
     expect(container.querySelector(".om-account-trigger") !== null).toBe(!mounted);
     expect(container.querySelector('[aria-label="Black Friday campaign banner"]') !== null).toBe(
       !mounted,
