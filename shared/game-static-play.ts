@@ -9,6 +9,7 @@ import {
   WITHDRAWN_GAME_TEMPLATES,
 } from "./game-contract.ts";
 import { mediaOrigin } from "./repository-media.ts";
+import { isLoopbackHost } from "./opendesign-urls.ts";
 
 export { GAME_BUNDLE_OBJECT_PREFIX, isTopEarningGameTags };
 
@@ -132,15 +133,6 @@ export function parseLfsPointer(data: Buffer): { sha256: string; bytes: number }
   return { sha256: match[1], bytes };
 }
 
-function isLoopbackHost(hostname: string): boolean {
-  return (
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname === "::1" ||
-    hostname === "[::1]"
-  );
-}
-
 export function normalizeStaticPlayOrigin(raw: string | undefined | null): string | null {
   const trimmed = raw?.trim();
   if (!trimmed) return null;
@@ -175,8 +167,8 @@ export function assertDistinctCookielessPlayOrigin(
   const playUrl = new URL(normalizedPlay);
   if (appOrigin?.trim()) {
     const appUrl = new URL(appOrigin.trim());
-    const playHost = playUrl.hostname.toLowerCase();
-    const appHost = appUrl.hostname.toLowerCase();
+    const playHost = playUrl.hostname.replace(/\.$/, "");
+    const appHost = appUrl.hostname.replace(/\.$/, "");
     if (isLoopbackHost(playHost) && isLoopbackHost(appHost)) {
       assert(
         playUrl.origin !== appUrl.origin,
@@ -188,8 +180,8 @@ export function assertDistinctCookielessPlayOrigin(
         `Static playable host (${playHost}) must be distinct from APP_PUBLIC_ORIGIN host (${appHost}) to guarantee zero main-site cookies`,
       );
       assert(
-        !playHost.endsWith(`.${appHost}`),
-        `Static playable host (${playHost}) must not be a subdomain of APP_PUBLIC_ORIGIN (${appHost}) because parent-domain cookies would leak`,
+        !playHost.endsWith(`.${appHost}`) && !appHost.endsWith(`.${playHost}`),
+        `Static playable host (${playHost}) and APP_PUBLIC_ORIGIN (${appHost}) must not be parent or child domains because parent-domain cookies would leak`,
       );
     }
   }

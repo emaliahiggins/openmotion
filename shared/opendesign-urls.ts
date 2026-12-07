@@ -4,6 +4,10 @@ export const DEFAULT_OPENDESIGN_PRICING_URL = `${DEFAULT_OPENDESIGN_ORIGIN}/pric
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
+export function isLoopbackHost(hostname: string): boolean {
+  return LOOPBACK_HOSTS.has(hostname);
+}
+
 function normalizeHostname(raw: string): string {
   return raw.trim().toLowerCase().replace(/\.$/, "");
 }
@@ -43,7 +47,7 @@ export function parseSafeHttpUrl(raw?: string | null): URL | null {
 export function deriveOpenDesignOriginFromHostname(hostname?: string | null): string {
   if (!hostname) return DEFAULT_OPENDESIGN_ORIGIN;
   const host = normalizeHostname(hostname);
-  if (!host || LOOPBACK_HOSTS.has(host) || isIpLiteral(host)) {
+  if (!host || isLoopbackHost(host) || isIpLiteral(host)) {
     return DEFAULT_OPENDESIGN_ORIGIN;
   }
 

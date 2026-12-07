@@ -11,6 +11,7 @@ import {
   ensureCloudDisklessMode,
   getCachedCloudDisklessMode,
   hasCloudShellSignal,
+  isolatedGamePlayOrigin,
   setCachedCloudDisklessMode,
   warmCloudDisklessMode,
 } from "./runtime/cloudRuntime";
@@ -78,6 +79,19 @@ afterEach(() => {
   document.head.replaceChildren();
   history.replaceState(null, "", "/");
   setCachedCloudDisklessMode(null);
+});
+
+it.each([
+  ["https://app.example.test", "https://example.test", null],
+  ["https://app.example.test", "https://play.app.example.test", null],
+  ["https://app.example.test", "http://play.example.net", null],
+  ["https://app.example.test", "https://play.example.net", "https://play.example.net"],
+  ["http://localhost:3000", "http://localhost:3001", "http://localhost:3001"],
+  ["http://localhost:3000", "http://localhost:3000", null],
+  ["http://localhost:3000", "http://play.example.net", null],
+] as const)("validates the game play origin relative to %s (%s)", (app, play, expected) => {
+  vi.stubGlobal("location", new URL(app));
+  expect(isolatedGamePlayOrigin(play)).toBe(expected);
 });
 
 it.each([

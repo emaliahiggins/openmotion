@@ -105,6 +105,7 @@ export function GameStudio({
   const [legacyPlayOrigin] = useState(legacyGamePlayOrigin);
   const [catalogPlayOrigin, setCatalogPlayOrigin] = useState<string | null>();
   const [runtimePlayOrigin, setRuntimePlayOrigin] = useState<string | null>();
+  const [playOriginAttempt, setPlayOriginAttempt] = useState(0);
   const playOriginPending = runtimePlayOrigin === undefined || catalogPlayOrigin === undefined;
   const mountedPlayOrigin =
     runtimePlayOrigin ?? catalogPlayOrigin ?? (playOriginPending ? undefined : null);
@@ -212,7 +213,7 @@ export function GameStudio({
 
   useEffect(() => {
     void load();
-  }, [cloudHostedGames]);
+  }, [cloudHostedGames, playOriginAttempt]);
 
   useEffect(() => {
     if (!readGamePlayOrigin) return;
@@ -223,7 +224,7 @@ export function GameStudio({
     return () => {
       active = false;
     };
-  }, [readGamePlayOrigin]);
+  }, [readGamePlayOrigin, playOriginAttempt]);
 
   // Only poll every 4 s when cloud/local hosted drafts are active; Stage 1 catalog is read-only static.
   useEffect(() => {
@@ -708,6 +709,11 @@ export function GameStudio({
             game={opened}
             playOrigin={playOrigin}
             requireIsolatedPlay={requireIsolatedPlay}
+            onRetryPlayOrigin={() => {
+              setCatalogPlayOrigin(undefined);
+              setRuntimePlayOrigin(undefined);
+              setPlayOriginAttempt((attempt) => attempt + 1);
+            }}
             cloudHostedGames={cloudHostedGames}
             offline={offline || deferred}
             suspendPreview={Boolean(launchModal)}

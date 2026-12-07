@@ -414,6 +414,7 @@ export async function playableUrl(
   requireIsolatedPlay = false,
 ) {
   if (requireIsolatedPlay && game.source === "template") {
+    if (playOrigin === null) throw new Error("No isolated game play origin");
     return playOrigin ? buildStaticPlayableUrl(game.id, playOrigin) : null;
   }
   if (game.external) return game.external.url;

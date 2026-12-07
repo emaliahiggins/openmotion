@@ -22,17 +22,35 @@ async function flush() {
   });
 }
 
-it.each(["descriptor", "older catalog", "same host"] as const)(
+it.each(["descriptor", "older catalog", "same host", "retry"] as const)(
   "handles the %s origin on a mounted cloud game deep link",
   async (source) => {
     const { default: GameStudio } = await loadGameStudio();
     const descriptor = Promise.withResolvers<Response>();
     const catalog = Promise.withResolvers<Response>();
+    const origin = "https://play.example.test";
+    const catalogResponse = (playOrigin: string) =>
+      Response.json({
+        games: [
+          { ...template, source: "template", playUrl: `/game-media/${template.id}/index.html` },
+        ],
+        playOrigin,
+      });
+    let descriptorRequests = 0;
+    let catalogRequests = 0;
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
-        if (String(input) === MOTION_RUNTIME_CONFIG_ROUTE) return descriptor.promise;
-        if (String(input) === gameCatalogPath) return catalog.promise;
+        if (String(input) === MOTION_RUNTIME_CONFIG_ROUTE) {
+          return descriptorRequests++ === 0
+            ? descriptor.promise
+            : Promise.resolve(Response.json({ gamePlayOrigin: origin }));
+        }
+        if (String(input) === gameCatalogPath) {
+          return catalogRequests++ === 0
+            ? catalog.promise
+            : Promise.resolve(catalogResponse(origin));
+        }
         return Promise.resolve(Response.json({}, { status: 404 }));
       }),
     );
@@ -57,24 +75,38 @@ it.each(["descriptor", "older catalog", "same host"] as const)(
       expect(document.querySelector('[data-testid="game-detail-dialog"]')).not.toBeNull();
       expect(document.querySelector(".om-game-stage iframe")).toBeNull();
 
-      const origin = "https://play.example.test";
       descriptor.resolve(
-        Response.json({
-          gamePlayOrigin:
-            source === "descriptor" ? origin : source === "same host" ? location.origin : undefined,
-        }),
+        source === "retry"
+          ? new Response(null, { status: 503 })
+          : Response.json({
+              gamePlayOrigin:
+                source === "descriptor"
+                  ? origin
+                  : source === "same host"
+                    ? location.origin
+                    : undefined,
+            }),
       );
       if (source !== "descriptor") {
         catalog.resolve(
-          Response.json({
-            games: [
-              { ...template, source: "template", playUrl: `/game-media/${template.id}/index.html` },
-            ],
-            playOrigin: source === "older catalog" ? origin : location.origin,
-          }),
+          source === "retry"
+            ? new Response(null, { status: 503 })
+            : catalogResponse(source === "older catalog" ? origin : location.origin),
         );
       }
       await flush();
+      if (source === "retry") {
+        expect(document.querySelector(".om-game-stage iframe")).toBeNull();
+        expect(document.querySelector(".om-game-stage")?.textContent).toContain(
+          "This game could not be loaded.",
+        );
+        await act(async () => {
+          document.querySelector<HTMLButtonElement>('button[aria-label="Reload game"]')?.click();
+        });
+        await flush();
+        expect(catalogRequests).toBe(2);
+        expect(descriptorRequests).toBe(2);
+      }
       expect(document.querySelector<HTMLIFrameElement>(".om-game-stage iframe")?.src).toBe(
         source === "same host" ? undefined : `${origin}/games/${template.id}/index.html`,
       );
@@ -84,6 +116,7 @@ it.each(["descriptor", "older catalog", "same host"] as const)(
         );
       }
     } finally {
+      descriptor.resolve(Response.json({}));
       catalog.resolve(Response.json({ games: [] }));
       await act(async () => root.unmount());
       host.remove();

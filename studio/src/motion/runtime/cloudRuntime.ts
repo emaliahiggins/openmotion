@@ -1,4 +1,4 @@
-import { parseSafeHttpUrl } from "../../../../shared/opendesign-urls";
+import { isLoopbackHost, parseSafeHttpUrl } from "../../../../shared/opendesign-urls";
 import { useEffect, useState } from "react";
 import { studioApiFetch } from "../../utils/studioApiFetch";
 
@@ -48,10 +48,15 @@ export function legacyGamePlayOrigin(): string | null {
 
 export function isolatedGamePlayOrigin(value: unknown): string | null {
   const url = typeof value === "string" ? parseSafeHttpUrl(value) : null;
-  const appHost = globalThis.location?.hostname;
-  return url && url.hostname !== appHost && !url.hostname.endsWith(`.${appHost}`)
-    ? url.origin
-    : null;
+  const app = parseSafeHttpUrl(globalThis.location?.origin);
+  if (!url || !app) return null;
+  if (isLoopbackHost(url.hostname) && isLoopbackHost(app.hostname)) {
+    return url.origin !== app.origin ? url.origin : null;
+  }
+  const playHost = url.hostname.replace(/\.$/, "");
+  const appHost = app.hostname.replace(/\.$/, "");
+  return url.protocol === "https:" && playHost !== appHost &&
+    !playHost.endsWith(`.${appHost}`) && !appHost.endsWith(`.${playHost}`) ? url.origin : null;
 }
 
 export function mountedGamePlayOriginReader(): GamePlayOriginReader | undefined {

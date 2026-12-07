@@ -69,6 +69,9 @@ describe("shared/game-static-play contract & helpers", () => {
         "https://app.example.test",
       ),
     );
+    assert.throws(() =>
+      assertDistinctCookielessPlayOrigin("https://example.test", "https://app.example.test"),
+    );
 
     // Allow distinct loopback ports for local dev/testing
     const local = assertDistinctCookielessPlayOrigin(

@@ -32,6 +32,7 @@ export function GameProject({
   game,
   playOrigin,
   requireIsolatedPlay,
+  onRetryPlayOrigin,
   cloudHostedGames,
   offline,
   suspendPreview,
@@ -43,6 +44,7 @@ export function GameProject({
   game: GameCardWithMeta;
   playOrigin: string | null | undefined;
   requireIsolatedPlay?: boolean;
+  onRetryPlayOrigin?: () => void;
   cloudHostedGames: boolean;
   offline: boolean;
   suspendPreview?: boolean;
@@ -417,6 +419,7 @@ export function GameProject({
               aria-label={t("Reload game")}
               disabled={!playable}
               onClick={() => {
+                if (missingPlayOrigin) onRetryPlayOrigin?.();
                 setSource(null);
                 setReload((value) => value + 1);
               }}
