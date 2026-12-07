@@ -121,22 +121,24 @@ test("the package imports shared dependencies as ESM", () => {
   }
 });
 
-test("keeps the mount and Explore static imports within a compressed JS budget", (t) => {
-  const explore = files.filter((file) => /^ExploreStudios-.+\.js$/.test(file));
-  assert.equal(explore.length, 1, "expected one lazy Explore chunk");
-  const scripts = new Set(["App.js", ...explore]);
-  let bytes = 0;
-  for (const file of scripts) {
-    const code = readOutput(file);
-    bytes += gzipSync(code).byteLength;
-    for (const node of parseAst(code).body) {
-      const source = node.source?.value;
-      if (source?.startsWith("./") && source.endsWith(".js")) scripts.add(source.slice(2));
+for (const route of ["ExploreStudios", "GameStudio"]) {
+  test(`keeps the mount and ${route} static imports within a compressed JS budget`, (t) => {
+    const chunks = files.filter((file) => file.startsWith(`${route}-`) && file.endsWith(".js"));
+    assert.equal(chunks.length, 1, `expected one lazy ${route} chunk`);
+    const scripts = new Set(["App.js", ...chunks]);
+    let bytes = 0;
+    for (const file of scripts) {
+      const code = readOutput(file);
+      bytes += gzipSync(code).byteLength;
+      for (const node of parseAst(code).body) {
+        const source = node.source?.value;
+        if (source?.startsWith("./") && source.endsWith(".js")) scripts.add(source.slice(2));
+      }
     }
-  }
-  t.diagnostic(`${scripts.size} scripts, ${bytes} bytes gzipped`);
-  assert.ok(bytes <= 1_125_000, `Motion mount and Explore JS: ${bytes} bytes gzipped`);
-});
+    t.diagnostic(`${scripts.size} scripts, ${bytes} bytes gzipped`);
+    assert.ok(bytes <= 1_125_000, `Motion mount and ${route} JS: ${bytes} bytes gzipped`);
+  });
+}
 
 test("npm packs only the manifest and build artifacts", (t) => {
   const [archive] = JSON.parse(

@@ -8,14 +8,14 @@ import { RemixIcon } from "../icons/RemixIcons";
 import { AssetHoverVideo } from "../motion/AssetHoverVideo";
 import { genreFigures, genreLabels } from "./gameCatalog";
 import { PublishTargets } from "./PublishTargets";
-import moneyBallMatchArt from "../../../templates/games/ball-match/cover.webp";
-import moneyCatchFishArt from "../../../templates/games/catch-fish/cover.webp";
-import moneyCatchPiggyArt from "../../../templates/games/catch-piggy/cover.webp";
-import moneySnowDashArt from "../../../templates/games/snow-dash-runner/cover.webp";
-import moneyBlockBlastArt from "./hero-art/money-block-blast.webp";
-import moneyCatchGooseArt from "./hero-art/money-catch-goose-3d.webp";
-import moneyScrewPuzzleArt from "./hero-art/money-screw-puzzle.webp";
-import moneyTileStackArt from "./hero-art/money-tile-stack.webp";
+import moneyBallMatchArt from "../../../templates/games/ball-match/cover.webp?no-inline";
+import moneyCatchFishArt from "../../../templates/games/catch-fish/cover.webp?no-inline";
+import moneyCatchPiggyArt from "../../../templates/games/catch-piggy/cover.webp?no-inline";
+import moneySnowDashArt from "../../../templates/games/snow-dash-runner/cover.webp?no-inline";
+import moneyBlockBlastArt from "./hero-art/money-block-blast.webp?no-inline";
+import moneyCatchGooseArt from "./hero-art/money-catch-goose-3d.webp?no-inline";
+import moneyScrewPuzzleArt from "./hero-art/money-screw-puzzle.webp?no-inline";
+import moneyTileStackArt from "./hero-art/money-tile-stack.webp?no-inline";
 import "./gameLandingHero.css";
 
 /**
@@ -33,7 +33,7 @@ const GAME_HERO_TITLES: Record<GameHeroTheme, string> = {
 // Silent landing loops bundled with Studio; see hero-clips/SOURCES.md.
 const heroClips = import.meta.glob("./hero-clips/*.mp4", {
   eager: true,
-  query: "?url",
+  query: "?url&no-inline",
   import: "default",
 }) as Record<string, string>;
 const heroClip = (id: string): string | undefined => heroClips[`./hero-clips/hero-${id}.mp4`];
