@@ -9,10 +9,10 @@ export const hostedFontTokens = {
   OnceExit(root) {
     root.walkDecls((declaration) => {
       declaration.value = declaration.value
-        .replaceAll(/var\(--(?:od|motion)-font-mono(?=[,)])/gu, "var(--motion-hosted-font-mono")
+        .replaceAll(/var\(--(?:od|motion)-font-mono(?=[,)])/gu, "var(--om-hosted-font-mono")
         .replaceAll(
           /var\(--(?:od|motion)-font-campaign-display(?=[,)])/gu,
-          "var(--motion-hosted-font-display",
+          "var(--om-hosted-font-display",
         );
     });
   },

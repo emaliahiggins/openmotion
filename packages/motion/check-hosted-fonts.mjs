@@ -25,8 +25,8 @@ export function assertHostedFontOutput(files, readOutput) {
     .filter((file) => file.endsWith(".css"))
     .map(readOutput)
     .join("\n");
-  assert.match(css, /--motion-hosted-font-mono:\s*"OpenMotion IBM Plex Mono"/u);
-  assert.match(css, /--motion-hosted-font-display:\s*"OpenMotion Instrument Serif"/u);
+  assert.match(css, /--om-hosted-font-mono:\s*"OpenMotion IBM Plex Mono"/u);
+  assert.match(css, /--om-hosted-font-display:\s*"OpenMotion Instrument Serif"/u);
   assert.doesNotMatch(css, /var\(--(?:od|motion)-font-(?:mono|campaign-display)\b/u);
   assert.match(css, /Copyright © 2017 IBM Corp\./u);
   assert.match(css, /Copyright 2022 The Instrument Serif Project Authors/u);

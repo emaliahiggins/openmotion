@@ -402,8 +402,8 @@ Copyright 2022 The Instrument Serif Project Authors
 SIL OPEN FONT LICENSE Version 1.1
 */
 [data-od-product="motion"] {
-  --motion-hosted-font-mono: "OpenMotion IBM Plex Mono";
-  --motion-hosted-font-display: "OpenMotion Instrument Serif";
+  --om-hosted-font-mono: "OpenMotion IBM Plex Mono";
+  --om-hosted-font-display: "OpenMotion Instrument Serif";
 }`,
     "assets/hosts-fonts.js": `export const fonts = ${JSON.stringify(hostedFontFiles)};`,
     ...Object.fromEntries(hostedFontFiles.map((font) => [`assets/${font}`, "fixture"])),
