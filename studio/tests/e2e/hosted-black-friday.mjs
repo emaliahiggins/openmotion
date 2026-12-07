@@ -206,6 +206,18 @@ async function verifyLandscapeCampaign() {
     reducedMotion: "reduce",
   });
   try {
+    await context.route("**/account/summary*", (route) =>
+      route.fulfill({
+        status: 401,
+        json: { authenticated: false, authMode: "oidc", upgradeHandoffEnabled: true },
+      }),
+    );
+    await context.route("**/auth/upgrade-handoff?*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<title>Landscape campaign handoff</title>",
+      }),
+    );
     await context.route("**/__od/campaigns", async (route) => {
       const response = await route.fetch();
       await route.fulfill({ response, headers: { ...response.headers(), date: "" } });
@@ -233,11 +245,18 @@ async function verifyLandscapeCampaign() {
       "Campaign crosses the bottom safe area",
     );
     await expect(modal).toHaveCSS("overflow-y", "auto");
-    await cta.scrollIntoViewIfNeeded();
+    await close.click({ trial: true });
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(cta).toBeFocused();
     await expect(cta).toBeInViewport({ ratio: 1 });
-    await close.scrollIntoViewIfNeeded();
-    await close.click();
-    await expect(modal).toHaveCount(0);
+    await cta.click({ trial: true });
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveTitle("Landscape campaign handoff");
+    const handoff = new URL(page.url()).searchParams;
+    assert.equal(handoff.get("targetPath"), "/pricing");
+    assert.equal(handoff.get("utm_campaign"), "black_friday_2026");
+    assert.equal(handoff.get("utm_medium"), "modal");
   } finally {
     await context.close();
   }
