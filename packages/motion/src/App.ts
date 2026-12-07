@@ -9,9 +9,14 @@ function registerFonts(doc: Document) {
   const Font = doc.defaultView?.FontFace;
   if (!Font || !doc.fonts) return () => {};
   const faces = [
-    new Font("OpenMotion IBM Plex Mono", `url(${JSON.stringify(monoFontUrl)})`),
-    new Font("OpenMotion Instrument Serif", `url(${JSON.stringify(serifFontUrl)})`),
+    new Font("OpenMotion IBM Plex Mono", `url(${JSON.stringify(monoFontUrl)})`, {
+      display: "swap",
+    }),
+    new Font("OpenMotion Instrument Serif", `url(${JSON.stringify(serifFontUrl)})`, {
+      display: "swap",
+    }),
     new Font("OpenMotion Instrument Serif", `url(${JSON.stringify(italicFontUrl)})`, {
+      display: "swap",
       style: "italic",
     }),
   ];
