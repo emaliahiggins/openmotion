@@ -4,7 +4,7 @@ import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
 import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
 import { scenesForStudio, type StudioDestination } from "./creativeStudios";
-import soundStudioCover from "./scene-art/ambient-piano.webp";
+import soundStudioCover from "./scene-art/ambient-piano.webp?no-inline";
 import type { SoundLiveTabId } from "./soundTabs";
 import { studioExamples } from "./sceneShowcase";
 import { StudioLandingHero } from "./StudioLandingHero";

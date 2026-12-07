@@ -15,7 +15,7 @@ import { Skeleton } from "../components/ui/Skeleton";
 import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
 import { AssetAudioPreview } from "../motion/AssetAudioPreview";
-import ambientPiano from "../motion/scene-art/ambient-piano.webp";
+import ambientPiano from "../motion/scene-art/ambient-piano.webp?no-inline";
 import { designPreviewUrlForPoolItem, resolvePoolTextContent } from "./PoolItemPreview";
 import { scenarioCover } from "./scenarioCovers";
 import bfBriefArt from "./stage-art/bf-brief.webp";

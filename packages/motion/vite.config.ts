@@ -63,6 +63,7 @@ const shared = createStudioBrowserConfig();
 
 export default defineConfig({
   ...shared,
+  base: "./",
   publicDir: false,
   plugins: [
     ...shared.plugins,

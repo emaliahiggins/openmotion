@@ -1,5 +1,5 @@
-import lunar from "./scene-art/apollo-11.jpg";
-import interior from "./scene-art/speaker-room.webp";
+import lunar from "./scene-art/apollo-11.jpg?no-inline";
+import interior from "./scene-art/speaker-room.webp?no-inline";
 import { drinkSplash, productPushIn } from "./cinemaVideoExamples";
 
 const seedance = { name: "Seedance 2.5", id: "doubao-seedance-2-5-260628" };

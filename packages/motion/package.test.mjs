@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { validateManifest } from "@opendesignai/contracts";
 import { build, loadConfigFromFile, parseAst } from "vite";
 import manifest from "@opendesignai/motion/open-design.json" with { type: "json" };
@@ -91,6 +92,23 @@ test("the package imports shared dependencies as ESM", () => {
   for (const peer of [...peers, "react/jsx-runtime", "react-dom/client"]) {
     assert.ok(imports.has(peer), `missing external import: ${peer}`);
   }
+});
+
+test("keeps the mount and Explore static imports within a compressed JS budget", (t) => {
+  const explore = files.filter((file) => /^ExploreStudios-.+\.js$/.test(file));
+  assert.equal(explore.length, 1, "expected one lazy Explore chunk");
+  const scripts = new Set(["App.js", ...explore]);
+  let bytes = 0;
+  for (const file of scripts) {
+    const code = readOutput(file);
+    bytes += gzipSync(code).byteLength;
+    for (const node of parseAst(code).body) {
+      const source = node.source?.value;
+      if (source?.startsWith("./") && source.endsWith(".js")) scripts.add(source.slice(2));
+    }
+  }
+  t.diagnostic(`${scripts.size} scripts, ${bytes} bytes gzipped`);
+  assert.ok(bytes <= 1_125_000, `Motion mount and Explore JS: ${bytes} bytes gzipped`);
 });
 
 test("npm packs only the manifest and build artifacts", (t) => {
