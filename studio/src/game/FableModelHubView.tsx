@@ -15,7 +15,7 @@ import { CategoryStrip } from "../motion/CategoryStrip";
 import {
   BLACK_FRIDAY_CAMPAIGN,
   ModelHubCampaignLink,
-  useBlackFridayActive,
+  useBlackFridayPromo,
   useModelHubCampaignEntry,
 } from "../motion/campaign";
 import { newCampaignEntryId } from "../motion/campaignAttribution";
@@ -279,7 +279,7 @@ export function FableModelHubView({
   const toast = useToast();
   const cloudWeb = useCloudWebMode();
   const billing = useBillingSummary(signedIn);
-  const bfActive = useBlackFridayActive();
+  const bfActive = useBlackFridayPromo();
   const [localBfEntryId, rotateLocalBfEntryId] = useModelHubCampaignEntry();
   const activeBfEntryId = bfEntryId ?? localBfEntryId;
   const rotateBfEntryId = onRotateBfEntryId ?? rotateLocalBfEntryId;

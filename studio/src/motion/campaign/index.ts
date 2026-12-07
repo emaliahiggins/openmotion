@@ -6,7 +6,9 @@ import { ExploreBlackFridayHero as ExploreHero } from "./ExploreBlackFridayHero"
 import { ExploreBlackFridaySpotlight as ExploreSpotlight } from "./ExploreBlackFridaySpotlight";
 import { Magi2LaunchModal as LaunchModal } from "./Magi2LaunchModal";
 import { ModelHubCampaignLink as HubLink } from "./ModelHubCampaignLink";
+import { campaignPlacement, useHostedCampaign } from "./hostedCampaign";
 import {
+  bannerDismissedToday,
   blackFridayActive as isActive,
   dismissBannerToday,
   shouldShowBlackFridayBanner,
@@ -41,18 +43,40 @@ export function blackFridayActive(now?: number) {
 }
 
 export function useBlackFridayActive() {
-  return useActive(campaignsEnabled());
+  const hosted = useHostedCampaign(campaignPlacement.upgrade);
+  const standalone = useActive(campaignsEnabled());
+  return hosted === undefined ? standalone : Boolean(hosted);
+}
+
+export function useBlackFridayPromo() {
+  const hosted = useHostedCampaign(campaignPlacement.hub);
+  const standalone = useActive(campaignsEnabled());
+  return hosted === undefined ? standalone : Boolean(hosted);
 }
 
 export function useExploreCampaign(filters: ExploreFilters, campaign?: ExploreCampaign) {
+  const hosted = useHostedCampaign(campaignPlacement.hero);
+  const end = hosted?.end;
+  const [expired, setExpired] = useState<number>();
+  const expire = useCallback(() => setExpired(end), [end]);
   const enabled = campaignsEnabled();
   const fallback = useExplore(filters, enabled);
+  if (hosted !== undefined) {
+    return {
+      expire,
+      showHero: Boolean(hosted) && end !== expired && !filters.community && !filters.medium,
+    };
+  }
   return enabled && campaign ? campaign : fallback;
 }
 
+const shouldShowHostedBanner = () => !bannerDismissedToday();
+
 export function useBlackFridayBanner() {
-  const enabled = campaignsEnabled();
-  const [shown, setShown] = useMinuteCondition(shouldShowBlackFridayBanner, enabled);
+  const hosted = useHostedCampaign(campaignPlacement.banner);
+  const enabled = campaignsEnabled() || Boolean(hosted);
+  const read = hosted ? shouldShowHostedBanner : shouldShowBlackFridayBanner;
+  const [shown, setShown] = useMinuteCondition(read, enabled);
   const close = useCallback(() => {
     if (enabled) dismissBannerToday();
     setShown(false);
@@ -62,20 +86,30 @@ export function useBlackFridayBanner() {
 }
 
 export function useModelHubCampaignEntry() {
-  const [entryId, setEntryId] = useState(() => (campaignsEnabled() ? newCampaignEntryId() : ""));
-  const rotateEntryId = () => {
-    if (campaignsEnabled()) setEntryId(newCampaignEntryId());
-  };
+  const [entryId, setEntryId] = useState(newCampaignEntryId);
+  const rotateEntryId = () => setEntryId(newCampaignEntryId());
   return [entryId, rotateEntryId] as const;
 }
 
-function campaignComponent<Props extends object>(Component: ComponentType<Props>) {
-  return (props: Props) => (campaignsEnabled() ? createElement(Component, props) : null);
+function campaignComponent<Props extends object>(
+  Component: ComponentType<Props>,
+  placement: Parameters<typeof useHostedCampaign>[0],
+) {
+  return function CampaignComponent(props: Props) {
+    const hosted = useHostedCampaign(placement);
+    return (hosted === undefined ? campaignsEnabled() : Boolean(hosted))
+      ? createElement(Component, props)
+      : null;
+  };
 }
 
-export const BlackFridayTopBanner = campaignComponent(TopBanner);
-export const ExploreBlackFridayHero =
-  campaignComponent<NonNullable<Parameters<typeof ExploreHero>[0]>>(ExploreHero);
-export const ExploreBlackFridaySpotlight = campaignComponent(ExploreSpotlight);
-export const Magi2LaunchModal = campaignComponent(LaunchModal);
-export const ModelHubCampaignLink = campaignComponent(HubLink);
+export const BlackFridayTopBanner = campaignComponent(TopBanner, campaignPlacement.banner);
+export const ExploreBlackFridayHero = campaignComponent<
+  NonNullable<Parameters<typeof ExploreHero>[0]>
+>(ExploreHero, campaignPlacement.hero);
+export const ExploreBlackFridaySpotlight = campaignComponent(
+  ExploreSpotlight,
+  campaignPlacement.hero,
+);
+export const Magi2LaunchModal = campaignComponent(LaunchModal, campaignPlacement.modal);
+export const ModelHubCampaignLink = campaignComponent(HubLink, campaignPlacement.hub);

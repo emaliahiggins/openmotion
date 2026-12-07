@@ -1,9 +1,11 @@
 import type { MouseEvent } from "react";
+import { connectShell } from "@opendesignai/shell-sdk";
 import { isDesktopApp } from "@/shell/host";
 import { markExternalCheckoutPending as markNativeCheckoutPending } from "./runtime/entitlementModalBus";
 import type { EntitlementHookId } from "../../../shared/entitlement-hooks";
 import { openBillingCheckout } from "./billingSdk";
 import { getShellSdk, isStandaloneSession } from "./sessionSdk";
+import { campaignPlacement } from "./campaign/hostedCampaign";
 
 export {
   campaignPricingHref,
@@ -16,15 +18,23 @@ export function newCampaignEntryId() {
   return crypto.randomUUID();
 }
 
+const hostedPlacements = new Map<EntitlementHookId, string>([
+  ["bf_banner", campaignPlacement.banner],
+  ["bf_hero", campaignPlacement.hero],
+  ["bf_hub", campaignPlacement.hub],
+]);
+
 export function openCampaignCheckout(
   event: MouseEvent<HTMLAnchorElement>,
   hookId: EntitlementHookId,
   entryId: string,
   campaignId?: string,
+  hostedPlacement = hostedPlacements.get(hookId) ?? hookId,
 ) {
   const standalone = isStandaloneSession();
+  const sdk = getShellSdk();
   const nativeLink =
-    !getShellSdk() ||
+    !sdk ||
     (!isDesktopApp() &&
       (event.defaultPrevented ||
         event.button !== 0 ||
@@ -32,8 +42,20 @@ export function openCampaignCheckout(
         event.metaKey ||
         event.shiftKey ||
         event.altKey));
-  if (standalone && nativeLink) {
-    markNativeCheckoutPending(hookId, entryId);
+  if (nativeLink) {
+    if (standalone) markNativeCheckoutPending(hookId, entryId);
+    else if (!event.defaultPrevented && campaignId && sdk) {
+      void connectShell(sdk.bridge).then((host) => {
+        if (host.available("campaigns@1")) {
+          return host.bridge.invoke("campaigns@1", "rememberCheckout", {
+            hookId,
+            entryId,
+            campaignId,
+            placement: hostedPlacement,
+          });
+        }
+      });
+    }
     return;
   }
   event.preventDefault();
@@ -41,6 +63,9 @@ export function openCampaignCheckout(
     url: standalone ? event.currentTarget.href : undefined,
     hookId,
     entryId,
-    attribution: { campaignId, placement: hookId },
+    attribution: {
+      campaignId,
+      placement: standalone ? hookId : hostedPlacement,
+    },
   });
 }

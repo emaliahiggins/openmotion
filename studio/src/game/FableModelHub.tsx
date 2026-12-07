@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   BLACK_FRIDAY_CAMPAIGN,
-  useBlackFridayActive,
+  useBlackFridayPromo,
   useModelHubCampaignEntry,
 } from "../motion/campaign";
 import { reportHubHeaderBannerView, reportHubPageView } from "../motion/exploreTracking";
@@ -22,7 +22,7 @@ export function FableModelHub({ hasProject = false, ...props }: FableModelHubPro
   const { account, error } = useAccountSummary();
   const accountKnown = account !== null || error;
   const signedIn = account?.state === "signed-in";
-  const campaignActive = useBlackFridayActive();
+  const campaignActive = useBlackFridayPromo();
   const [entryId, rotateEntryId] = useModelHubCampaignEntry();
   const viewed = useRef(false);
   const campaignViewed = useRef(false);

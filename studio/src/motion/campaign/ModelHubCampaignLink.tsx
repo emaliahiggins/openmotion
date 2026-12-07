@@ -4,6 +4,7 @@ import { useI18n } from "./campaign.shellBridge";
 import { campaignPricingUrl, pricingLinkTargetProps } from "../campaignAttribution";
 import type { reportHubClick } from "../exploreTracking";
 import { BLACK_FRIDAY_CAMPAIGN } from "./campaignWindow";
+import { campaignPlacement, useHostedCampaign } from "./hostedCampaign";
 
 export function ModelHubCampaignLink({
   entryId,
@@ -17,7 +18,16 @@ export function ModelHubCampaignLink({
   children: string;
 }) {
   const { locale } = useI18n();
-  const href = () => campaignPricingUrl(locale, "openmotion_bf_hub", entryId);
+  const hosted = useHostedCampaign(campaignPlacement.hub);
+  const href = () =>
+    campaignPricingUrl(
+      locale,
+      "openmotion_bf_hub",
+      entryId,
+      new Date(),
+      hosted ? true : undefined,
+      hosted?.href,
+    );
   const claimOffer = (event: MouseEvent<HTMLAnchorElement>) => {
     onClaim({
       campaignId: BLACK_FRIDAY_CAMPAIGN,

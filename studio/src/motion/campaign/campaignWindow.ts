@@ -50,8 +50,11 @@ export function readBlackFridayCountdownRemainingMs(
     : cycleRemainingMs;
 }
 
-export function readBlackFridayCountdown(now = Date.now()) {
-  const remainingMs = readBlackFridayCountdownRemainingMs(now, false);
+export function readBlackFridayCountdown(now = Date.now(), deadline?: number) {
+  const remainingMs =
+    deadline === undefined
+      ? readBlackFridayCountdownRemainingMs(now, false)
+      : Math.max(0, deadline - now);
   if (remainingMs <= 0) {
     return { hours: "00", minutes: "00", seconds: "00", datetime: "PT00H00M00S" };
   }

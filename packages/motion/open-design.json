@@ -16,7 +16,7 @@
       "chrome@1",
       "events@1"
     ],
-    "optionalCapabilities": ["models@1"],
+    "optionalCapabilities": ["models@1", "campaigns@1"],
     "tracking": { "product": "openmotion" },
     "storage": {
       "schemaVersion": 1,

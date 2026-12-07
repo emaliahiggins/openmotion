@@ -5,6 +5,7 @@ import { useI18n } from "./campaign.shellBridge";
 import { trackMotion } from "./campaign.shellBridge";
 import flameArtUrl from "./bf-dusk-flame.jpg";
 import styles from "./BlackFridayTopBanner.module.css";
+import { campaignPlacement, useHostedCampaign } from "./hostedCampaign";
 import {
   BLACK_FRIDAY_CAMPAIGN,
   COUNTDOWN_CYCLE_SECONDS,
@@ -38,7 +39,10 @@ export function BlackFridayTopBanner({
   trackingPage: CreativePage;
 }) {
   const { locale, t } = useI18n();
-  const [time, setTime] = useState(() => readBlackFridayCountdown());
+  const hosted = useHostedCampaign(campaignPlacement.banner);
+  const [time, setTime] = useState(() =>
+    readBlackFridayCountdown(hosted?.time(), hosted?.countdownEnd),
+  );
 
   // The link's entry id is reported with the click and replaced afterwards, so each click is its own Pricing entry.
   const [entryId, setEntryId] = useState(newCampaignEntryId);
@@ -67,12 +71,12 @@ export function BlackFridayTopBanner({
         stopTimer();
         return;
       }
-      if (!blackFridayActive()) {
+      if (hosted ? hosted.time() >= hosted.end : !blackFridayActive()) {
         stopTimer();
         onExpire?.();
         return;
       }
-      setTime(readBlackFridayCountdown());
+      setTime(readBlackFridayCountdown(hosted?.time(), hosted?.countdownEnd));
       if (timer === undefined) {
         timer = window.setInterval(tick, 1000);
       }
@@ -85,9 +89,17 @@ export function BlackFridayTopBanner({
       stopTimer();
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [onExpire]);
+  }, [hosted, onExpire]);
 
-  const pricingHref = campaignPricingUrl(locale, "openmotion_bf_banner", entryId);
+  const getPricingHref = () =>
+    campaignPricingUrl(
+      locale,
+      "openmotion_bf_banner",
+      entryId,
+      new Date(),
+      hosted ? true : undefined,
+      hosted?.href,
+    );
   const method = (event: MouseEvent) =>
     event.detail === 0 ? ("keyboard" as const) : ("pointer" as const);
   function claimOffer(event: MouseEvent<HTMLAnchorElement>) {
@@ -101,7 +113,7 @@ export function BlackFridayTopBanner({
       interaction_method: method(event),
     });
     // Stamp the click time on the address the browser is about to open, then replace the id for the next click.
-    const targetUrl = campaignPricingUrl(locale, "openmotion_bf_banner", entryId);
+    const targetUrl = getPricingHref();
     event.currentTarget.href = targetUrl;
     window.setTimeout(() => setEntryId(newCampaignEntryId()), 0);
     openCampaignCheckout(event, "bf_banner", entryId, BLACK_FRIDAY_CAMPAIGN);
@@ -154,7 +166,7 @@ export function BlackFridayTopBanner({
         </p>
         <a
           className={styles.cta}
-          href={pricingHref}
+          href={getPricingHref()}
           {...pricingLinkTargetProps()}
           onClick={claimOffer}
           onAuxClick={(event) => {
