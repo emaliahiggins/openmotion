@@ -28,7 +28,7 @@ type MotionRouteError =
   | { kind: 'auth_required'; sessionExpired: boolean }
   | { kind: 'auth_unavailable' }
   | { kind: 'workspace_not_found' }
-  | { kind: 'generic'; message: string };
+  | { kind: 'forbidden' | 'generic'; message: string };
 
 function classifyRouteError(err: unknown): MotionRouteError {
   const apiErr = err as Error & {
@@ -45,7 +45,7 @@ function classifyRouteError(err: unknown): MotionRouteError {
   if (apiErr?.status === 404 && /not found in this workspace/i.test(message)) {
     return { kind: 'workspace_not_found' };
   }
-  return { kind: 'generic', message };
+  return { kind: apiErr?.status === 403 ? 'forbidden' : 'generic', message };
 }
 
 /** Resolve the native service before mounting any editor that could read or save files. */
@@ -201,7 +201,10 @@ function MotionAppContent() {
         ) : routeError ? (
           <>
             <div className="motion-home-navigation"><WorkspaceMenuButton /></div>
-            <RecoveryScreen title={t('Could not open project')} message={routeError.message}>
+            <RecoveryScreen
+              title={t(routeError.kind === 'forbidden' ? 'You do not have permission to open this project' : 'Could not open project')}
+              message={routeError.message}
+            >
               <Button variant="ghost" className="om-button h-auto" data-primary onClick={() => retry(value => value + 1)}>{t('Retry')}</Button>
               <a className="om-button" href="/editor">{t('Open active project')}</a>
             </RecoveryScreen>
