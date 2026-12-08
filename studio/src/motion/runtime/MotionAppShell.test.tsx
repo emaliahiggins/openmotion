@@ -1,8 +1,18 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { MotionAppShell } from "./MotionAppShell";
+import { StudioHostContext, type StudioHost } from "../StudioHost";
+
+const { glyphs, editor } = vi.hoisted(() => ({
+  glyphs: vi.fn<() => Promise<void>>(),
+  editor: vi.fn(() => null),
+}));
+vi.mock("../../../../packages/design-system/react/IconGlyph", () => ({
+  preloadIconGlyphs: glyphs,
+}));
+vi.mock("../MotionStudioHost", () => ({ MotionEditorHost: editor }));
 
 it("defers native WebMCP registration and cancels it when the shell unmounts", async () => {
   const registerTool = vi.fn();
@@ -27,4 +37,50 @@ it("defers native WebMCP registration and cancels it when the shell unmounts", a
     vi.unstubAllGlobals();
   }
   expect(cancelIdle).toHaveBeenCalledWith(17);
+});
+
+it("uses and cancels the timer fallback when idle callbacks are unavailable", async () => {
+  Object.defineProperty(document, "modelContext", {
+    value: { registerTool: vi.fn() },
+    configurable: true,
+  });
+  vi.stubGlobal("requestIdleCallback", undefined);
+  vi.useFakeTimers();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<MotionAppShell>Workspace</MotionAppShell>));
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => root.unmount());
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    Reflect.deleteProperty(document, "modelContext");
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("allows the editor warm open even if deferred glyph loading rejects", async () => {
+  glyphs.mockRejectedValueOnce(new Error("missing optional glyph chunk"));
+  let loader: StudioHost["preloadEditorHost"];
+  function Probe() {
+    loader = useContext(StudioHostContext)?.preloadEditorHost;
+    return null;
+  }
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <MotionAppShell>
+          <Probe />
+        </MotionAppShell>,
+      ),
+    );
+    expect(loader).toBeDefined();
+    await expect(loader?.()).resolves.toEqual({ default: editor });
+    expect(glyphs).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.unmount());
+  }
 });

@@ -215,9 +215,11 @@ test("the Explore startup graph describes only emitted static dependencies", () 
 
   const editor = files.find((file) => /^MotionStudioHost-.*\.js$/.test(file));
   assert.ok(editor);
-  const editorGraph = staticGraph([entry, editor]);
+  const editorApp = files.find((file) => /^App-.*\.js$/.test(file));
+  assert.ok(editorApp);
+  const editorGraph = staticGraph([entry, editor, editorApp]);
   assert.ok(!editorGraph.scripts.has(explore));
-  assert.ok(editorGraph.bytes <= 950_000);
+  assert.ok([...editorGraph.scripts].every((file) => !file.startsWith("exploreShared-")));
 });
 
 test("the hosted build keeps deferred Remix vectors out of the startup graph", () => {

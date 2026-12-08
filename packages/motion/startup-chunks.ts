@@ -8,6 +8,7 @@ const explore = fileURLToPath(
 const editor = fileURLToPath(
   new URL("../../studio/src/motion/MotionStudioHost.tsx", import.meta.url),
 );
+const editorApp = fileURLToPath(new URL("../../studio/src/App.tsx", import.meta.url));
 
 function staticDependencies(root: string, context: ChunkingContext) {
   const ids = new Set([root]);
@@ -28,24 +29,52 @@ function hasOtherRoute(id: string, context: ChunkingContext) {
   return false;
 }
 
+function hasNonEditorCaller(id: string, context: ChunkingContext) {
+  const callers = new Set([id]);
+  for (const caller of callers) {
+    if (caller === editor || caller === editorApp) continue;
+    const module = context.getModuleInfo(caller);
+    if (!module || module.isEntry) return true;
+    for (const importer of [...module.importers, ...module.dynamicImporters]) callers.add(importer);
+  }
+  return false;
+}
+
 export function startupChunkGroups(): CodeSplittingGroup[] {
   let mountIds: Set<string> | undefined;
   let exploreIds: Set<string> | undefined;
   let editorIds: Set<string> | undefined;
+  const classify = (id: string, context: ChunkingContext) => {
+    mountIds ??= staticDependencies(app, context);
+    exploreIds ??= staticDependencies(explore, context);
+    editorIds ??= new Set([
+      ...staticDependencies(editor, context),
+      ...staticDependencies(editorApp, context),
+    ]);
+    if (id === app) return;
+    if (mountIds.has(id)) return "motionMount";
+    if (exploreIds.has(id)) {
+      if (!hasOtherRoute(id, context)) return "ExploreStudios";
+      return editorIds.has(id) ? "exploreStudioShared" : "exploreShared";
+    }
+    if (id === editor || id === editorApp || !editorIds.has(id)) return;
+    return hasNonEditorCaller(id, context) ? "studioEditorShared" : "studioEditorCore";
+  };
   return [
     {
       debugName: "startup",
       name(id, context) {
-        mountIds ??= staticDependencies(app, context);
-        exploreIds ??= staticDependencies(explore, context);
-        editorIds ??= staticDependencies(editor, context);
-        if (id === app) return;
-        if (mountIds.has(id)) return "motionMount";
-        if (!exploreIds.has(id)) return;
-        if (!hasOtherRoute(id, context)) return "ExploreStudios";
-        return editorIds.has(id) ? "exploreEditorShared" : "exploreShared";
+        const name = classify(id, context);
+        return name === "studioEditorShared" ? undefined : name;
       },
       includeDependenciesRecursively: false,
+    },
+    {
+      debugName: "editor-shared",
+      name: (id, context) =>
+        classify(id, context) === "studioEditorShared" ? "studioEditorShared" : undefined,
+      includeDependenciesRecursively: false,
+      entriesAware: true,
     },
   ];
 }
@@ -62,7 +91,7 @@ export function exploreStartupGraph(bundle: OutputBundle) {
     const chunk = bundle[file];
     if (chunk?.type !== "chunk") throw new Error(`Missing startup chunk: ${file}`);
     const forbidden = chunk.moduleIds.find((id) =>
-      /(?:MotionStudioHost\.tsx|McpConnectionPage\.tsx|OpenMotionAgentTools\.tsx|webmcp[/]registrar\.|shared[/]webmcp-tools\.|node_modules[/](?:@mcp-b|@modelcontextprotocol)[/])/.test(
+      /(?:studio[/]src[/]App\.tsx|MotionStudioHost\.tsx|deferredGlyphs\.ts|McpConnectionPage\.tsx|OpenMotionAgentTools\.tsx|webmcp[/]registrar\.|shared[/]webmcp-tools\.|node_modules[/](?:@mcp-b|@modelcontextprotocol)[/])/.test(
         id,
       ),
     );

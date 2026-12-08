@@ -122,6 +122,7 @@ export default defineConfig({
       preserveEntrySignatures: "allow-extension",
       output: {
         strictExecutionOrder: true,
+        sanitizeFileName: (name) => name.replace(/[^\w./-]/g, "_"),
         codeSplitting: {
           groups: startupChunkGroups(),
         },

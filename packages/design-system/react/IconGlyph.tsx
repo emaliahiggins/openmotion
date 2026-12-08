@@ -1,29 +1,12 @@
 import { useEffect, useState } from "react";
 import sprite from "../icons.svg?raw";
+import { createGlyphRegistry } from "./glyphRegistry";
 
-function glyphEntries(source: string) {
-  return Array.from(
-    source.matchAll(/<symbol\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/symbol>/g),
-    ([, id, markup]) => [id, { __html: markup }] as const,
-  );
-}
+const glyphs = createGlyphRegistry(sprite, () =>
+  import("./deferredGlyphs").then(({ default: remaining }) => remaining),
+);
 
-const glyphs = new Map(glyphEntries(sprite));
-let partial = sprite.startsWith("<!-- partial -->");
-let pending: Promise<void> | undefined;
-
-export function preloadIconGlyphs(): Promise<void> {
-  if (!partial) return Promise.resolve();
-  return (pending ??= import("./deferredGlyphs")
-    .then(({ default: remaining }) => {
-      for (const [id, markup] of glyphEntries(remaining)) glyphs.set(id, markup);
-      partial = false;
-    })
-    .catch((error: unknown) => {
-      pending = undefined;
-      throw error;
-    }));
-}
+export const preloadIconGlyphs = glyphs.preload;
 
 function DeferredGlyph({ id }: { id: string }) {
   const [settled, setSettled] = useState(false);
@@ -51,6 +34,6 @@ function DeferredGlyph({ id }: { id: string }) {
 }
 
 export function IconGlyph({ id }: { id: string }) {
-  if (partial && !glyphs.has(id)) return <DeferredGlyph id={id} />;
+  if (glyphs.needsLoad(id)) return <DeferredGlyph id={id} />;
   return <g dangerouslySetInnerHTML={glyphs.get(id) ?? glyphs.get("ri-question-line")} />;
 }
