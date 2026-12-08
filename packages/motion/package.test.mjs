@@ -129,9 +129,30 @@ test("the package imports shared dependencies as ESM", () => {
   }
 });
 
+function staticGraph(roots) {
+  const scripts = new Set(roots);
+  const styles = new Set();
+  let bytes = 0;
+  for (const file of scripts) {
+    const code = readOutput(file);
+    bytes += gzipSync(code).byteLength;
+    for (const node of parseAst(code).body) {
+      const source = node.source?.value;
+      if (!source?.startsWith("./")) continue;
+      if (source.endsWith(".js")) scripts.add(source.slice(2));
+      if (source.endsWith(".css")) styles.add(source.slice(2));
+    }
+  }
+  return { scripts, styles, bytes };
+}
+
+const startup = JSON.parse(readOutput("explore-startup.json"));
+
 test("bundled raster images and A/V assets ship as files", () => {
   assert.ok(files.includes("bubble-field.webp"));
-  const coverChunk = files.find((file) => /^skillCoverMedia-.*\.js$/.test(file));
+  const coverChunk = [...staticGraph([startup.graph.entry, startup.graph.explore]).scripts].find(
+    (file) => readOutput(file).includes("bubble-field.webp?no-inline"),
+  );
   assert.ok(coverChunk, "expected a chunk with the Explore hero poster URL");
   assert.match(readOutput(coverChunk), /bubble-field\.webp\?no-inline/);
   const inlineMedia =
@@ -143,9 +164,12 @@ test("bundled raster images and A/V assets ship as files", () => {
 });
 
 test("the hosted entry ships its additional fonts as separate files", () => {
-  const entry = readOutput("App.js");
+  const mount = [...staticGraph(["App.js"]).scripts].map(readOutput);
   for (const font of hostedFontFiles) {
-    assert.ok(entry.includes(`${font}?no-inline`), `missing entry URL: ${font}`);
+    assert.ok(
+      mount.some((code) => code.includes(`${font}?no-inline`)),
+      `missing entry URL: ${font}`,
+    );
   }
   assertHostedFontOutput(files, readOutput);
 });
@@ -160,20 +184,62 @@ test("the Explore startup manifest points to the emitted hero poster", () => {
   assert.equal(height, image.readUInt16LE(28) & 0x3fff);
 });
 
+test("the Explore startup graph describes only emitted static dependencies", () => {
+  const { schema, entry, explore, modules } = startup.graph;
+  assert.equal(schema, 1);
+  assert.equal(entry, "App.js");
+  const mount = staticGraph([entry]);
+  const route = staticGraph([entry, explore]);
+  assert.ok(!mount.scripts.has(explore));
+  assert.ok([...mount.scripts].some((file) => readOutput(file).includes(`./${explore}`)));
+  assert.deepEqual(new Set(modules.map(({ file }) => file)), route.scripts);
+  assert.deepEqual(new Set(modules.flatMap(({ css }) => css)), route.styles);
+  for (const { file, imports } of modules) {
+    const actual = parseAst(readOutput(file)).body.flatMap(({ source }) =>
+      source?.value?.startsWith("./") && source.value.endsWith(".js")
+        ? [source.value.slice(2)]
+        : [],
+    );
+    assert.deepEqual(new Set(imports), new Set(actual));
+  }
+  assert.ok(
+    [...route.scripts].every(
+      (file) =>
+        !/^(?:MotionStudioHost|McpConnectionPage|registrar|webmcp-tools|deferredGlyphs)-/.test(
+          file,
+        ),
+    ),
+  );
+  assert.ok(route.scripts.size + route.styles.size <= 12);
+  assert.ok(route.bytes <= 640_843);
+
+  const editor = files.find((file) => /^MotionStudioHost-.*\.js$/.test(file));
+  assert.ok(editor);
+  const editorGraph = staticGraph([entry, editor]);
+  assert.ok(!editorGraph.scripts.has(explore));
+  assert.ok(editorGraph.bytes <= 950_000);
+});
+
+test("the hosted build keeps deferred Remix vectors out of the startup graph", () => {
+  const startupCode = [...staticGraph([startup.graph.entry, startup.graph.explore]).scripts]
+    .map(readOutput)
+    .join("");
+  const deferred = files.find((file) => /^deferredGlyphs-.*\.js$/.test(file));
+  assert.ok(deferred);
+  const deferredCode = readOutput(deferred);
+  const sprite = readFileSync(new URL("../design-system/icons.svg", import.meta.url), "utf8");
+  for (const [, id] of sprite.matchAll(/<symbol\b[^>]*id="([^"]+)"/g)) {
+    assert.notEqual(startupCode.includes(id), deferredCode.includes(id), `glyph ownership: ${id}`);
+  }
+  assert.ok(startupCode.includes("ri-search-line"));
+  assert.ok(deferredCode.includes("ri-dropper-line"));
+});
+
 for (const route of ["ExploreStudios", "GameStudio"]) {
   test(`keeps the mount and ${route} static imports within a compressed JS budget`, (t) => {
     const chunks = files.filter((file) => file.startsWith(`${route}-`) && file.endsWith(".js"));
     assert.equal(chunks.length, 1, `expected one lazy ${route} chunk`);
-    const scripts = new Set(["App.js", ...chunks]);
-    let bytes = 0;
-    for (const file of scripts) {
-      const code = readOutput(file);
-      bytes += gzipSync(code).byteLength;
-      for (const node of parseAst(code).body) {
-        const source = node.source?.value;
-        if (source?.startsWith("./") && source.endsWith(".js")) scripts.add(source.slice(2));
-      }
-    }
+    const { scripts, bytes } = staticGraph(["App.js", ...chunks]);
     t.diagnostic(`${scripts.size} scripts, ${bytes} bytes gzipped`);
     assert.ok(bytes <= 1_125_000, `Motion mount and ${route} JS: ${bytes} bytes gzipped`);
   });

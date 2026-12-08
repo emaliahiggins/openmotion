@@ -10,6 +10,7 @@ import { StudioErrorBoundary } from "../../components/StudioErrorBoundary";
 import { readStudioUiPreferences } from "../../utils/studioUiPreferences";
 import { resolvePendingCloudDisklessMode } from "./cloudRuntime";
 import { getNativeModelContext } from "../../webmcp/types";
+import { preloadIconGlyphs } from "../../../../packages/design-system/react/IconGlyph";
 import { installEditorTracking } from "../editorTracking";
 import { useCloudWebMode } from "./entitlementModalBus";
 import { useI18n } from "../shell/i18n";
@@ -22,8 +23,13 @@ let editorHostPreload:
   | Promise<{ default: typeof import("../MotionStudioHost").MotionEditorHost }>
   | undefined;
 const loadMotionEditorHost = () => {
-  editorHostPreload ??= import("../MotionStudioHost")
-    .then(({ MotionEditorHost }) => ({ default: MotionEditorHost }))
+  editorHostPreload ??= Promise.all([
+    import("../MotionStudioHost"),
+    preloadIconGlyphs().catch(() => {
+      // fail-open: Missing optional glyph data must not prevent editor mounting.
+    }),
+  ])
+    .then(([{ MotionEditorHost }]) => ({ default: MotionEditorHost }))
     .catch((error) => {
       editorHostPreload = undefined;
       throw error;
@@ -52,33 +58,40 @@ function NativeWebMcpRegistrar() {
     const context = getNativeModelContext();
     if (!context) return;
     const controller = new AbortController();
-    void Promise.all([
-      import("../../../../shared/webmcp-tools"),
-      import("../../webmcp/registrar"),
-      import("../../utils/studioApiFetch"),
-      cloudMode ? Promise.resolve(true) : resolvePendingCloudDisklessMode(),
-    ])
-      .then(
-        ([
-          { buildOpenMotionWebMcpTools },
-          { registerStudioTools },
-          { studioApiFetch },
-          resolvedCloudMode,
-        ]) => {
-          if (controller.signal.aborted) return;
-          return registerStudioTools(
-            context,
-            buildOpenMotionWebMcpTools(studioApiFetch, {
-              cloud: resolvedCloudMode,
-              publicOrigin: typeof window !== "undefined" ? window.location.origin : undefined,
-            }),
-            controller.signal,
-          );
-        },
-      )
-      .catch(() => {});
+    const register = () =>
+      void Promise.all([
+        import("../../../../shared/webmcp-tools"),
+        import("../../webmcp/registrar"),
+        import("../../utils/studioApiFetch"),
+        cloudMode ? Promise.resolve(true) : resolvePendingCloudDisklessMode(),
+      ])
+        .then(
+          ([
+            { buildOpenMotionWebMcpTools },
+            { registerStudioTools },
+            { studioApiFetch },
+            resolvedCloudMode,
+          ]) => {
+            if (controller.signal.aborted) return;
+            return registerStudioTools(
+              context,
+              buildOpenMotionWebMcpTools(studioApiFetch, {
+                cloud: resolvedCloudMode,
+                publicOrigin: typeof window !== "undefined" ? window.location.origin : undefined,
+              }),
+              controller.signal,
+            );
+          },
+        )
+        .catch(() => {});
+    const idle = typeof window.requestIdleCallback === "function";
+    const scheduled = idle
+      ? window.requestIdleCallback(register, { timeout: 1500 })
+      : window.setTimeout(register, 100);
     return () => {
       controller.abort();
+      if (idle) window.cancelIdleCallback(scheduled);
+      else window.clearTimeout(scheduled);
     };
   }, [cloudMode]);
   return null;

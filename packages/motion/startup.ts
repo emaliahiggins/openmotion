@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Plugin } from "vite";
 import manifest from "./open-design.json" with { type: "json" };
 import { startupStyles } from "./startup-styles.ts";
+import { exploreStartupGraph } from "./startup-chunks.ts";
 
 function inlineBrandGraphic(path: string) {
   return readFileSync(new URL(`../design-system/${path}`, import.meta.url), "utf8")
@@ -61,7 +62,12 @@ export function startupManifest(): Plugin {
         this.emitFile({
           type: "asset",
           fileName: "explore-startup.json",
-          source: JSON.stringify({ poster: poster.fileName, width: 1280, height: 720 }),
+          source: JSON.stringify({
+            poster: poster.fileName,
+            width: 1280,
+            height: 720,
+            graph: exploreStartupGraph(bundle),
+          }),
         });
       }
     },
