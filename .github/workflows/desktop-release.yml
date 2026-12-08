@@ -9,6 +9,9 @@ on:
     paths:
       - 'desktop/**'
       - 'shared/desktop-*.ts'
+      - 'tracking/desktop-events.ts'
+      - 'tracking/core.ts'
+      - 'tracking/host.ts'
       - 'shared/platform-host.ts'
       - 'shared/signed-config.ts'
       - 'shared/engine-command-contract.ts'

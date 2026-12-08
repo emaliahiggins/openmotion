@@ -1,3 +1,4 @@
+import { isDesktopAnalyticsEvent } from '../tracking/desktop-events.ts';
 import crypto from 'node:crypto';
 import { TracertNode, type FlushResult as TracertFlushResult } from '@powerformer/tracert/node';
 import { isEntitlementHookId, type EntitlementHookId } from '../shared/entitlement-hooks.ts';
@@ -714,13 +715,23 @@ export function createCloudTracking(
       let accepted = 0;
       for (const raw of items.slice(0, MAX_BROWSER_BATCH_SIZE)) {
         if (!raw || typeof raw !== 'object') continue;
-        const record = raw as { entrypoint?: unknown; event_id?: unknown };
+        const record = raw as { entrypoint?: unknown; event_id?: unknown; event?: unknown };
         if (record.entrypoint !== 'studio') continue;
+        if (typeof record.event === 'string' && isDesktopAnalyticsEvent(record.event) && !desktop) continue;
         if (!isCloudBrowserEventAllowed(raw, env)) continue;
         const status = studioTracker.ingest(raw);
         if (status === 'queued') {
           if (identityOverride && typeof record.event_id === 'string') {
-            rememberEventIdentity(record.event_id, identityOverride);
+            // Native events may be delivered after a new sign-in or on the next launch.
+            // Do not attribute an earlier shell lifecycle event to the current account.
+            if (typeof record.event === 'string' && isDesktopAnalyticsEvent(record.event)) {
+              const { user_id: _userId, distinct_id: _distinctId, ...anonymous } = identityOverride;
+              rememberEventIdentity(record.event_id, {
+                ...anonymous, ...(safeDeviceId ? { distinct_id: safeDeviceId } : {}),
+              });
+            } else {
+              rememberEventIdentity(record.event_id, identityOverride);
+            }
           }
           accepted++;
         }

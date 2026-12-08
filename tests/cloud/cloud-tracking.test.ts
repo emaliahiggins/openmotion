@@ -1130,7 +1130,8 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     // Budget raised from 45 for the three OpenGame Stage 1 action events (PRD S10),
     // to 48 for the two OpenGame Leaderboards events, to 50 for the two #supply alignment events
     // (game_search_result, game_action_result), to 51 for webmcp_tool_finished, and to 52 for the bounded One Tap request timings.
-    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 52);
+    // Three low-frequency native lifecycle events bring the explicit budget to 55.
+    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 55);
     assert.equal(CLOUD_ALLOWED_STUDIO_EVENTS.has('onetap_request_result'), true);
     assert.equal(CLOUD_ALLOWED_STUDIO_EVENTS.has('webmcp_tool_finished'), true);
     assert.equal(CLOUD_BLOCKED_SURFACE_AREAS.has('template_card'), true);
@@ -1336,6 +1337,41 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
       ['web', 'browser', 'desktop_campaign', 'apps.open-design.ai'],
       ['web', 'browser', 'desktop_campaign', 'apps.open-design.ai'],
     ]);
+  });
+
+  it('admits closed-schema native events only from marked Electron batches and avoids current-account attribution', async () => {
+    const sent: Array<{ batch: Array<{ properties: Record<string, unknown> }> }> = [];
+    const tracker = createCloudTracking('0.0.1-test', {
+      OPENMOTION_TRACKING_ENABLED: '1',
+      OPENMOTION_POSTHOG_TOKEN: 'phc_test_token_1234567890',
+      OPENMOTION_POSTHOG_HOST: 'https://us.i.posthog.com',
+      OPENMOTION_TRACKING_ENV: 'test',
+    }, {
+      posthogFetch: async (_url, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return Response.json({ status: 1 });
+      },
+    });
+    const packet = makePacket('desktop_launch_result', {
+      shell_version: '0.2.2-test.17', release_channel: 'test', outcome: 'ok', duration_ms: 42,
+    });
+    const payload = { client_type: 'desktop', events: [packet] };
+    assert.equal(tracker.acceptBrowserBatch(payload), 0);
+    assert.equal(tracker.acceptBrowserBatch({ ...payload, events: [
+      { ...packet, properties: { ...packet.properties, private_path: '/private' } },
+    ] }, { electron: true }), 0);
+    const deviceId = crypto.randomUUID();
+    assert.equal(tracker.acceptBrowserBatch(payload, {
+      electron: true, deviceId, userId: 'new-account',
+    }), 1);
+    await tracker.flush({ timeoutMs: 2000 });
+    await tracker.shutdown({ timeoutMs: 1000 });
+    const event = sent[0].batch[0].properties;
+    assert.equal(event.client_type, 'desktop');
+    assert.equal(event.runtime, 'electron');
+    assert.equal(event.distinct_id, deviceId);
+    assert.equal(event.user_id, undefined);
+    assert.equal(event.release_channel, 'test');
   });
 
   it('preserves browser OS/locale on acceptBrowserBatch and admits OpenGame #supply events', async () => {

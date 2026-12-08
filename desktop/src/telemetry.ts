@@ -110,6 +110,7 @@ export class DesktopTelemetryCollector {
   private readonly flushEndpointUrl?: string;
   private readonly fetchImpl?: typeof fetch;
   private state: PersistedTelemetryState;
+  private readonly environmentLocked: boolean;
 
   constructor(options: DesktopTelemetryCollectorOptions) {
     this.dirPath = path.join(options.dataDir, 'telemetry');
@@ -125,9 +126,10 @@ export class DesktopTelemetryCollector {
     this.fetchImpl = options.fetchImpl;
 
     const env = options.env ?? process.env;
-    const defaultEnabled = !isTelemetryOptedOutByEnv(env);
+    this.environmentLocked = isTelemetryOptedOutByEnv(env);
+    const defaultEnabled = !this.environmentLocked;
     this.state = this.loadState(defaultEnabled);
-    if (isTelemetryOptedOutByEnv(env)) {
+    if (this.environmentLocked) {
       this.state.enabled = false;
     }
   }
@@ -199,6 +201,7 @@ export class DesktopTelemetryCollector {
   }
 
   setEnabled(enabled: boolean): DesktopTelemetrySummary {
+    if (this.environmentLocked) return this.getSummary();
     this.state.enabled = Boolean(enabled);
     this.state.updatedAt = this.now().toISOString();
     this.persistState();
@@ -292,6 +295,7 @@ export class DesktopTelemetryCollector {
     return {
       schemaVersion: TELEMETRY_SCHEMA_VERSION,
       enabled: this.state.enabled,
+      locked: this.environmentLocked,
       channel: this.channel,
       platform: this.platform,
       arch: this.arch,

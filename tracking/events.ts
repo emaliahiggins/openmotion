@@ -1,4 +1,5 @@
 import { ONE_TAP_REQUEST_FAILURE_REASONS } from '../shared/one-tap-diagnostics.ts';
+import { desktopAnalyticsEvents } from './desktop-events.ts';
 import { assetImportErrorCodes, webLoginStages, renderFailureReasons, verificationCheckNames, verifyFailureReasons, exportFailureCodes, exportFailureStages, toolDimensions, toolFailureDimensions } from './tool-fields.ts';
 import type { Entry, Registry } from './core.ts';
 import { studioUsageEvents } from './studio-events.ts';
@@ -463,6 +464,7 @@ export const omEvents = {
     game_orientation: ['landscape', 'portrait'],
     filter_value: 'slug',
   }, required: ['product_surface', 'studio_id', 'element'] },
+  ...desktopAnalyticsEvents,
 } as const satisfies Registry & Record<string, { producers: readonly Entry[] }>;
 
 export type StudioEvent = { [E in keyof typeof omEvents]:

@@ -1,3 +1,4 @@
+import { desktopAnalyticsEvents } from '../tracking/desktop-events.ts';
 export const TRACKING_RUNTIME_CONFIG_ELEMENT_ID = 'openmotion-tracking-config' as const;
 export const TRACKING_RUNTIME_CONFIG_PLACEHOLDER = '<!-- openmotion:tracking-config -->' as const;
 
@@ -72,6 +73,7 @@ export const CLOUD_ALLOWED_STUDIO_EVENTS: ReadonlySet<string> = new Set([
   'unhandled_promise_rejection',
   'save_failure',
   'commit_transaction_failed',
+  ...Object.keys(desktopAnalyticsEvents),
 ]);
 
 /** High-volume card-level `surface_view` areas dropped in cloud production. */

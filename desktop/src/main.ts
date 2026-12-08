@@ -50,6 +50,7 @@ import { createElectronSafeSecretStore } from './safe-secret-store.ts';
 import { createDesktopSentryReporter, resolveDesktopSentryDsn } from './sentry.ts';
 import { classifyLoadFailure, createIncidentId, createStudioLoadGeneration, isRetainedDocumentLoadAbort, probeConnectivity } from './startup-health.ts';
 import { createSessionTracker, hasCrashDumpSince } from './session-health.ts';
+import { DesktopAnalyticsOutbox } from './analytics-outbox.ts';
 import { DesktopTelemetryCollector } from './telemetry.ts';
 import {
   CapabilityRegistry,
@@ -211,6 +212,9 @@ const telemetry = new DesktopTelemetryCollector({
   shellVersion: app.getVersion(),
   allowLocalDevLoopback,
 });
+const analytics = new DesktopAnalyticsOutbox({
+  dataDir, channel: releaseChannel, version: app.getVersion(), isEnabled: () => telemetry.isEnabled(),
+});
 const appStartupStartedAt = Date.now();
 let appReadyAt: number | null = null;
 let windowCreatedAt: number | null = null;
@@ -272,6 +276,7 @@ desktopSentry.addBreadcrumb({
 // Report this launch for release health, and deliver what an earlier launch could not
 // send (it may have failed while offline).
 void app.whenReady().then(() => {
+  analytics.begin(resolveStudioOrigin());
   sessionTracker.start();
   return desktopSentry.flushOutbox();
 });
@@ -554,6 +559,8 @@ async function openInWindowLoginFlow(params?: {
   returnPath?: string;
   switchAccount?: boolean;
 }): Promise<Record<string, unknown>> {
+  const startedAt = Date.now();
+  const origin = resolveStudioOrigin();
   const returnPath = sanitizeAuthReturnPath(params?.returnPath);
   inWindowAuthFallbackActive = true;
   const loginUrl = authHandoff.openInWindowFallback({
@@ -569,6 +576,7 @@ async function openInWindowLoginFlow(params?: {
       throw error;
     }
   }
+  analytics.record(origin, 'desktop_auth_handoff_result', { outcome: 'fallback', duration_ms: Date.now() - startedAt });
   return { mode: 'in-window', state: 'in-window', url: loginUrl };
 }
 
@@ -625,6 +633,7 @@ async function startDesktopSignInAttempt(params?: {
               : finalState.errorCode === 'TIMEOUT'
                 ? 'timeout'
                 : 'error';
+        analytics.record(studioOrigin, 'desktop_auth_handoff_result', { outcome, duration_ms: endedAt - startedAt });
         telemetry.record({
           category: 'auth.handoff',
           outcome,
@@ -657,6 +666,7 @@ async function startDesktopSignInAttempt(params?: {
       .catch(() => {
         const endedAt = Date.now();
         if (attempt === pendingLoginAttempt) pendingLoginReturnPath = undefined;
+        analytics.record(studioOrigin, 'desktop_auth_handoff_result', { outcome: 'error', duration_ms: endedAt - startedAt });
         telemetry.record({
           category: 'auth.handoff',
           outcome: 'error',
@@ -682,6 +692,7 @@ async function startDesktopSignInAttempt(params?: {
     };
   } catch (error) {
     if (attempt === pendingLoginAttempt) pendingLoginReturnPath = undefined;
+    analytics.record(studioOrigin, 'desktop_auth_handoff_result', { outcome: 'error', duration_ms: Date.now() - startedAt });
     telemetry.record({
       category: 'auth.handoff',
       outcome: 'error',
@@ -1206,6 +1217,7 @@ async function performUpdateInstall(): Promise<{ ok: boolean; error?: string }> 
     authHandoff.cancelLogin();
     logger.markSessionEnded('install-update');
     sessionTracker.end();
+    analytics.end();
   });
   const endedAt = Date.now();
   telemetry.record({
@@ -1487,6 +1499,7 @@ function recordStartupSuccess(finishedAt: number, stage: 'renderer_ready' | 'did
   if (startupOutcomeRecorded) return;
   startupOutcomeRecorded = true;
   const durationMs = Math.max(0, finishedAt - appStartupStartedAt);
+  analytics.record(resolveStudioOrigin(), 'desktop_launch_result', { outcome: 'ok', duration_ms: durationMs });
   telemetry.record({
     category: 'app.startup',
     outcome: 'ok',
@@ -1519,6 +1532,7 @@ function reportLoadFailure(info: { code?: string; detail?: string; incidentId: s
   });
   if (!startupOutcomeRecorded) {
     startupOutcomeRecorded = true;
+    analytics.record(resolveStudioOrigin(), 'desktop_launch_result', { outcome: failure.outcome, duration_ms: nowMs - appStartupStartedAt });
     telemetry.record({
       category: 'app.startup',
       outcome: failure.outcome,
@@ -1605,6 +1619,7 @@ async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
   inWindowAuthFallbackActive = false;
   rendererReady = false;
   const baseTargetUrl = resolveStudioUrl();
+  analytics.begin(new URL(baseTargetUrl).origin);
   let targetUrl = baseTargetUrl;
   if (targetPath && targetPath.startsWith('/') && !targetPath.startsWith('//') && !targetPath.includes('\\')) {
     try {
@@ -1764,6 +1779,8 @@ function registerCapabilities(): void {
     authHandoff,
     signedConfig,
     telemetry,
+    analytics,
+    getStudioOrigin: resolveStudioOrigin,
     desktopSentry,
     desktopPrefs,
     atomsRuntime,
@@ -2303,7 +2320,10 @@ function createMainWindow(): BrowserWindow {
       exitCode: details.exitCode,
     });
     logger.writeCrashMarker('renderer-gone', details);
-    if (details.reason !== 'clean-exit' && details.reason !== 'killed') sessionTracker.noteCrash();
+    if (details.reason !== 'clean-exit' && details.reason !== 'killed') {
+      sessionTracker.noteCrash();
+      analytics.record(resolveStudioOrigin(), 'desktop_crash_event', { crash_kind: 'renderer_gone' });
+    }
     const incidentId = createIncidentId();
     void desktopSentry.captureMessage(`Renderer process gone: ${details.reason}`, 'fatal', {
       area: 'renderer',
@@ -2541,6 +2561,7 @@ async function bootDesktop(): Promise<void> {
 process.on('uncaughtException', error => {
   logger.error('main', 'Uncaught exception', { message: error.message, stack: error.stack });
   logger.writeCrashMarker('uncaught-exception', error);
+  analytics.record(resolveStudioOrigin(), 'desktop_crash_event', { crash_kind: 'uncaught_exception' });
   void desktopSentry.captureException(error, { area: 'uncaughtException' });
 });
 
@@ -2553,6 +2574,7 @@ process.on('unhandledRejection', reason => {
 
 app.on('child-process-gone', (_event, details) => {
   if (details.reason === 'clean-exit' || details.reason === 'killed') return;
+  analytics.record(resolveStudioOrigin(), 'desktop_crash_event', { crash_kind: 'child_process_gone' });
   logger.error('main', 'Child process gone', {
     type: details.type,
     reason: details.reason,
@@ -2675,6 +2697,7 @@ function finishQuitCleanup(): void {
   dailyUpdateCheckTimer = null;
   logger.markSessionEnded('quit');
   sessionTracker.end();
+  analytics.end();
 }
 
 nativeTheme.on('updated', () => {

@@ -1,4 +1,5 @@
 import { hasDesktopHostBridge } from '../utils/desktopHostBridge';
+import { desktopTrackingBlocked } from './desktopTrackingConsent.ts';
 import type {
   CaptureOptions,
   ConsentState,
@@ -84,7 +85,7 @@ function isTestEnvironment(): boolean {
 
 function browserDntEnabled(): boolean {
   try {
-    return typeof navigator !== 'undefined' && navigator.doNotTrack === '1';
+    return desktopTrackingBlocked() || (typeof navigator !== 'undefined' && navigator.doNotTrack === '1');
   } catch {
     return false;
   }
