@@ -37,6 +37,23 @@ export function classifyLoadFailure(code: string | undefined): LoadFailureClass 
   return { outcome: 'error', network: false };
 }
 
+/** A canceled navigation is not a load failure when its trusted document remains available. */
+export function isRetainedDocumentLoadAbort(options: {
+  message: string;
+  previousUrl: string;
+  currentUrl: string;
+  studioOrigin: string;
+}): boolean {
+  if (!options.message.startsWith('ERR_ABORTED (-3)')) return false;
+  if (!options.previousUrl || options.previousUrl !== options.currentUrl) return false;
+  try {
+    const previous = new URL(options.previousUrl);
+    return previous.protocol === 'https:' && !previous.username && !previous.password && previous.origin === options.studioOrigin;
+  } catch {
+    return false;
+  }
+}
+
 export type ConnectivityVerdict = 'offline' | 'studio_unreachable' | 'not_checked';
 
 type ProbeFetch = (

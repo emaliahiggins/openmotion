@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   classifyLoadFailure,
   createIncidentId,
+  isRetainedDocumentLoadAbort,
   probeConnectivity,
 } from '../src/startup-health.ts';
 
@@ -74,4 +75,23 @@ test('the retry page shows the reference that the shell reported the failure und
   // Every caller goes through here, so a failure cannot reach the user unreported or unnumbered.
   assert.match(showRetryPage, /reportLoadFailure\(\{ code: info\.code, detail: info\.detail, incidentId \}\)/);
   assert.match(showRetryPage, /query\.incident = incidentId/);
+});
+
+test('canceled platform navigation retains a trusted document without entering retry', () => {
+  const studioOrigin = 'https://shell.example.test';
+  const previousUrl = studioOrigin + '/motion/editor/project';
+  const options = {
+    message: "ERR_ABORTED (-3) loading 'https://shell.example.test/motion/explore'",
+    previousUrl,
+    currentUrl: previousUrl,
+    studioOrigin,
+  };
+  assert.equal(isRetainedDocumentLoadAbort(options), true);
+  assert.equal(isRetainedDocumentLoadAbort({ ...options, message: 'ERR_CONNECTION_RESET (-101)' }), false);
+  assert.equal(isRetainedDocumentLoadAbort({ ...options, currentUrl: studioOrigin + '/motion/explore' }), false);
+  assert.equal(isRetainedDocumentLoadAbort({ ...options, previousUrl: '', currentUrl: '' }), false);
+  assert.equal(isRetainedDocumentLoadAbort({ ...options, studioOrigin: 'https://other.example.test' }), false);
+  for (const url of ['file:///retry.html', 'about:blank', 'https://user@shell.example.test/motion']) {
+    assert.equal(isRetainedDocumentLoadAbort({ ...options, previousUrl: url, currentUrl: url }), false);
+  }
 });

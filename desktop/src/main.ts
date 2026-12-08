@@ -43,7 +43,7 @@ import {
 } from './auth-handoff.ts';
 import { createElectronSafeSecretStore } from './safe-secret-store.ts';
 import { createDesktopSentryReporter, resolveDesktopSentryDsn } from './sentry.ts';
-import { classifyLoadFailure, createIncidentId, probeConnectivity } from './startup-health.ts';
+import { classifyLoadFailure, createIncidentId, isRetainedDocumentLoadAbort, probeConnectivity } from './startup-health.ts';
 import { createSessionTracker, hasCrashDumpSince } from './session-health.ts';
 import { DesktopTelemetryCollector } from './telemetry.ts';
 import {
@@ -1496,6 +1496,9 @@ async function showRetryPage(info: {
 async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
+  const previousUrl = win.webContents.getURL();
+  const previousRendererReady = rendererReady;
+  const previousAuthFallback = inWindowAuthFallbackActive;
   clearStartupLoadWatchdog();
   clearUnresponsiveTimer();
   showingRetryPage = false;
@@ -1555,6 +1558,21 @@ async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
     // (which aborts the superseded `loadURL` promise with ERR_ABORTED -3), exit cleanly.
     if (shuttingDown || win.isDestroyed() || showingRetryPage) return;
     const message = error instanceof Error ? error.message : String(error);
+    if (
+      isOdShellPrototypeActive() &&
+      mainWindow === win &&
+      isRetainedDocumentLoadAbort({
+        message,
+        previousUrl,
+        currentUrl: win.webContents.getURL(),
+        studioOrigin: resolveStudioOrigin(),
+      })
+    ) {
+      rendererReady = previousRendererReady;
+      inWindowAuthFallbackActive = inWindowAuthFallbackActive || previousAuthFallback;
+      logger.info('main', 'Studio navigation canceled; retaining the current document');
+      return;
+    }
     logger.error('main', 'Failed to load cloud Studio URL', { error: message });
     await showRetryPage({
       code: 'LOAD_FAILED',
