@@ -1,4 +1,4 @@
-import { animeOpening, editableFilm } from "./mcpExploreExamples";
+import { animeOpening, editableFilm } from "./mcpExploreExamples.ts";
 import { projectFileInstruction } from "../../../shared/project-file-guide.ts";
 import {
   clipMoveInstruction,
