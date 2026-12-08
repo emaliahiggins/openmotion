@@ -76,11 +76,10 @@ import { useMediaCatalog } from "./useMediaCatalog";
 import { destinationTarget, reportCreativeClick, type CreativeTarget } from "./exploreTracking";
 import { skillCategoryId } from "./pageTracking";
 import { optionId, send, slugField } from "@/shell/reporting";
-import { ExploreDesignSection } from "../design/scenes/ExploreDesignSection";
 import type { DesignTabId } from "../design/scenes/DesignSceneTabs";
 import { scenarioDefinitions, type ScenarioId } from "../../../shared/scenarios";
-import { ScenarioHighlights } from "./ScenarioHighlights";
 import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
+import { ExploreDesignSection, ScenarioHighlights } from "./exploreSections";
 import "./sceneDiscovery.css";
 
 const LazyFableSpotlight = lazy(async () => (await import("../game")).loadExploreFableSpotlight());

@@ -21,7 +21,7 @@ import {
   type StudioDestination,
 } from "../creativeStudios";
 import type { AssetDraft } from "../AssetComposer";
-import type { SkillParameters } from "../skillCatalog";
+import type { SkillParameters } from "../skillInstructions";
 import { findCinemaTemplate, type CinemaTemplate } from "../cinemaTemplates";
 import {
   useState,

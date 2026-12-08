@@ -1,5 +1,3 @@
-import type { Modality } from "../../../shared/gateway";
-import type { AssetReference } from "../../../shared/asset-library";
 /**
  * Skills shown on the Skills page, grouped by the video the user wants to make.
  * Scenario skills (promos, explainers, covers…) come first; open-source motion
@@ -7,7 +5,6 @@ import type { AssetReference } from "../../../shared/asset-library";
  * repository. OpenMotion only borrows the workflow or technique: the Agent builds
  * an editable native project through MCP.
  */
-import skillPrompts from "./skill-prompts.json";
 import type { SkillCategory } from "./skillCategories";
 import { archivedSkillCover, archivedSkillPoster } from "./skillCoverMedia";
 export { skillCategories, type SkillCategory } from "./skillCategories";
@@ -71,8 +68,6 @@ export type MotionSkill = {
   media?: boolean;
   /** The skill ships a generator script that must make the film; the Agent must not hand-author it. */
   generator?: boolean;
-  /** What the Agent should borrow from the upstream project. */
-  technique: string;
   /** Example brief shown as the subject placeholder. */
   example: string;
 };
@@ -96,8 +91,6 @@ export const motionSkills: MotionSkill[] = [
       compare: true,
       source: "https://github.com/Tejashmakwana/motionmaxxing#readme",
     },
-    technique:
-      "Run its anti-slop review: before building, check the plan against its “never ship” list (slide-style title-left/card-right layouts, color-block wipes between sections, near-black backgrounds with radial glow, badges and counters, invented numbers, web-footer endings). After rendering, sample frames and fix the three biggest failures, at most two passes. Report what you checked; never certify the film yourself.",
     example: "Rework my product launch video so it no longer looks AI-made",
   },
   {
@@ -114,8 +107,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("growth-teardown"), aspect: 1.78, source: "OpenMotion sample" },
     generator: true,
-    technique:
-      "Follow the OpenMotion growth-teardown Skill: research dated growth moves and metric points with their sources, write growth.json, collect real page screenshots and video thumbnails, then generate the nine-scene film. Every number on screen must cite its source.",
     example: "How Lovable grew in its first two years",
   },
   {
@@ -136,8 +127,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://github.com/guanmo-ai/design-style/tree/main/promo",
     },
-    technique:
-      "Follow the OpenMotion design-styles Skill: pick a style card, write plan.json with a motion move and a style rule per scene, run style.mjs check, fetch subset fonts, then build the scenes from that style's own way of moving. Use only the card palette plus brand colours.",
     example: "Make our launch video in Swiss style",
   },
   {
@@ -154,8 +143,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/iart-ai/ecommerce-video-skills",
     license: "MIT",
     cover: { ...archivedSkillCover("sale-promo"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion sale-promo Skill: collect one offer with its regular price, one form of discount, code and real deadline, write offer.json, run build.mjs --check and read the computed prices back, then build and render the five beats in the requested aspect.",
     example: "A Black Friday video for our backpack: 40% off $89, code FRIDAY40, ends Dec 1",
   },
   {
@@ -171,8 +158,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/iart-ai/tiktok-video-skills",
     license: "MIT",
     cover: { ...archivedSkillCover("sale-countdown"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion sale-countdown Skill: get when the video will be posted and when the sale starts or ends, write countdown.json, run build.mjs --check to compute the days or hours left, then build and render the teaser.",
     example: "Black Friday starts Nov 27: a countdown to post on Nov 20",
   },
   {
@@ -189,8 +174,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/iart-ai/ecommerce-video-skills",
     license: "MIT",
     cover: { ...archivedSkillCover("sale-carousel"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion sale-carousel Skill: collect 3 to 7 products with real photos, regular prices and one form of discount each, write carousel.json, run build.mjs --check and read the prices back, then build and render the reel.",
     example: "A gift guide under $100 with our five best deals",
   },
   {
@@ -205,8 +188,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/mattdesl/gifenc",
     license: "MIT",
     cover: { ...archivedSkillCover("gifenc"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Design a short seamless loop with a limited palette that also works as an animated GIF.",
     example: "A 3-second looping sticker for social media",
   },
   {
@@ -226,8 +207,6 @@ export const motionSkills: MotionSkill[] = [
       source: "https://higgsfield.ai/marketing-studio",
     },
     media: true,
-    technique:
-      "Follow its product-photoshoot modes (studio, lifestyle, hero banner, floating/splash, seasonal variation) to generate product stills, then animate them into a short product reel with camera moves and captions.",
     example: "A 10-second reel of my headphones: studio shot, lifestyle shot, hero banner",
   },
   {
@@ -247,8 +226,6 @@ export const motionSkills: MotionSkill[] = [
       source: "https://higgsfield.ai/marketing-studio",
     },
     media: true,
-    technique:
-      "Follow its marketplace listing structure: a clean main image, secondary feature images and A+ style modules (benefits, specs, comparison). Turn them into a listing video that walks through each card.",
     example: "An Amazon-style listing video for a stainless steel water bottle",
   },
   {
@@ -268,8 +245,6 @@ export const motionSkills: MotionSkill[] = [
       source: "https://higgsfield.ai/skills/faceless",
     },
     media: true,
-    technique:
-      "Follow its faceless-video workflow: write the narration first, keep one consistent visual style, use deliberate diagram-led scenes for explainers (not rapid cuts), and sync scenes to the voiceover.",
     example: "A narrated explainer: why the sky is blue",
   },
   {
@@ -289,8 +264,6 @@ export const motionSkills: MotionSkill[] = [
       source: "https://higgsfield.ai/marketing-studio",
     },
     media: true,
-    technique:
-      "Follow its brand-system approach: treat supplied logos and colors as fixed, define palette, typography and logo mark, then apply them consistently. Deliver a brand intro with logo animation and reusable branded title cards.",
     example: "A brand intro for a coffee shop called North Bean",
   },
   {
@@ -310,8 +283,6 @@ export const motionSkills: MotionSkill[] = [
       source: "https://higgsfield.ai/ai-thumbnail-generator",
     },
     media: true,
-    technique:
-      "Follow its thumbnail method: a truthful information-gap concept, one dominant subject, at most three words of large text and strong contrast. Make the cover and a 3-second animated version for the video intro.",
     example: "Cover for my video “I rebuilt my app in 7 days”",
   },
   {
@@ -331,8 +302,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://vincentwei1021.github.io/video-shotcraft/",
     },
-    technique:
-      "Follow its product-promo workflow: capture real product pages, pick shot recipe cards, storyboard, cut to the beat with sound design and check every frame. Build it as native OpenMotion HTML instead of Remotion.",
     example: "A promo for my product built from real page screenshots",
   },
   {
@@ -353,8 +322,6 @@ export const motionSkills: MotionSkill[] = [
       source:
         "https://github.com/annnguyentt/anatomy-reveal-skill/blob/main/demo/espresso-machine.mp4",
     },
-    technique:
-      "Follow its reveal-film structure: rebuild the product from real dimensions as many small solid parts on a paper background, tumble it in, cut to macro shots of its details, show one feature working, explode it into parts and snap it back. Never trace a photo.",
     example: "An exploded-view reveal of a Moka pot",
   },
   {
@@ -374,8 +341,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://github.com/wheresryan22/anatomy#readme",
     },
-    technique:
-      "Follow its rule that the object is the explanation: invent a recognisable machine built from many small solid parts whose motion is the concept, with no boxes, arrows or floating labels. Animate the parts on the timeline and take the machine apart to show the inside.",
     example: "Explain how a message queue works as a marble run",
   },
   {
@@ -395,8 +360,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://github.com/lucasmarkes/hairline/blob/main/assets/hero.gif",
     },
-    technique:
-      "Follow its hairline-create method: offer two or three object metaphors, build the idea as an isometric line figure of solid parts, and move a pointer across it so the part under the pointer lifts and its neighbours rise less. Each beat of the video highlights one part.",
     example: "A sales funnel whose stages lift one by one",
   },
   {
@@ -416,8 +379,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow its motion-director checklist before animating: pick the emotional intent and a motion personality, choose durations and easing from its tables, apply the 12 animation principles, and choreograph elements in a clear order. Then review the result against its quality checklist.",
     example: "Choreograph a dashboard entrance: hero chart first, then stats, then sidebar",
   },
   {
@@ -432,8 +393,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/motion-canvas/motion-canvas",
     license: "MIT",
     cover: { ...archivedSkillCover("motion-canvas"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Use its explainer style: sequential scenes, code-driven tweens, highlighted diagrams and synchronized captions.",
     example: "Explain how an API request travels through a system",
   },
   {
@@ -452,8 +411,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://www.remotion.dev/",
     },
-    technique:
-      "Follow its Agent guidance for structuring a video as scenes, timing with frames, and reusing typed components.",
     example: "A 3-scene product launch with a logo reveal",
   },
   {
@@ -468,8 +425,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/motiondivision/motion",
     license: "MIT",
     cover: { ...archivedSkillCover("motion"), aspect: 1.78, source: "https://motion.dev/examples" },
-    technique:
-      "Use shared-layout transitions: cards that morph position and size, spring physics and smooth enter/exit.",
     example: "A dashboard where cards rearrange to reveal a new feature",
   },
   {
@@ -484,8 +439,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/franciscop/ola",
     license: "MIT",
     cover: { ...archivedSkillCover("ola"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Interpolate numbers smoothly: counters, progress bars and chart values that glide to new targets.",
     example: "Revenue counter climbing from 0 to 1M with a progress ring",
   },
   {
@@ -504,7 +457,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://github.com/juliangarnier/anime#readme",
     },
-    technique: "Build one master timeline with staggered elements, offsets and expressive easing.",
     example: "A grid of icons that ripple in from the center",
   },
   {
@@ -524,8 +476,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://docs.manim.community/en/stable/examples.html",
     },
-    technique:
-      "Recreate its mathematical style in HTML/SVG: plotted functions, transforming equations and step-by-step proofs. Do not install Python or Manim.",
     example: "Visualize how a sine wave builds from a rotating circle",
   },
   {
@@ -540,8 +490,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/jeremyckahn/shifty",
     license: "MIT",
     cover: { ...archivedSkillCover("shifty"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Treat each property change as a tween with explicit easing, pause/seek points and chained steps.",
     example: "A loading sequence with three chained easing styles",
   },
   {
@@ -556,8 +504,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/jonobr1/two.js",
     license: "MIT",
     cover: { ...archivedSkillCover("two-js"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Draw a 2D vector scene of simple shapes and paths, and animate their geometry, stroke and grouping.",
     example: "Flat geometric shapes assembling into a logo",
   },
   {
@@ -576,8 +522,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://github.com/airbnb/lottie-web#readme",
     },
-    technique:
-      "Use designer-made Lottie animations as layers, or match their crisp vector icon-animation style.",
     example: "Animated checkmark and icons for an onboarding video",
   },
   {
@@ -592,8 +536,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/CreateJS/TweenJS",
     license: "MIT",
     cover: { ...archivedSkillCover("tween-js"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Sequence property animations in order with waits and callbacks so each beat lands on time.",
     example: "A step-by-step feature walkthrough with timed callouts",
   },
   {
@@ -608,7 +550,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/lume/lume",
     license: "MIT",
     cover: { ...archivedSkillCover("lume"), aspect: 1.78, source: "https://lume.io/" },
-    technique: "Compose 3D objects as HTML elements with lighting and camera movement.",
     example: "Floating 3D product cards with soft lighting",
   },
   {
@@ -623,8 +564,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/konvajs/konva",
     license: "MIT",
     cover: { ...archivedSkillCover("konva"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Use a canvas scene graph: layered shapes that drag, snap and transform like a design-tool demo.",
     example: "A whiteboard demo where sticky notes snap into a flow",
   },
   {
@@ -639,8 +578,6 @@ export const motionSkills: MotionSkill[] = [
     repository: "https://github.com/blender/blender",
     license: "GPL-2.0-or-later",
     cover: { ...archivedSkillCover("blender"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Borrow character-animation principles: anticipation, follow-through and posed keyframes. Use rendered Blender clips as assets when provided; do not install Blender.",
     example: "A mascot that waves and points to a headline",
   },
   {
@@ -660,8 +597,6 @@ export const motionSkills: MotionSkill[] = [
       source:
         "Three.js example webgl_animation_keyframes (https://threejs.org/examples/#webgl_animation_keyframes); model Littlest Tokyo by Glen Fox, CC BY 4.0",
     },
-    technique:
-      "Render a WebGL 3D scene with camera moves, materials and lighting, driven by the composition timeline.",
     example: "A rotating 3D globe with connection arcs",
   },
   {
@@ -680,8 +615,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://godotengine.org/releases/4.7/",
     },
-    technique:
-      "Borrow game-animation patterns: state transitions, tweens and camera shake. Recreate them in HTML; do not install Godot.",
     example: "A game-style level-up screen with rewards",
   },
   {
@@ -701,7 +634,6 @@ export const motionSkills: MotionSkill[] = [
       source:
         "Babylon.js engine; model AntiqueCamera by UX3D, CC0 (KhronosGroup/glTF-Sample-Assets)",
     },
-    technique: "Render a physically lit 3D scene with animation groups and smooth camera paths.",
     example: "A 3D product turntable with reflections",
   },
   {
@@ -720,8 +652,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "https://drawcall.github.io/Proton/examples/sparks/firework/fireworks.html",
     },
-    technique:
-      "Add particle emitters with gravity, attraction and fading for celebrations or ambient backgrounds.",
     example: "Confetti burst when a goal is reached",
   },
   // OpenMotion style Skills: talking-head/editing covers and photo-based covers are spread out so similar covers never sit side by side.
@@ -742,8 +672,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Paper Collage Explainer Skill: each scene is six to eight large torn-paper pieces with halftone texture and drop shadows that drop in on narration beats. A slow camera drift keeps stills alive, and a paper-tear wipe moves to the next scene.",
     example: "Why city streets get hotter than parks",
   },
   {
@@ -761,8 +689,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Whiteboard Doodle Explainer Skill: simple black line doodles draw along their paths as narration names them, with one flat accent colour for the key object. The camera pans along one long board instead of cutting, then pulls back to show the whole board as a summary.",
     example: "How a seed becomes a plant in three steps",
   },
   {
@@ -782,8 +708,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Light Shadow Product Skill: a warm plaster set, one side light, soft window-blind stripes and a leaf silhouette over the real product cut-out. The light travels across the shot, the cast shadow skews with it, leaves sway gently, and the camera pushes from 100% to 112%.",
     example: "Golden-hour film for Solenne face oil on a stone plinth",
   },
   {
@@ -801,8 +725,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Paper Map Journey Skill: open on the whole map, zoom to the first stop, then draw one red route between stops while the camera follows the line head. Landmarks pop up like a pop-up book with a label and one fact, and the video pulls back to the finished route.",
     example: "A three-day coastal trip with three stops",
   },
   {
@@ -821,8 +743,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Highlighter Notes Skill: charcoal serif lines fade up on an off-white card beside the presenter. A single yellow stroke sweeps behind the key phrase on the spoken word, and each note holds long enough to read twice.",
     example: "Three study tips from my book-notes episode",
   },
   {
@@ -838,8 +758,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("archive-collage"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Archive Collage Skill: a white-outlined paper puppet stands on op-art or blueprint paper while big condensed numbers count meaningful steps. Torn-paper sheets change scenes, taped notes and line schematics drop in, and the subject's object travels into the result word.",
     example: "An inventor's glider attempts, from first failure to first flight",
   },
   {
@@ -858,8 +776,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Hand-Drawn Explainer Skill: each scene sketches in as black outlines with white and grey fills, with simple characters doing small actions. The camera pushes in on the detail the sentence explains, handwritten notes and arrows write on, then it pulls back.",
     example: "Why bread goes stale after a few days",
   },
   {
@@ -878,8 +794,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Whiteboard Marker Skill: blue handwritten keywords are written on as the presenter names them, and an arrow is drawn only when two ideas are linked. Earlier items dim instead of vanishing, and coral marks the one warning per board.",
     example: "Explain the habit loop: cue, routine, reward",
   },
   {
@@ -894,8 +808,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("pastel-flat-2d"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Pastel Flat 2D Skill: rounded, outline-free shapes in lavender, peach, mint and blush, with light that shifts to show progress. Every shot holds a slow push and one visible change, and short uppercase captions sit in a dark rounded chip.",
     example: "How a neighbourhood bakery gets ready before sunrise",
   },
   {
@@ -911,8 +823,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("paper-diorama"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Paper Diorama Skill: each scene is 4–6 flat paper layers that rise into place back to front with soft shadows. The camera pushes in slowly with parallax, and change is shown through light, such as a sky turning to dusk and windows switching on.",
     example: "Show how a harbour town lit its streets in 1720",
   },
   {
@@ -932,8 +842,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Splash Float Product Skill: the real pack rises with a slight overshoot, a liquid splash in the product's colour erupts behind it, and ingredients burst outward and slow to a hover. Far pieces are small and blurred, near pieces large and sharp, everything bobs gently while copy builds.",
     example: "Kumo yuzu soda with yuzu slices, ice and mint",
   },
   {
@@ -952,8 +860,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Pixel Art Explainer Skill: the scene is drawn at 160×90 pixels and scaled up crisp, with every move stepped at 12 fps. Dialogue types into a bordered box, the idea plays out as an event in the level, and each fact earns a star.",
     example: "Explain why the tide comes in, as a beach level",
   },
   {
@@ -968,8 +874,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "listing",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("spec-sheet"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Spec Sheet Skill: a black panel with condensed caps labels sits beside the presenter. Each row slides in and counts to its value on the spoken number, a red bar marks the active row, and price comparisons share one aligned table.",
     example: "Review the Orbit One headphones: battery, weight, price",
   },
   {
@@ -985,8 +889,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("clay-explainer"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Clay Explainer Skill: rounded plasticine shapes with lumpy edges, a soft highlight and simple faces. Everything moves on twos with the clay surface shifting between poses, and each step of the process plays as a small repeating action.",
     example: "Show a curious cloud learning where rain comes from",
   },
   {
@@ -1002,8 +904,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("storybook-myth"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Storybook Myth Skill: watercolour-style scenes with wobbly edges, paper grain and a gold serif title. The hero walks along a path, magic is told through light (stars joining, glows growing), and each story line writes onto a parchment page with a red drop cap.",
     example: "Tell the fable of a fox who borrows the Moon's light",
   },
   {
@@ -1018,8 +918,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "photo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("red-pen-archive"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Red Pen Archive Skill: documents slide onto the frame like paper on a desk, in typewriter type on aged paper. One red pen acts only on the spoken claim, circling, striking and writing the correction, while the page pushes in slowly.",
     example: "Fact-check a 1931 newspaper story about a town bridge",
   },
   {
@@ -1035,8 +933,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("felt-stop-motion"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Felt Stop Motion Skill: wool-felt shapes with fuzzy edges and dashed cream stitching in a dusty-rose, teal and mustard palette. Poses step at 12 fps with a tiny hand-placed wobble, yarn lines grow for pours and steam, and the scene ends on a held payoff shape.",
     example: "A teapot pours a winter blend and the steam curls into a heart",
   },
   {
@@ -1056,8 +952,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Paper Stop Motion Skill: flat paper cut-outs with white borders and hard offset shadows move on twos with a slight jitter. Red marker strokes show the hidden mechanism, sticky notes number the steps, and the world slides past while the hero object stays near centre.",
     example: "Explain why a hot-air balloon rises, step by step",
   },
   {
@@ -1072,8 +966,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "layout",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("flat-lay-product"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Flat Lay Product Skill: shoot everything straight from above on two or three flat colour blocks with one light direction. Items drop in on the beat with a short scale-and-shadow settle, props scatter after them, and the price lands last.",
     example: "Introduce three Tidal Crisps flavours at $3.49 each",
   },
   {
@@ -1092,8 +984,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Article Illustrations Skill: black hand-drawn lines on white cards with at most two accent colours and a handwritten caption. Each drawing draws itself, a round mascot acts the idea out, and cards slide in like a carousel.",
     example: "Illustrate three ideas from a post about small daily habits",
   },
   {
@@ -1112,8 +1002,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Editorial Explainer Skill: agenda lines appear on lined notebook paper with a yellow highlight on the current point. Charts sit on warm grey paper, bars grow from the baseline while serif figures count up, and yellow marks only the answer.",
     example: "Explain how daily bike trips in our city tripled",
   },
   {
@@ -1133,8 +1021,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Footage to Handpainted Skill: show the live shot first, then grow a rounded painted window of the same frame and wipe the whole shot to paint along a brush edge. Titles pair heavy caps with a large italic serif and land after the paint settles.",
     example: "A ferry-ride morning diary that turns into painted scenes",
   },
   {
@@ -1149,8 +1035,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "promo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("website-launch"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Website Launch Film Skill: gather the logo, colours, copy and real screenshots from the site, then pick one style: kinetic type, isometric card flight or chalk blueprint. Hook with the headline, prove each benefit with a real screen, and end on the logo.",
     example: "Turn the Lumen notes app homepage into a 20-second launch film",
   },
   {
@@ -1169,8 +1053,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Electric Impact Type Skill: on a deep navy backdrop a huge condensed figure punches in beside the presenter, white first, then red with a soft glow. Growth bars extend one row at a time with only the biggest in red, and a punchline card ends on a red word.",
     example: "Recap how our bakery grew from 40 to 2,400 weekly orders",
   },
   {
@@ -1185,8 +1067,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "stagger",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("echo-stack-type"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Echo Stack Type Skill: repeat one condensed caps word in rows that stamp in from the centre, let the outer rows trail and sway like an echo, then collapse to one row and burst into the next word. One orange accent per beat; the end card stays still.",
     example: "Clutter to sorted: a 10-second teaser for the Folio file app",
   },
   {
@@ -1201,8 +1081,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "playback",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("split-slot-type"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Split Slot Type Skill: cut the word into horizontal slices that shoot apart with motion blur and lock into the next word. Keep a fixed phrase and spin a masked column that overshoots, settles and turns the landed word mint.",
     example: "Back up your photos, notes, code: a promo for the Nimbo backup app",
   },
   {
@@ -1218,8 +1096,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("in-hand-product"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion In-Hand Product Skill: one relaxed hand holds the product centre-frame against a saturated backdrop. The hand rises in with a small overshoot, the product tilts gently, and two to four white benefit tags pop in one by one before the name and call to action hold.",
     example: "Show Pebble Buds earbuds: battery, size, sweat-proof, $79",
   },
   {
@@ -1234,8 +1110,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "frames",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("giant-flip-type"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Giant Flip Type Skill: set each line in black grotesque caps that span the full width, and flip lines top to bottom with a 70–100 ms stagger. Numbers flip through steps to the real value; one orange block marks the key word.",
     example: "Ship work faster: 12,480 teams on the Relay board",
   },
   {
@@ -1254,8 +1128,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Orange Unfiltered Skill: heavy uppercase orange words with fine grain sit straight on the footage in the corners around the presenter. Each word types in letter by letter, a second word stacks only to finish the phrase, and words cut off hard on the next beat.",
     example: "Gym tip: stop rushing your sets, rest 90 seconds",
   },
   {
@@ -1274,8 +1146,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Isometric Card Flight Skill: tilt screenshots to an isometric angle and fly them in along a diagonal with a short stagger, stacked in shallow depth. The hero screen turns flat and fills most of the frame; scenes change by swapping whole colour cards.",
     example: "Plan every shift in one place: a promo for the Harbor rota app",
   },
   {
@@ -1290,8 +1160,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "sequence",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("card-carousel"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Card Carousel Skill: slide a row of solid-colour cards left at a steady speed; the card crossing centre lifts and scales up while its words rise in by word. End by easing to a stop and growing the centre card into the end card.",
     example: "Zero setup, works offline: five reasons to try the Moku notes app",
   },
   {
@@ -1306,8 +1174,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "promo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("runway-rebel"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Runway Rebel Skill: heavy white uppercase words rise in two staggered lines while a large hairline yellow numeral fades in behind them. The strongest line cuts to a full-screen yellow card with navy words, then cuts back.",
     example: "Creator advice: post three great videos a week, not seven",
   },
   {
@@ -1322,8 +1188,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "vector",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("chalk-blueprint"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Chalk Blueprint Skill: draw construction lines first, then the real shapes with stroke-on animation, pop nodes where lines meet and turn one path cyan at a time. Captions type on beside the drawing; the camera drifts slowly between beats.",
     example: "Sketch the screen, trace the request: a promo for the Gridline API tool",
   },
   {
@@ -1338,8 +1202,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "canvas",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("one-bit-dither"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion One Bit Dither Skill: two inks only, an ordered dither drawn on a canvas, and headlines on solid cards so they never sit on noise. Patterns resolve from sparse dots, scenes change with a diagonal checkerboard wipe, and the logo lands on a calm end card.",
     example: "Launch the Kernel build cache: fast builds, warm cache, live logs",
   },
   {
@@ -1358,8 +1220,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Dark Premium Poster Skill: a near-black stage with a soft spotlight, a dark reflective floor and a single accent colour. The product is revealed slowly, one light sweep crosses it, and the name tightens its letter-spacing into place before thin spec lines appear in the corners.",
     example: "Tease Nocturne, a 50 ml amber eau de parfum",
   },
   {
@@ -1378,8 +1238,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Neon Outline Type Skill: heavy caps drawn as a glowing amber outline, then filled warm white letter by letter with one flicker. Nested frames scale out around each beat and turn into chevrons, and a thin accent line hands off to the logo.",
     example: "Tease the Volta X1 gaming mouse: zero lag, long nights, light",
   },
   {
@@ -1393,8 +1251,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "vector",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("wireframe-style"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Wireframe Style Skill: wide red keywords pop letter by letter on the spoken word under a small script lead-in. When an object is named, a soft flash cuts to a hollow white wireframe of it, drawn stroke by stroke with thin dimension lines.",
     example: "A 60-second desk setup tour with three tools",
   },
   {
@@ -1409,8 +1265,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "layout",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("ring-mask-reveal"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Ring Mask Reveal Skill: four flat colours, circles and bars that fill most of the frame, and words clipped by their shape instead of faded. Every scene change is a shape growing to fill the frame, and the film closes on one circle opening onto the logo.",
     example: "Introduce the Tessel page builder: plan, build, ship",
   },
   {
@@ -1425,8 +1279,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "promo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("velocity-lines"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Velocity Lines Skill: one wide heavy word per beat slides in with horizontal blur and snaps still, while blue streaks rush behind it and thin out once the word lands. Rings pulse behind the key claim, line icons draw inside circles, and the end card stays still.",
     example: "Promote the Stride running app: faster, every mile counts",
   },
   {
@@ -1445,8 +1297,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Monochrome Magazine Skill: pages wipe between black and warm white while the speaker stays in full colour. Giant keywords slide behind the speaker's shoulders, page labels update with each section, and an outlined line closes the piece.",
     example: "A morning routine told in three words",
   },
   {
@@ -1461,8 +1311,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "character",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("retro-flat-scene"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Retro Flat Scene Skill: three colours, flat shapes with even ink outlines, a simple faceless character and product screens redrawn as line icons. The story runs before, action, result, with a squash on the key gesture and a ray burst for the reveal.",
     example: "Tell the Pebble slide maker story: one click to a full deck",
   },
   {
@@ -1477,8 +1325,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "depth",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("aurora-gradient"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Aurora Gradient Skill: two or three heavily blurred blobs drift slowly and never stop, while a short white headline arrives word by word. The logo tile grows from a dot, then the product dashboard tilts in and settles flat before one cursor click closes the film.",
     example: "Launch the Cadence team dashboard: plan less, ship more",
   },
   {
@@ -1498,8 +1344,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Surreal 3D Poster Skill: build a one-tone world of arches, spheres and loops with soft top-left light. A sphere rolls aside to reveal the product, every form drifts on its own slow timing, and the big word settles behind the product before small benefit icons fade up.",
     example: "Launch Dune Calm Serum among sand-pink arches and spheres",
   },
   {
@@ -1514,8 +1358,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "curve",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("ink-ribbon"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Ink Ribbon Skill: a single gradient ribbon draws itself through each shot and passes behind the text, never over the word being read. Copy writes on behind a sparkle, step icons pop in a row and the last becomes a check, and the name types on with one highlighted word.",
     example: "Promote Settle invoicing: send, verify, paid while you sleep",
   },
   {
@@ -1534,8 +1376,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Editorial Webinar Skill: warm paper slides use one typewriter face and a single brick-red accent for the current item. Titles type in with a caret, diagram parts reveal in reading order, and the presenter sits in a small circle at lower right.",
     example: "Teach how to price a first online course in three slides",
   },
   {
@@ -1550,8 +1390,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "icon",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("sticker-bounce"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Sticker Bounce Skill: every shape and word gets the same white border, navy outline and hard offset shadow on a flat pastel ground. Stickers pop with an overshoot and slight tilt in a short stagger, wobble gently while held, and peel away before the logo lands as one big sticker.",
     example: "Promote the Reelo post scheduler: plan a week, post in one tap",
   },
   {
@@ -1566,8 +1404,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "icon",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("folder-pop"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Folder Pop Skill: a dark folder wiggles, opens and launches colour-coded feature tiles that land on an ellipse with a springy settle. A dashed orbit draws around them, the folder turns into the product mark and a cursor taps one feature.",
     example: "Launch Hatchly file hub: docs, photos, invoices, backups",
   },
   {
@@ -1583,8 +1419,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("doc-promo"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Doc Promo Skill: 2.39:1 letterbox, warm practical light and teal shadows, handheld drift, a name lower third and word-by-word subtitles. Three beats cut hard: the person and the problem, the real interface fixing it, then the person again with a serif end card.",
     example: "A podcast editor cleans a noisy take at 2 AM with Quill",
   },
   {
@@ -1599,8 +1433,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "frames",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("corner-frames"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Corner Frames Skill: navy grid background, one set of four corner brackets with a small mono label. The brackets slide to each new target instead of cutting, the card zooms toward the key number as it counts down, and one lime accent marks live states.",
     example: "Vectra observability launch: p95 latency down 56%",
   },
   {
@@ -1615,8 +1447,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "stagger",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("shutter-bands"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Shutter Bands Skill: three flat colours, full-width rows of big condensed caps and marquee words drifting in opposite directions. Six bands close from alternating sides, the scene swaps underneath, and the bands open to the far side.",
     example: "Parcelo delivery tracking: live, honest, on time",
   },
   {
@@ -1631,8 +1461,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "promo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("color-pop-poster"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Color Pop Poster Skill: two clashing brights plus white, a heavy two-to-three-word headline and the product centre-stage on rays or rings. Words slam in with a tiny shake, the product pops with an overshoot, callout arrows draw on, and the offer line lands last.",
     example: "Launch Yuzu Spark soda: zero sugar, 2 for $4",
   },
   {
@@ -1647,8 +1475,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "curve",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("liquid-blob"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Liquid Blob Skill: one saturated blue on a pale background, circles and squircles merged with a goo filter. Every scene change is a shape change — split, stretch, merge, flood — ending in a two-tone squircle that springs to size with the wordmark.",
     example: "Mellow calendar app: plans that bend around your week",
   },
   {
@@ -1663,8 +1489,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "thumbnail",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("content-cover"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Content Cover Skill: highlight the strongest transcript line, pull out its keywords, and lay out two bold covers (loud colour, heavy caps, sticker) and two safe ones (calm type, quiet palette). The chosen cover scales up and is exported at the platform's size.",
     example: "Cover options for a video about a month without multitasking",
   },
   {
@@ -1679,8 +1503,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "brand",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("manifesto-pop"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Manifesto Pop Skill: off-white paper, soft teal-to-mustard dots and an ultra-black sans with tight leading. Lines build word by word with a quick pop, gradient braces clamp a list, the turning phrase gets the mustard accent and the product name lands last inside a drawn ring.",
     example: "Hushdesk teaser: your week lives in 14 tabs",
   },
   {
@@ -1699,8 +1521,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Flat Card Explainer Skill: light grey background, flat white cards with indigo title bars and yellow and pink blocks, italic captions with one bold coloured phrase. A cursor performs one action per step — gather, open, drag — and a hand-drawn underline closes the call to action.",
     example: "Tasklane explainer: tidy every window into one board",
   },
   {
@@ -1715,8 +1535,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "listing",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("shortlist-shorts"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Shortlist Shorts Skill: transcribe with word timing, list candidate moments with time, quoted hook, score and risk, and let the user pick. Finish one 9:16 short with word-timed captions first, then batch the rest in the same style.",
     example: "Pull four shorts from a 72-minute founder podcast",
   },
   {
@@ -1735,8 +1553,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion AI Assistant Tour Skill: soft pastel gradient, a glossy gradient orb and a large white prompt box with mode chips, and text types at a readable pace, the cursor presses send, the answer card tilts up and fills line by line, and each feature gets one short beat.",
     example: "Quill Assistant tour: plan three days in Lisbon",
   },
   {
@@ -1755,8 +1571,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Coral Title Cards Skill: full-frame coral cards with dark rounded bold type, hard cuts between lines, then a slide reveal to peach scenes with phone mockups. One tap ripple shows a real action, three phones fan in for breadth, and a coral card wipes in with the logo.",
     example: "Sprout plant-care app launch: know when to water",
   },
   {
@@ -1776,8 +1590,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Juicy Splash Poster Skill: a clean gradient in the flavour colour, a glossy liquid crown behind the product and real ingredients flying out at different depths. The splash erupts fast, then slows almost to a freeze while pieces drift and spin, and the flavour name bounces in at the peak.",
     example: "Launch Mango Rush cold-pressed juice with a mango splash",
   },
   {
@@ -1796,8 +1608,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Translucent Glass Skill: translucent peach and coral ribbons drift behind a centred frosted card. One line shows at a time with a line icon that changes with it, and the video closes on a wordmark under a dotted sunburst.",
     example: "Launch Driftly, the one calm inbox for teams",
   },
   {
@@ -1812,8 +1622,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "narration",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("edit-to-script"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Edit To Script Skill: match each script line to a recorded take using the word-timed transcript, place the takes in script order and tick each line. Flag missing lines instead of inventing words, dim unused takes with a reason, then play the cut back with captions.",
     example: "Cut six takes into a 40-second email-habits tip",
   },
   {
@@ -1828,8 +1636,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "layout",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("adaptive-layout"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Adaptive Layout Skill: the headline snaps out of a light streak on a navy grid. The same three cards then move in one smooth step between desktop, tablet and phone frames, and fold into the logo at the end.",
     example: "Show Tessel's three features fitting desktop, tablet and phone",
   },
   {
@@ -1844,8 +1650,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "promo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("bubble-field"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Bubble Field Skill: pink-to-cyan gradient bubbles fill the frame and bob, then clear for a heavy serif headline. One hero bubble rolls across the words and grows to flood the screen for the brand word.",
     example: "A teaser for Hush, focus sound for busy rooms",
   },
   {
@@ -1860,8 +1664,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "stagger",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("caption-styling"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Caption Styling Skill: time every word from the transcript and offer a few styles side by side. Clean shows full sentences, Pop shows two or three uppercase words with the active one in yellow, Marker boxes the key word. Keep captions in the lower third, clear of the face.",
     example: "Restyle captions on a 30-second habits tip",
   },
   {
@@ -1877,8 +1679,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("cards-and-text"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Cards And Text Skill: everything sits in maroon and blush with one orange accent. Cards fan in beside bold lines, regroup through a circular wipe, frame a counting number, and line up under the final line.",
     example: "Announce Stride Club, the running app for real streets",
   },
   {
@@ -1893,8 +1693,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "sequence",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("flat-beat"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Flat Beat Skill: every beat is a hard cut to a new solid colour with one rounded bold word or simple shape. Each cut gets one quick pop, lists build beat by beat, and the wordmark holds at the end.",
     example: "A 10-second beat promo for Parla, Spanish in ten minutes a day",
   },
   {
@@ -1910,8 +1708,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("before-after"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Before and After Skill: keep the same subject, angle and light for both states and label them with small Before and After pills. Hold the before long enough to read, show the product working, then wipe a white divider across to reveal the after and end on the product and one result line.",
     example: "Clean muddy white sneakers with Brightstep foam cleaner",
   },
   {
@@ -1926,8 +1722,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "particles",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("magnet-particles"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Magnet Particles Skill: a cloud of charcoal dots on warm paper is pulled into a bold line, held still, released into an elliptical orbit, then pulled into the logo. The logo mark turns teal as the tagline appears.",
     example: "A logo reveal for Tethra, team plans pulled into one",
   },
   {
@@ -1946,8 +1740,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Bilingual Captions Skill: the spoken line sits on top with a word highlight that follows real word timing, and the translation fades in just under it in a lighter style. Pairs swap on phrase boundaries and never exceed two lines.",
     example: "English plant-care tips with Spanish captions underneath",
   },
   {
@@ -1962,8 +1754,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "brand",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("nova-intro"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Nova Intro Skill: soft nebula glows and stars fill a navy sky, the stars spiral in and become a glowing ring, and the name de-blurs letter by letter inside it. The ring bursts into a mint ripple for the hook, then returns dimmed for the end card.",
     example: "Open the launch film for Northlight, a stargazing app",
   },
   {
@@ -1979,8 +1769,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("premium-halo"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Premium Halo Skill: a cyan comet draws a glowing ring around the headline, then the ring tilts into a floor halo while the product rises into place. Frosted glass spec chips arrive from the corners and the wordmark tightens in at the end.",
     example: "Reveal the Meridian One smartwatch with four key specs",
   },
   {
@@ -1999,8 +1787,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Motion Graphic Placement Skill: find lines with a number, a list, a quote or a name, and match each to the right card type. Each card lands on its word and sits opposite the face, and density follows the format.",
     example: "Add graphics to my eight-minute weekly-planning talk",
   },
   {
@@ -2015,8 +1801,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "depth",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("push-in-type"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Push-In Type Skill: each two- or three-word layer grows toward the viewer, then rushes past with motion blur as the next one emerges behind it. Warm paper, black heavy type and one orange accent keep it clean, and the move ends on a still logo card.",
     example: "Teaser for the Kestrel tab manager: twelve tabs, one calm desk",
   },
   {
@@ -2031,8 +1815,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "promo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("relight-reveal"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Relight Reveal Skill: the product sits in near-black and only the part under a soft beam is lit. Two passes from opposite sides build to one full relight in the beam colour, with short condensed lines between passes and a calm logo lockup at the end.",
     example: "Reveal the Aster One speaker: built to disappear",
   },
   {
@@ -2052,8 +1834,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Hidden Feature Demo Skill: open on a bold question over the product in its real setting, push in on the control as a yellow ring draws around it, hold the press long enough to see, then cut to the result with up to three numbered step chips.",
     example: "Show how the Vortex One blender cleans itself in 30 seconds",
   },
   {
@@ -2068,8 +1848,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "frames",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("smooth-wipes"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Smooth Wipes Skill: three flat brand colours take turns as full-frame panels with a rounded leading edge. Each wipe crosses in about half a second with the headline riding on it, one beat shows a product screen ticking up, and the logo holds at the end.",
     example: "Promo for the Pocketly savings app: save it while you spend it",
   },
   {
@@ -2088,8 +1866,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Talking Head Recreation Skill: map every cut, zoom, card and tag in the reference, then place each one on the line in your recording that does the same job. Shot length stays close to the reference, and nothing from the reference itself is copied in.",
     example: "Cut my writing-habits talk like this creator's reel",
   },
   {
@@ -2108,8 +1884,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Quantum Particles Skill: hundreds to thousands of tiny white and blue dots on deep navy assemble into a sphere, a flowing wave grid and the logo, each gather staggered so it builds rather than snaps. One short line sits below each shape, and the wordmark fades up under the final mark.",
     example: "Launch film for the Kairo data platform: every signal, in its place",
   },
   {
@@ -2128,8 +1902,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Glitch Logo Sting Skill: red and cyan copies of the logo split apart while horizontal slices jump sideways in two or three short bursts. The logo then snaps clean and holds, scan lines and a slow glow keep it alive, and the tagline types on with a brief scramble.",
     example: "Opener for the Volta audio brand: sound at full voltage",
   },
   {
@@ -2148,8 +1920,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Multi Clips To Reels Skill: review every source clip and mark picks and skips with a reason, order the picks for a small arc, reframe each around its subject and cut on the beat with a light punch-in. Keep the title short and the subject centred.",
     example: "Turn six Lisbon trip clips into a 15-second reel",
   },
   {
@@ -2164,8 +1934,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "thumbnail",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("bold-type-poster"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Bold Type Poster Skill: one huge condensed word fills most of the frame on a flat brand colour, and the product sits on top of it for depth. The word rises in letter by letter, the product slides up and settles, then the supporting line and small print fade in; the last frame doubles as the still poster.",
     example: "Poster for Hush Model Two headphones: QUIET",
   },
   {
@@ -2184,8 +1952,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Liquid Glass Logo Skill: a translucent rounded tile with an iridescent rim holds the white logo on black. A ripple distortion settles to zero as the tile grows in, a specular streak crosses the glass, then the tile shrinks left and the wordmark resolves from a brief colour-fringed blur.",
     example: "App opener for Lumen notes: notes that think with you",
   },
   {
@@ -2205,8 +1971,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Step By Step Tutorial Skill: push in from a wide shot to the detail of each step and show the action changing. A big step number, a short caption pill and a progress bar keep viewers oriented; end wide on the finished result.",
     example: "Brew with the Drift kettle in three steps",
   },
   {
@@ -2221,8 +1985,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "brand",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("liquid-logo"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Liquid Logo Skill: blobs drawn with an SVG goo filter orbit the centre on a deep blue background with soft light rays, merging and splitting with a glossy highlight. They pull into the logo shape, swap for the exact crisp mark, and the wordmark rises beneath.",
     example: "Opener for Brook sparkling water: nothing else",
   },
   {
@@ -2237,8 +1999,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "listing",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("livestream-clips"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Livestream Clips Skill: map each product's segment, open on the host's strongest real line about it and cut out room chatter. A product tag, an offer bar and a single call to action finish each clip, and prices match what was said.",
     example: "Turn Saturday's two-hour live sale into three product clips",
   },
   {
@@ -2253,8 +2013,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "brand",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("cinematic-logo"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Cinematic Logo Skill: a dark set with warm rays and drifting dust, the logo outline drawn in light and then filled with metal. One lens streak fires, a highlight sweeps the mark, and the wordmark sharpens letter by letter during a slow camera pull.",
     example: "A 6-second gold ident for the Halden Pictures logo",
   },
   {
@@ -2269,8 +2027,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "layout",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("editorial-poster"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Editorial Poster Skill: off-white paper, hairline rules, one object with a soft shadow and a big italic serif word, with at least 40% left empty. Rules draw first, the object rises, the title sets letter by letter, and the next poster wipes up from below.",
     example: "Two posters for a ceramics issue: Still and Ripe",
   },
   {
@@ -2289,8 +2045,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Storyboard To Motion Skill: every shot enters in reading order, holds exactly on its approved frame, then exits toward the side the next shot enters from. One easing family runs through the film, and no frame between shots is blank.",
     example: "Animate my three-frame note-app launch storyboard",
   },
   {
@@ -2309,8 +2063,6 @@ export const motionSkills: MotionSkill[] = [
       aspect: 1.78,
       source: "OpenMotion sample",
     },
-    technique:
-      "Follow the OpenMotion Retro Print Poster Skill: cream paper, two spot inks that overprint, halftone dots, condensed caps and fine grain. The halftone blooms outward, each headline line stamps in with a ghost in the other ink that settles into register, then a badge and stamp land.",
     example: "A jazz night poster: date, doors time and venue",
   },
   {
@@ -2325,8 +2077,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "promo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("pop-style"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Pop Style Skill: flat yellow, pink and cyan blocks, Ben-Day dots, thick black outlines and hard offset shadows. The background changes on every cut with a white flash, titles punch in with overshoot, words slam in from the sides, and it lands on a logo and slogan.",
     example: "Launch Zing, a party planner app, in 8 seconds",
   },
   {
@@ -2346,8 +2096,6 @@ export const motionSkills: MotionSkill[] = [
       source: "OpenMotion sample",
     },
     media: true,
-    technique:
-      "Follow the OpenMotion Mystery Box Reveal Skill: plain kraft boxes with question-mark stickers and a hopping highlight build suspense. The chosen box shakes, the lid flies off with a light burst and confetti, and the product rises with its name and a swinging price tag.",
     example: "Reveal the Orbit One headphones from box two",
   },
   {
@@ -2362,8 +2110,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "frames",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("sticker-peel"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Sticker Peel Skill: each scene lifts at a corner, peels along a straight diagonal fold with a shaded paper back and a soft shadow, and reveals the next scene already in place. Small die-cut stickers with white outlines pop in after each peel.",
     example: "Fall sticker-pack drop, peeling into the Lumen app",
   },
   {
@@ -2378,8 +2124,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "sequence",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("shot-breakdown"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Shot Breakdown Skill: detect each cut, grab one representative frame and note what the frame makes you look at, how the camera behaves and why the cut lands there. It ends with a one-line visual rule you can reuse.",
     example: "Break down this 40-second trailer before I reshoot it",
   },
   {
@@ -2395,8 +2139,6 @@ export const motionSkills: MotionSkill[] = [
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("time-freeze"), aspect: 1.78, source: "OpenMotion sample" },
     media: true,
-    technique:
-      "Follow the OpenMotion Time Freeze Skill: play the action, freeze on the peak with a short white flash and a cool tint, then move the camera through the layers with depth-based parallax while nothing in the scene moves. A stopped timecode sells the freeze; a softer flash releases it.",
     example: "Freeze a puddle jump mid-splash on a sunset street",
   },
   {
@@ -2411,8 +2153,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "promo",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("ad-script"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Ad Script Skill: pick one angle, open with a concrete hook in the first 1.5 seconds and show proof on screen instead of saying it. Every claim comes from the product page, and the video ends on a single call to action.",
     example: "A 20-second vertical ad for my noise-canceling headphones",
   },
   {
@@ -2427,8 +2167,6 @@ export const motionSkills: MotionSkill[] = [
     motif: "playback",
     license: "Apache-2.0",
     cover: { ...archivedSkillCover("multicam-edit"), aspect: 1.78, source: "OpenMotion sample" },
-    technique:
-      "Follow the OpenMotion Multicam Edit Skill: sync every angle to one reference recording, then cut to the active speaker a few frames after they start. The wide covers crosstalk and laughter, and reaction shots stay under one second.",
     example: "Cut our two-camera podcast episode into a first draft",
   },
 ];
@@ -2440,167 +2178,6 @@ export const editingPresets = [
   "openmotion-multi-clips-to-reels",
 ].flatMap((id) => motionSkills.filter((skill) => skill.id === id));
 
-export const aspectRatios = ["16:9", "9:16", "1:1"] as const;
-export const durations = [5, 10, 15, 30] as const;
-type BriefReference = AssetReference & { label: string; modality?: Modality };
-export type SkillParameters = {
-  subject: string;
-  duration: (typeof durations)[number];
-  aspect: (typeof aspectRatios)[number];
-  style: string;
-  reference?: BriefReference;
-};
-
-/** Skills that live in OpenMotion's library/skills folder rather than among the plugin's core skills. */
-const isLibrarySkill = (skill: MotionSkill) => skill.id.startsWith("openmotion-");
-
-/** The Agent instruction is the product: copy it into Codex, Claude Code or any MCP client. */
-/** Localized instruction templates; locales without an entry fall back to English, like template prompts. */
-type PromptKey = keyof typeof skillPrompts.en;
-const promptText =
-  (locale: string) =>
-  (key: PromptKey, values: Record<string, string | number> = {}) => {
-    const table =
-      (skillPrompts as Record<string, Partial<Record<PromptKey, string>>>)[locale] ??
-      skillPrompts.en;
-    return (table[key] ?? skillPrompts.en[key]).replace(/\{(\w+)\}/g, (_, name: string) =>
-      String(values[name] ?? ""),
-    );
-  };
-
-export const defaultSkillParameters: SkillParameters = {
-  subject: "",
-  duration: 10,
-  aspect: "16:9",
-  style: "",
-};
-
 export const motionStudioCover = motionSkills.find(
   (skill) => skill.id === "openmotion-bubble-field",
 )?.cover;
-
-export function studioSkillDefaults(studioId?: string): SkillParameters {
-  return studioId === "shorts"
-    ? { ...defaultSkillParameters, aspect: "9:16" }
-    : defaultSkillParameters;
-}
-
-/** A visual brief for the media model. Agent setup and editing steps belong to the project workflow. */
-export function skillShotPrompt(
-  skill: MotionSkill,
-  parameters: SkillParameters,
-  t: (key: string) => string,
-) {
-  return [
-    t("Create one video shot for this brief."),
-    t(skill.title),
-    parameters.subject.trim() || t(skill.example),
-    [t("Aspect ratio"), parameters.aspect, t("Duration"), parameters.duration + "s"].join(" · "),
-    parameters.style.trim(),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-export function localizedSkillPrompt(
-  skill: MotionSkill,
-  parameters: SkillParameters,
-  locale: string,
-  installUrl: string,
-  t: (key: string) => string,
-  cloud = false,
-) {
-  return skillPrompt(
-    { ...skill, output: t(skill.output), example: t(skill.example), technique: t(skill.technique) },
-    parameters,
-    locale,
-    installUrl,
-    cloud,
-  );
-}
-
-function referenceInstruction(reference?: BriefReference) {
-  if (!reference) return "";
-  return (
-    "\n\nopenmotion_assets_use " +
-    JSON.stringify({ action: "read", assetId: reference.assetId, versionId: reference.versionId })
-  );
-}
-
-/** installUrl comes from the running installation (setupGuideUrl), matching template instructions. */
-export function skillPrompt(
-  skill: MotionSkill,
-  parameters: SkillParameters,
-  locale: string,
-  installUrl: string,
-  cloud = false,
-) {
-  const say = promptText(locale),
-    style = parameters.style.trim();
-  const values = {
-    installUrl,
-    id: skill.id,
-    name: skill.name,
-    repository: skill.repository ?? "",
-    license: skill.license,
-    output: skill.output,
-    subject: parameters.subject.trim() || skill.example,
-    duration: parameters.duration,
-    aspect: parameters.aspect,
-    style,
-    technique: skill.technique,
-  };
-  return (
-    [
-      say(cloud ? "introCloud" : "intro", values),
-      say(skill.repository ? "borrow" : "own", values),
-      say(skill.repository ? "reference" : "ownSource", values),
-      "",
-      say("brief"),
-      say("deliverable", values),
-      say("content", values),
-      say("format", values),
-      ...(style ? [say("style", values)] : []),
-      say("technique", values),
-      "",
-      say("steps"),
-      say("step1"),
-      say("step2"),
-      ...(skill.media ? [say("media")] : []),
-      ...(isLibrarySkill(skill)
-        ? [
-            say(cloud ? "libraryStep3Cloud" : "libraryStep3", values),
-            say(skill.generator ? "generatorStep4" : "libraryStep4"),
-          ]
-        : [say("step3"), say("step4")]),
-      say("step5"),
-    ].join("\n") + referenceInstruction(parameters.reference)
-  );
-}
-
-/** A short command for any Agent chat, like a share code: names the skill, the brief and how to install OpenMotion. */
-export function skillShortcut(
-  skill: MotionSkill,
-  parameters: SkillParameters,
-  locale: string,
-  installUrl: string,
-  cloud = false,
-) {
-  const say = promptText(locale),
-    style = parameters.style.trim();
-  const base = say(cloud ? "shortcutCloud" : "shortcut", {
-    title: skill.title,
-    duration: parameters.duration,
-    aspect: parameters.aspect,
-    subject: parameters.subject.trim() || skill.example,
-    style: style ? say("shortcutStyle", { style }) : "",
-    repository: skill.repository ?? "OpenMotion",
-    installUrl,
-  });
-  return (
-    base +
-    (isLibrarySkill(skill) ? say("shortcutLibrary", { id: skill.id }) : "") +
-    (skill.generator ? say("shortcutGenerator") : "") +
-    referenceInstruction(parameters.reference)
-  );
-}

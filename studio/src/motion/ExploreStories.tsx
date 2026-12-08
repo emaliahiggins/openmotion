@@ -15,9 +15,9 @@ import {
   storyModels,
   type ModelStory,
 } from "./exploreModelStories";
-import { animeOpeningScenario, mcpCapabilities } from "./mcpCapabilities";
+import { animeOpening, editableFilm } from "./mcpExploreExamples";
 import { supportsScene, type StudioDestination } from "./creativeStudios";
-import { archivedSkillPoster } from "./skillCatalog";
+import { archivedSkillPoster } from "./skillCoverMedia";
 import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
 
 const sale = archivedSkillPoster("sale-countdown");
@@ -158,7 +158,6 @@ export function ModelCollection({
 
 export function ClaudeStories({ onClaude }: Pick<StoryActions, "onClaude">) {
   const { t } = useI18n();
-  const film = mcpCapabilities.find((capability) => capability.id === "create")!;
   return (
     <section className="om-card om-claude-stories" aria-labelledby="explore-claude">
       <div className="om-claude-intro">
@@ -188,20 +187,20 @@ export function ClaudeStories({ onClaude }: Pick<StoryActions, "onClaude">) {
         </Button>
       </div>
       <StoryCard
-        title={animeOpeningScenario.title}
+        title={animeOpening.title}
         label="GPT Image 2.6 → Seedance 2.5"
         poster={floatingCity.poster}
         credit={floatingCity.credit}
         creditUrl={floatingCity.creditUrl}
-        description={animeOpeningScenario.description}
-        onClick={() => onClaude(animeOpeningScenario.id)}
+        description={animeOpening.description}
+        onClick={() => onClaude(animeOpening.id)}
       />
       <StoryCard
-        title={film.title}
+        title={editableFilm.title}
         label={"Claude Code · " + t("Motion Studio")}
         poster={launch}
-        description={film.description}
-        onClick={() => onClaude(film.id)}
+        description={editableFilm.description}
+        onClick={() => onClaude(editableFilm.id)}
       />
     </section>
   );

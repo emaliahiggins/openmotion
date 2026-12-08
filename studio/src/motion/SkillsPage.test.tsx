@@ -4,7 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SkillsPage, skillSubmissionUrl } from "./SkillsPage";
 import { SkillMedia } from "./SkillMedia";
-import { motionSkills, skillPrompt, skillShortcut, studioSkillDefaults } from "./skillCatalog";
+import { motionSkills } from "./skillCatalog";
+import { skillPrompt, skillShortcut, studioSkillDefaults } from "./skillInstructions";
+import { skillTechnique } from "./skillTechniques";
 import { readWorkspacePage, workspacePageHref } from "./navigation/workspacePageRouting";
 import { findTechniqueStudio } from "../../../shared/studio-catalog";
 import { isWorkspaceSettingsPage } from "../../../shared/workspace-url";
@@ -46,6 +48,7 @@ it("lists every curated skill with its upstream repository", () => {
   act(() => root.render(<Host />));
   expect(container.querySelectorAll(".om-skill-gallery-card")).toHaveLength(motionSkills.length);
   expect(motionSkills).toHaveLength(130);
+  expect(motionSkills.filter(({ id }) => !skillTechnique(id))).toEqual([]);
   expect(motionSkills[0].id).toBe("motionmaxxing");
   expect(motionSkills[1].id).toBe("openmotion-growth-teardown");
   expect(motionSkills[2].id).toBe("openmotion-design-styles");

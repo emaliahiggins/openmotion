@@ -5,7 +5,8 @@ import { slug } from "../../../tracking/core.ts";
 import { providerSetupEntries, type ProviderSetupEntry } from "../../../tracking/events.ts";
 import type { BrandKit } from "../../../shared/brand-kit";
 import type { CopyMethod } from "../utils/clipboard";
-import type { MotionSkill, SkillParameters } from "./skillCatalog";
+import type { MotionSkill } from "./skillCatalog";
+import type { SkillParameters } from "./skillInstructions";
 import {
   embeddedView,
   newTrackingId,

@@ -4,7 +4,7 @@ import { isOpenDesignProvider, providerRank, studioModelRank } from "./imageMenu
 import { MODEL_HUB_MATCHERS, prefersModelHubText, type ModelHubId } from "./modelHubMeta";
 import { sceneExamples, type SceneExample } from "./sceneShowcase";
 import type { loadGateway } from "./gatewayClient";
-import { archivedSkillPoster } from "./skillCatalog";
+import { archivedSkillPoster } from "./skillCoverMedia";
 import sunset from "./scene-art/komona-sunset.webp";
 import character from "./scene-art/pepper.webp";
 

@@ -10,6 +10,7 @@ import {
 } from "../../../shared/fuzzy-search";
 import type { Translate } from "@/shell/i18n";
 import { motionSkills, type MotionSkill } from "./skillCatalog";
+import { skillTechnique } from "./skillTechniques";
 import { facetValues, templateFacets } from "./templateDiscovery";
 
 export const normalizedTemplateQuery = (value: string) =>
@@ -121,7 +122,7 @@ export function matchingSkillsForQuery(query: string, t: Translate, limit = 3): 
     title: t(skill.title),
     subtitle: t(skill.category),
     description: t(skill.useWhen),
-    tags: [skill.category, skill.technique, skill.name],
+    tags: [skill.category, skillTechnique(skill.id), skill.name],
     aliases: [
       skill.title,
       skill.tagline,

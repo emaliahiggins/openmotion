@@ -179,7 +179,7 @@ describe("Studio entry shell dependency boundary", () => {
     expect(graph.files.has(settingsCenter)).toBe(false);
   });
 
-  it("keeps ExploreStudios decoupled from heavy ModelHub showcase catalogs", () => {
+  it("keeps optional views and catalog details out of Explore's static imports", () => {
     const explore = path.resolve(studioSrcDir, "motion/ExploreStudios.tsx");
     const graph = collectStaticImportGraph(explore);
     expect(
@@ -191,6 +191,12 @@ describe("Studio entry shell dependency boundary", () => {
       ),
     ).toBe(true);
     for (const heavyModule of [
+      "motion/skillInstructions.ts",
+      "motion/skillTechniques.ts",
+      "motion/brandStoryData.ts",
+      "motion/mcpCapabilities.ts",
+      "motion/ScenarioHighlights.tsx",
+      "design/scenes/ExploreDesignSection.tsx",
       "motion/modelHubs.ts",
       "motion/gemini4Videos.ts",
       "motion/model-hubs/curatedCases.ts",

@@ -1,6 +1,5 @@
 import { Button } from "open-design-ui/button";
 import { blackFridayTemplates } from "../../../shared/black-friday-collection";
-import { groupBrandSeries, rankDiscoverySeries } from "./brandStoryData";
 import {
   collectionFacet,
   formatCategories,
@@ -131,6 +130,23 @@ export function useExploreTemplateShelf(
   );
   const page = filter === "all" ? all : filtered;
   const fullCatalog = enabled && loadFilters ? curated.catalog : null;
+  const rankBrands = enabled && collection === "top-100-brands";
+  const [brandStories, setBrandStories] = useState<typeof import("./brandStoryData") | null>();
+  useEffect(() => {
+    if (!rankBrands || brandStories !== undefined) return;
+    let current = true;
+    void import("./brandStoryData").then(
+      (stories) => {
+        if (current) setBrandStories(stories);
+      },
+      () => {
+        if (current) setBrandStories(null);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [rankBrands, brandStories]);
   const firstPage = all.pages[0];
   const { categories, industries } = useMemo(() => {
     const { purposes, industries } = templateCollectionFacets(
@@ -147,7 +163,7 @@ export function useExploreTemplateShelf(
   const items = useMemo(() => {
     const catalog = curated.catalog ?? [];
     if (collection === "top-100-brands")
-      return rankDiscoverySeries(groupBrandSeries(catalog))
+      return (brandStories?.rankDiscoverySeries(brandStories.groupBrandSeries(catalog)) ?? [])
         .slice(0, limit)
         .map((brand) => brand.items[0]);
     if (collection === "black-friday")
@@ -157,17 +173,21 @@ export function useExploreTemplateShelf(
     if (collectionFacet(collection))
       return templatesInCollection(catalog, collection).slice(0, limit);
     return page.pages[0]?.items.slice(0, limit) ?? [];
-  }, [collection, curated.catalog, locale, limit, page.pages]);
+  }, [collection, curated.catalog, locale, limit, page.pages, brandStories]);
   const shelf = { items, collection, categories, industries };
   if (!collection || isFormatCategory(collection))
     return { ...shelf, loading: page.loading, error: page.error, retry: page.retry };
   // The campaign ships its published references so it can open while the live catalogue is unavailable.
   const requiresCatalog = collection !== "black-friday";
+  const error = requiresCatalog && (curated.failed || (rankBrands && brandStories === null));
   return {
     ...shelf,
-    loading: requiresCatalog && !curated.catalog && !curated.failed,
-    error: requiresCatalog && curated.failed,
-    retry: curated.retry,
+    loading: requiresCatalog && !error && (!curated.catalog || (rankBrands && !brandStories)),
+    error,
+    retry: () => {
+      if (brandStories === null) setBrandStories(undefined);
+      curated.retry();
+    },
   };
 }
 

@@ -1,3 +1,4 @@
+import { animeOpening, editableFilm } from "./mcpExploreExamples";
 import { projectFileInstruction } from "../../../shared/project-file-guide.ts";
 import {
   clipMoveInstruction,
@@ -150,11 +151,7 @@ export const mcpCapabilities = [
     prompt: "Export all my OpenMotion projects as a ZIP for offline sharing.",
   },
   {
-    id: "create",
-    icon: "clapperboard-line",
-    title: "From an idea to an editable film",
-    description:
-      "Turn an idea or reference into motion graphics, product films and ads. Keep an editable project you can return to.",
+    ...editableFilm,
     tools: ["openmotion_create_project", "openmotion_edit_project"],
     prompt:
       "Create a 15-second product film with three scenes, animated typography and an editable project. Ask me for the product and brand first.",
@@ -288,12 +285,8 @@ const exploreTemplateWorkflow =
   "Open a template in Explore to inspect its project or recreation guide. Try as a video prompt copies its description into Cinema Studio. Edit the draft, choose an available model and generate when ready.";
 
 /** Scenarios compose existing tools; keep atomic tool discovery unique above. */
-export const animeOpeningScenario = {
-  id: "anime-opening",
-  icon: "clapperboard-line",
-  title: "From a keyframe to an anime opening",
-  description:
-    "Plan the shots in your Agent. Create a keyframe and animate the approved frame through the unified OpenDesign Model Gateway.",
+const animeOpeningScenario = {
+  ...animeOpening,
   tools: [
     "openmotion_media_use",
     "openmotion_assets_use",
