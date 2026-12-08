@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -42,13 +43,18 @@ test("private Motion package maps retain exact TSX locations through host and re
   const staging = join(root, "private");
   const markers = ["motion-eager-sentinel", "motion-lazy-sentinel"];
   const sources = [
-    `import "./eager.css";\n\nexport function mount() {\n  return <span>{"motion-eager-sentinel"}</span>;\n}\nexport const lazy = () => import("./lazy.tsx");\n`,
+    `import "./eager.css";\nimport { shared } from "./shared.ts";\nexport function mount() {\n  shared();\n  return <span>{"motion-eager-sentinel"}</span>;\n}\nexport const lazy = () => import("./lazy.tsx");\n`,
     `import "./lazy.css";\n\nexport function render() {\n    return <div>{"motion-lazy-sentinel"}</div>;\n}\n`,
   ];
   const sourceFiles = ["entry.tsx", "lazy.tsx"];
   for (const [i, file] of sourceFiles.entries()) writeFileSync(join(root, file), sources[i]);
   writeFileSync(join(root, "eager.css"), ".eager { color: red }");
   writeFileSync(join(root, "lazy.css"), ".lazy { color: blue }");
+  writeFileSync(join(root, "shared.css"), ".shared { color: green }");
+  writeFileSync(
+    join(root, "shared.ts"),
+    'import "./shared.css"; export const shared = () => console.log("shared");',
+  );
   await build({
     configFile: false,
     root,
@@ -69,7 +75,10 @@ test("private Motion package maps retain exact TSX locations through host and re
       lib: { entry: join(root, sourceFiles[0]), formats: ["es"], fileName: "App" },
       outDir: dist,
       cssCodeSplit: true,
-      rolldownOptions: { external: ["react/jsx-runtime"] },
+      rolldownOptions: {
+        external: ["react/jsx-runtime"],
+        output: { codeSplitting: { groups: [{ name: "shared", test: /shared\.ts$/ }] } },
+      },
       sourcemap: "hidden",
     },
   });
@@ -82,11 +91,16 @@ test("private Motion package maps retain exact TSX locations through host and re
     const file = jsFiles.find((name) => readFileSync(join(dist, name), "utf8").includes(marker));
     assert.ok(file);
     const code = readFileSync(join(dist, file), "utf8");
-    assert.match(code, /^import "\.\/[^"]+\.css";\n/);
+    const prefix = code.match(/^(?:import "\.\/[^"]+\.css";\n)+/)?.[0];
+    assert.ok(prefix);
+    assert.equal(prefix.trimEnd().split("\n").length, i === 0 ? 2 : 1);
     assert.doesNotMatch(code, /sourceMappingURL=/);
     const map = readFileSync(join(staging, file + ".map"), "utf8");
     assert.deepEqual(manifest.files[file], { jsSha256: sha256(code), mapSha256: sha256(map) });
     assertSentinel(code, JSON.parse(map), marker, sourceFiles[i], sources[i]);
+    for (const [line] of prefix.trimEnd().split("\n").entries()) {
+      assert.equal(new SourceMap(JSON.parse(map)).findEntry(line, 0).originalSource, undefined);
+    }
   }
 
   const host = join(root, "host");
@@ -149,4 +163,161 @@ test("private Motion package maps retain exact TSX locations through host and re
       assertSentinel(chunk.code, chunk.map, marker, sourceFiles[i], sources[i]);
     }
   }
+});
+
+test("private maps fail closed on missing or invalid original maps and public references", async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "motion-map-guards-")));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const entry = join(root, "entry.tsx");
+  const dist = join(root, "dist");
+  const staging = join(root, "private");
+  writeFileSync(entry, 'export const sentinel = () => "original-source";');
+  const config = {
+    configFile: false,
+    root,
+    logLevel: "silent",
+    build: {
+      lib: { entry, formats: ["es"], fileName: "App" },
+      outDir: dist,
+      sourcemap: "hidden",
+    },
+  };
+  await assert.rejects(
+    build({
+      ...config,
+      build: { ...config.build, sourcemap: true },
+      plugins: [privatePackageMaps(staging)],
+    }),
+    /require hidden output/,
+  );
+  await assert.rejects(
+    build({ ...config, plugins: [privatePackageMaps(dist)] }),
+    /staged outside the package output/,
+  );
+  const cases = [
+    [
+      "missing",
+      (_map, bundle, asset) => {
+        delete bundle[asset.fileName];
+      },
+      /Missing Motion package source map/,
+    ],
+    [
+      "empty",
+      (map) => {
+        map.sources = [];
+        map.mappings = "";
+      },
+      /Empty Motion package source map/,
+    ],
+    [
+      "unmapped lines",
+      (map) => {
+        map.mappings = ";;";
+      },
+      /Incomplete Motion package source map/,
+    ],
+    [
+      "missing source content",
+      (map) => {
+        map.sourcesContent = [null];
+      },
+      /Incomplete Motion package source map/,
+    ],
+  ];
+  for (const [name, change, error] of cases) {
+    await t.test(name, async () => {
+      await assert.rejects(
+        build({
+          ...config,
+          plugins: [
+            {
+              name: "corrupt-map-probe",
+              generateBundle(_options, bundle) {
+                const asset = Object.values(bundle).find(
+                  (output) => output.type === "asset" && output.fileName.endsWith(".map"),
+                );
+                const map = JSON.parse(asset.source);
+                change(map, bundle, asset);
+                if (bundle[asset.fileName]) asset.source = JSON.stringify(map);
+              },
+            },
+            privatePackageMaps(staging),
+          ],
+        }),
+        error,
+      );
+      assert.ok(!existsSync(join(staging, "manifest.json")));
+    });
+  }
+  await assert.rejects(
+    build({
+      ...config,
+      plugins: [
+        {
+          name: "discard-original-mappings",
+          transform(code, id) {
+            if (id === entry) return { code, map: { mappings: "" } };
+          },
+        },
+        privatePackageMaps(staging),
+      ],
+    }),
+    /Empty Motion package source map/,
+  );
+  await assert.rejects(
+    build({
+      ...config,
+      plugins: [
+        {
+          name: "public-map-comment-probe",
+          generateBundle(_options, bundle) {
+            const chunk = Object.values(bundle).find((output) => output.type === "chunk");
+            chunk.code += "\n//# sourceMappingURL=App.mjs.map\n";
+          },
+        },
+        privatePackageMaps(staging),
+      ],
+    }),
+    /Source map URL in Motion package output/,
+  );
+});
+
+test("generated raw asset wrappers and re-export facades are recorded without empty maps", async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "motion-generated-map-")));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const entry = join(root, "entry.tsx");
+  const staging = join(root, "private");
+  writeFileSync(entry, 'export const lazy = () => import("./facade.ts");');
+  writeFileSync(join(root, "facade.ts"), 'export { default } from "./fixture.txt?raw";');
+  writeFileSync(join(root, "fixture.txt"), "generated raw wrapper");
+  await build({
+    configFile: false,
+    root,
+    logLevel: "silent",
+    plugins: [
+      {
+        name: "byte-map-probe",
+        generateBundle(_options, bundle) {
+          for (const asset of Object.values(bundle)) {
+            if (asset.type === "asset" && asset.fileName.endsWith(".map")) {
+              asset.source = new TextEncoder().encode(asset.source);
+            }
+          }
+        },
+      },
+      privatePackageMaps(staging),
+    ],
+    build: {
+      lib: { entry, formats: ["es"], fileName: "App" },
+      sourcemap: "hidden",
+      rolldownOptions: { output: { strictExecutionOrder: true } },
+    },
+  });
+  const manifest = JSON.parse(readFileSync(join(staging, "manifest.json"), "utf8"));
+  const wrapper = Object.keys(manifest.files).find((file) => file.startsWith("facade-"));
+  assert.ok(wrapper);
+  assert.equal(manifest.files[wrapper].mapSha256, null);
+  assert.ok(!existsSync(join(staging, wrapper + ".map")));
+  assert.match(manifest.files["App.mjs"].mapSha256, /^[a-f0-9]{64}$/);
 });

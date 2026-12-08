@@ -265,6 +265,7 @@ test("the private map manifest matches every runtime JS file and no map is publi
     files.filter((file) => file.endsWith(".js")).sort(),
   );
   assert.ok(files.every((file) => !/\.map(?:\/|$)/i.test(file)));
+  assert.match(manifest.files["App.js"].mapSha256, /^[a-f0-9]{64}$/);
   for (const [file, { jsSha256, mapSha256 }] of Object.entries(manifest.files)) {
     const code = readOutput(file);
     assert.equal(hash(code), jsSha256, file);
@@ -278,8 +279,12 @@ test("the private map manifest matches every runtime JS file and no map is publi
     assert.equal(hash(raw), mapSha256, file);
     const map = JSON.parse(raw);
     assert.equal(map.version, 3);
-    assert.ok(map.sources.length > 0 && map.mappings.length > 0, file);
+    assert.ok(map.sources.length > 0 && /[^;]/.test(map.mappings), file);
     assert.equal(map.sources.length, map.sourcesContent.length, file);
+    assert.ok(
+      map.sourcesContent.every((source) => typeof source === "string"),
+      file,
+    );
   }
 });
 
