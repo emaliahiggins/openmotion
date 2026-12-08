@@ -1,4 +1,3 @@
-import "./styles/editor.css";
 import { EditorLayoutMenu } from "./EditorLayoutMenu";
 import { StudioErrorBoundary } from "../components/StudioErrorBoundary";
 import { I18nProvider, useI18n } from "@/shell/i18n";
