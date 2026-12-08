@@ -1,26 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readTelemetryStateFile, writeTelemetryStateFile, removeTelemetryStateFile } from './telemetry-state-file.ts';
 import path from 'node:path';
 import { desktopAnalyticsEvents, type DesktopAnalyticsEvent } from '../../tracking/desktop-events.ts';
 import { deviceContext, validPending, type Fields, type PendingEvent } from '../../tracking/core.ts';
 import type { HostReleaseChannel } from '../../shared/desktop-contract.ts';
 
 type ScopedEvent = { scope: string; packet: PendingEvent; deferred: boolean };
-type Session = { scope: string; version: string; channel: HostReleaseChannel; crashRecorded?: boolean };
+type Session = { scope: string; version: string; channel: HostReleaseChannel; rendererCrashRecorded?: boolean };
 const scopeFor = (origin: string) => createHash('sha256').update(origin).digest('hex');
 const validScope = (scope: unknown): scope is string => typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope);
 
-function assertNotSymlink(file: string): void {
-  try {
-    if (lstatSync(file).isSymbolicLink()) throw new Error('Symbolic link');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-}
-
 /** A bounded, origin-scoped native outbox. No network path exists in the main process. */
 export class DesktopAnalyticsOutbox {
-  private dir: string;
   private file: string;
   private items: ScopedEvent[] = [];
   private session: Session | undefined;
@@ -34,13 +25,10 @@ export class DesktopAnalyticsOutbox {
 
   constructor(options: DesktopAnalyticsOutbox['options']) {
     this.options = options;
-    this.dir = path.join(options.dataDir, 'telemetry');
-    this.file = path.join(this.dir, 'analytics-outbox.json');
+    this.file = path.join(options.dataDir, 'telemetry', 'analytics-outbox.json');
     if (options.isEnabled()) {
       try {
-        assertNotSymlink(this.dir);
-        assertNotSymlink(this.file);
-        const state = JSON.parse(readFileSync(this.file, 'utf8'));
+        const state = JSON.parse(readTelemetryStateFile(this.file));
         if (Array.isArray(state.items)) {
           for (const item of state.items.slice(-64)) {
             if (!item || !validScope(item.scope) || !item.packet) continue;
@@ -54,7 +42,7 @@ export class DesktopAnalyticsOutbox {
           }
         }
         const previous = state.session as Session | undefined;
-        if (previous && validScope(previous.scope) && previous.crashRecorded !== true) {
+        if (previous && validScope(previous.scope) && previous.rendererCrashRecorded !== true) {
           this.enqueue(previous.scope, 'desktop_crash_event', {
             shell_version: previous.version, release_channel: previous.channel, crash_kind: 'unclean_exit',
           }, false);
@@ -67,26 +55,14 @@ export class DesktopAnalyticsOutbox {
   }
 
   private persist(): void {
-    let temp: string | undefined;
     try {
-      assertNotSymlink(this.dir);
-      assertNotSymlink(this.file);
       if (!this.options.isEnabled()) {
-        rmSync(this.file, { force: true });
+        removeTelemetryStateFile(this.file);
         return;
       }
-      mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-      assertNotSymlink(this.dir);
-      assertNotSymlink(this.file);
-      temp = this.file + '.' + randomUUID();
-      writeFileSync(temp, JSON.stringify({ items: this.items, session: this.session }), { mode: 0o600, flag: 'wx' });
-      renameSync(temp, this.file);
+      writeTelemetryStateFile(this.file, { items: this.items, session: this.session });
     } catch {
       // Telemetry must never interrupt the desktop workflow.
-    } finally {
-      if (temp) {
-        try { rmSync(temp, { force: true }); } catch { /* Best-effort cleanup. */ }
-      }
     }
   }
 
@@ -114,6 +90,11 @@ export class DesktopAnalyticsOutbox {
       entrypoint: 'studio', ...deviceContext(),
     };
     if (!validPending(desktopAnalyticsEvents, packet)) return;
+    // Renderer crash already represents this session's abnormal end. Non-fatal
+    // child/exception observations must not conceal a later unclean termination.
+    if (event === 'desktop_crash_event' && properties.crash_kind === 'renderer_gone' && this.session?.scope === scope) {
+      this.session.rendererCrashRecorded = true;
+    }
     this.items = [...this.items, { scope, packet, deferred }].slice(-64);
     this.persist();
   }
@@ -122,7 +103,6 @@ export class DesktopAnalyticsOutbox {
     if (!this.options.isEnabled()) return;
     const scope = scopeFor(origin);
     const crash = event === 'desktop_crash_event';
-    if (crash && this.session?.scope === scope) this.session.crashRecorded = true;
     const duration = properties.duration_ms;
     const normalized = { ...properties };
     if (typeof duration === 'number' && Number.isFinite(duration)) {

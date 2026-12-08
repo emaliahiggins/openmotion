@@ -118,3 +118,20 @@ test('corrupt native state recovers without following symlinks', () => {
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test('non-fatal child and exception observations do not hide a later unclean session exit', () => {
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'desktop-analytics-'));
+  const options = { dataDir, version, channel: 'test', isEnabled: () => true };
+  try {
+    const first = new DesktopAnalyticsOutbox(options);
+    first.begin(origin);
+    first.record(origin, 'desktop_crash_event', { crash_kind: 'child_process_gone' });
+    first.record(origin, 'desktop_crash_event', { crash_kind: 'uncaught_exception' });
+    assert.deepEqual(first.pending(origin), []);
+    const next = new DesktopAnalyticsOutbox(options);
+    assert.deepEqual(next.pending(origin).map(packet => packet.properties.crash_kind),
+      ['child_process_gone', 'uncaught_exception', 'unclean_exit']);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
