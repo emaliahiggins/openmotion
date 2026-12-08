@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { isDesktopApp } from '../utils/platformHost';
 import { isCloudWebMode } from './entitlementModalBus';
+import { isBrowserTrackingSuppressed } from './tracking';
+import { getBrowserTrackingDeviceId } from './trackingDeviceId';
 
 /**
  * Background OpenDesign session sync for hosted Studio.
@@ -68,6 +70,9 @@ export function isOdSilentSignInOptedOut(): boolean {
 
 export function silentSignInFrameUrl(): string {
   const params = new URLSearchParams({ returnTo: OD_SILENT_SIGNIN_COMPLETE_PATH, prompt: 'none', hook_id: 'silent_sync' });
+  if (typeof window !== 'undefined' && !isBrowserTrackingSuppressed()) {
+    params.set('device_id', getBrowserTrackingDeviceId());
+  }
   return `/auth/login?${params.toString()}`;
 }
 

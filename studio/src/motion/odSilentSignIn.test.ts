@@ -19,6 +19,8 @@ import {
   startOdSilentSignInIfEligible,
 } from './odSilentSignIn';
 
+import { getBrowserTrackingDeviceId, resetBrowserTrackingDeviceIdForTests } from './trackingDeviceId';
+
 const originalRun = odSilentSignInFrame.run;
 
 beforeEach(() => {
@@ -26,12 +28,14 @@ beforeEach(() => {
   env.desktop = false;
   resetOdSilentSignInForTest();
   window.localStorage.clear();
+  resetBrowserTrackingDeviceIdForTests();
 });
 
 afterEach(() => {
   odSilentSignInFrame.run = originalRun;
   vi.useRealTimers();
   document.body.innerHTML = '';
+  Reflect.deleteProperty(navigator, 'doNotTrack');
 });
 
 it('targets a prompt=none sign-in that lands on the lightweight same-origin page', () => {
@@ -40,6 +44,17 @@ it('targets a prompt=none sign-in that lands on the lightweight same-origin page
   expect(target.searchParams.get('prompt')).toBe('none');
   expect(target.searchParams.get('hook_id')).toBe('silent_sync');
   expect(target.searchParams.get('returnTo')).toBe('/auth/silent-complete');
+  const deviceId = target.searchParams.get('device_id');
+  expect(deviceId).toBe(getBrowserTrackingDeviceId());
+  expect(new URL(silentSignInFrameUrl(), 'https://apps.example.test').searchParams.get('device_id')).toBe(deviceId);
+});
+
+it('does not attach or create a browser device_id when Do Not Track is enabled', () => {
+  Object.defineProperty(navigator, 'doNotTrack', { value: '1', configurable: true });
+  const target = new URL(silentSignInFrameUrl(), 'https://apps.example.test');
+  expect(target.searchParams.get('hook_id')).toBe('silent_sync');
+  expect(target.searchParams.has('device_id')).toBe(false);
+  expect(window.localStorage.getItem('openmotion:tracking:device_id')).toBeNull();
 });
 
 it('runs one background sync on the first signed-out resolution and shares it with concurrent reads', async () => {

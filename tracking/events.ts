@@ -140,8 +140,8 @@ export const omEvents = {
   // One per finished OpenDesign sign-in attempt. `replaced` is an interrupted attempt the service refused; the same
   // sign-in continues with a new attempt. Times are milliseconds since the click. Stage values come from the connector
   // protocol; only confirmed account IDs are allowed, never links, authorization codes or credentials.
-  account_sign_in_result: { producers: ['mcp'], fields: { diagnostics_version: 'integer', web_failed_stage: webLoginStages, attempt_id: 'uuid', outcome: ['success', 'failure', 'cancelled', 'replaced'],
-    is_new_user: 'boolean',
+  account_sign_in_result: { producers: ['mcp', 'api'], fields: { diagnostics_version: 'integer', web_failed_stage: webLoginStages, attempt_id: 'uuid', outcome: ['success', 'failure', 'cancelled', 'replaced'],
+    is_new_user: 'boolean', cancel_source: ['app', 'browser', 'shutdown', 'silent_sync'],
     source_product: ['openmotion'], source_detail: ['openmotion_editor_login', ...entitlementHookIds], entry_id: 'uuid', entry_occurred_at: 'timestamp', amr_user_id: 'code',
     error_code: ['connector_unavailable', 'setup_failed', 'authorization_expired', 'credentials_rejected'],
     connector_problem: ['npm_missing', 'install_failed', 'start_failed'], connector_version: 'code', resumed: 'boolean',

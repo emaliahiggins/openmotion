@@ -103,6 +103,7 @@ export interface CloudTrackingHandle {
   trackWebSignInResult(params: {
     failedStage?: WebLoginStage;
     outcome: 'success' | 'failure' | 'cancelled';
+    cancelSource?: 'browser' | 'silent_sync';
     isNewUser?: boolean;
     hookId?: string | null;
     entryId?: string | null;
@@ -517,9 +518,21 @@ export function createCloudTracking(
       })
     : null;
 
+  const apiTracker = sender
+    ? createTracker({
+        registry: omEvents,
+        entrypoint: 'api',
+        enabled: true,
+        maxQueue: SERVER_TRACKER_MAX_QUEUE,
+        flushIntervalMs: STUDIO_TRACKER_FLUSH_INTERVAL_MS,
+        isEnabled: isPosthogActive,
+        send: sender,
+      })
+    : null;
+
   function emitServerEvent(params: {
     event: keyof typeof omEvents & string;
-    entrypoint: 'mcp' | 'worker';
+    entrypoint: 'mcp' | 'worker' | 'api';
     properties: Record<string, unknown>;
     userId?: string | null;
     deviceId?: string | null;
@@ -530,7 +543,8 @@ export function createCloudTracking(
     hostContext?: HostContext;
   }): void {
     if (!isActive()) return;
-    const targetTracker = params.entrypoint === 'worker' ? workerTracker : serverTracker;
+    const targetTracker = params.entrypoint === 'worker' ? workerTracker
+      : params.entrypoint === 'api' ? apiTracker : serverTracker;
     const posthogOn = Boolean(targetTracker && isPosthogActive());
     const tracertOn = Boolean(tracertNode && isTracertActive());
     if (!posthogOn && !tracertOn) return;
@@ -708,7 +722,7 @@ export function createCloudTracking(
       }
       return accepted;
     },
-    trackWebSignInResult({ outcome, failedStage, isNewUser, hookId, entryId, deviceId, userId, durationMs }) {
+    trackWebSignInResult({ outcome, failedStage, cancelSource, isNewUser, hookId, entryId, deviceId, userId, durationMs }) {
       const attemptId = crypto.randomUUID();
       const safeHook: EntitlementHookId | 'openmotion_editor_login' =
         sanitizeHookId(hookId) ?? 'openmotion_editor_login';
@@ -719,7 +733,7 @@ export function createCloudTracking(
 
       emitServerEvent({
         event: 'account_sign_in_result',
-        entrypoint: 'mcp',
+        entrypoint: 'api',
         userId: trimmedUserId,
         deviceId: safeDeviceId,
         anonymousId: safeDeviceId ?? safeEntry ?? attemptId,
@@ -730,6 +744,7 @@ export function createCloudTracking(
           ...(typeof isNewUser === 'boolean' ? { is_new_user: isNewUser } : {}),
           source_product: 'openmotion',
           source_detail: safeHook,
+          ...(outcome === 'cancelled' && cancelSource ? { cancel_source: cancelSource } : {}),
           ...(safeEntry ? { entry_id: safeEntry } : {}),
           ...(safeAmrUserId ? { amr_user_id: safeAmrUserId } : {}),
           diagnostics_version: 1,
@@ -1066,6 +1081,7 @@ export function createCloudTracking(
         drainPosthogTracker(studioTracker, timeoutMs),
         drainPosthogTracker(serverTracker, timeoutMs),
         drainPosthogTracker(workerTracker, timeoutMs),
+        drainPosthogTracker(apiTracker, timeoutMs),
       ]);
       if (!tracertNode || !isTracertActive()) return null;
       try {
@@ -1080,11 +1096,13 @@ export function createCloudTracking(
         drainPosthogTracker(studioTracker, timeoutMs),
         drainPosthogTracker(serverTracker, timeoutMs),
         drainPosthogTracker(workerTracker, timeoutMs),
+        drainPosthogTracker(apiTracker, timeoutMs),
         tracertNode ? tracertNode.shutdown({ timeoutMs }) : Promise.resolve(),
       ]);
       studioTracker?.close();
       serverTracker?.close();
       workerTracker?.close();
+      apiTracker?.close();
     },
   };
 }
