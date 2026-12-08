@@ -281,18 +281,6 @@
 .controls {
   composes: om-gallery-controls from global;
 }
-.discoveryMenu {
-  min-width: 180px;
-  max-height: min(420px, var(--available-height));
-  overflow-y: auto;
-}
-.discoveryMenu [role="menuitemradio"] {
-  min-height: 34px;
-  font-size: 13px;
-}
-.filterCount {
-  color: var(--color-template-selected-text);
-}
 .chips {
   display: flex;
   align-items: center;
@@ -666,17 +654,6 @@
   }
 }
 
-/* Keep all floating choices and detail actions inset from their container edges. */
-.discoveryMenu {
-  padding: 6px;
-  border-radius: 12px;
-}
-.discoveryMenu :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
-  min-height: 36px;
-  border-radius: 7px;
-  padding: 8px 10px;
-  font-size: 12px;
-}
 .guide summary {
   display: flex;
   align-items: center;

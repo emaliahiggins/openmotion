@@ -1,0 +1,22 @@
+.discoveryMenu {
+  min-width: 180px;
+  max-height: min(420px, var(--available-height));
+  overflow-y: auto;
+}
+.discoveryMenu [role="menuitemradio"] {
+  min-height: 34px;
+  font-size: 13px;
+}
+.filterCount {
+  color: var(--color-template-selected-text);
+}
+.discoveryMenu {
+  padding: 6px;
+  border-radius: 12px;
+}
+.discoveryMenu :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
+  min-height: 36px;
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
