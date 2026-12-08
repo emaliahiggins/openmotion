@@ -391,7 +391,6 @@ textarea {
   border-color: var(--motion-danger);
 }
 
-
 /* Product chrome occupies one row; Studio owns all editor panels below it. */
 .motion-studio-header {
   flex-wrap: wrap;
@@ -551,7 +550,6 @@ textarea {
   }
 }
 
-
 /* Compact header layout is maintained in application.css. */
 .motion-studio-header-compact .motion-header-history-actions,
 .motion-studio-header-compact .motion-header-history-actions > .motion-history-actions {
@@ -644,7 +642,6 @@ textarea {
     width: 72px;
   }
 }
-
 
 .motion-sidebar-scroll {
   scrollbar-gutter: stable;
