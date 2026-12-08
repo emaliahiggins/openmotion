@@ -32,7 +32,7 @@ export type DesktopEnvironmentControllerDeps = {
   wakeLockManager: WakeLockManager;
   progressCoordinator: TaskProgressCoordinator;
   getMainWindow: () => BrowserWindow | null;
-  runAfterOdWindowClose: <T>(action: () => Promise<T>, canceled: T) => Promise<T>;
+  runAfterOdWindowClose: <T>(action: (windowReplaced: () => void) => Promise<T>, canceled: T) => Promise<T>;
   createMainWindow: () => BrowserWindow;
   getCurrentTheme: () => 'light' | 'dark';
   getEffectiveAppLocale: () => string;
@@ -293,7 +293,7 @@ export function createDesktopEnvironmentController(
       effectiveOverride = checked.origin === baseDefaultOrigin ? null : checked.normalizedUrl;
     }
 
-    return deps.runAfterOdWindowClose<EnvironmentSwitchResult>(async () => {
+    return deps.runAfterOdWindowClose<EnvironmentSwitchResult>(async windowReplaced => {
       const saved = envStore.setOverride(effectiveOverride);
       if (!saved.ok) {
         return saved;
@@ -333,6 +333,7 @@ export function createDesktopEnvironmentController(
         deps.createMainWindow();
       }
 
+      windowReplaced();
       deps.refreshDesktopMenus(true);
       await deps.loadStudioIntoMainWindow(targetPath);
       return { ok: true } as const;
@@ -343,7 +344,7 @@ export function createDesktopEnvironmentController(
     const win = deps.getMainWindow();
     if (!win || win.isDestroyed()) return;
     const activeSession = win.webContents.session;
-    await deps.runAfterOdWindowClose(async () => {
+    await deps.runAfterOdWindowClose(async windowReplaced => {
       if (!deps.getMainWindow()) {
         deps.authHandoff.cancelLogin();
         deps.setInWindowAuthFallbackActive(false);
@@ -357,6 +358,7 @@ export function createDesktopEnvironmentController(
         });
       }
       if (!deps.getMainWindow()) deps.createMainWindow();
+      windowReplaced();
       await deps.loadStudioIntoMainWindow();
     }, undefined);
   }

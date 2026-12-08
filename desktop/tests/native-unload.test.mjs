@@ -106,3 +106,38 @@ test('canceling a pending OD support probe emits a terminal login state without 
   assert.equal(emitted.status, 'canceled');
   manager.dispose();
 });
+
+test('window replacement releases the transition lock before awaiting the new document load', async () => {
+  const { runGuardedWindowTransition } = await import('../src/native-unload.ts');
+  const { win } = windowFixture();
+  const load = Promise.withResolvers();
+  const replaced = Promise.withResolvers();
+  let locked = true;
+  let recoveries = 0;
+  const result = runGuardedWindowTransition(win, () => { locked = false; }, () => { recoveries++; }, async complete => {
+    complete();
+    replaced.resolve();
+    await load.promise;
+    return 'loaded';
+  }, 'canceled');
+  await replaced.promise;
+  assert.equal(locked, false);
+  load.resolve();
+  assert.equal(await result, 'loaded');
+  assert.equal(recoveries, 0, 'closing the replacement during load must not reopen a window');
+});
+
+test('a rejected unload never enters the destructive transition', async () => {
+  const { runGuardedWindowTransition } = await import('../src/native-unload.ts');
+  const { win } = windowFixture({ veto: true });
+  let locked = true;
+  let entered = false;
+  const result = await runGuardedWindowTransition(win, () => { locked = false; }, () => {}, async () => {
+    entered = true;
+    return 'changed';
+  }, 'canceled');
+  assert.equal(result, 'canceled');
+  assert.equal(locked, false);
+  assert.equal(entered, false);
+  assert.equal(win.isDestroyed(), false);
+});

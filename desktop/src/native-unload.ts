@@ -26,3 +26,33 @@ export function closeGuardedWindow(win: BrowserWindow): Promise<boolean> {
     win.close();
   });
 }
+
+/**
+ * Keep the transition lock only until its old document has closed and the new
+ * window (if any) exists. Network loading is not part of window replacement.
+ * Recovery is only needed for an unfinished transition, never for a user
+ * closing the newly created window during its load.
+ */
+export async function runGuardedWindowTransition<T>(
+  win: BrowserWindow | null,
+  releaseLock: () => void,
+  recoverWindow: () => void,
+  action: (windowReplaced: () => void) => Promise<T>,
+  canceled: T,
+): Promise<T> {
+  let replacing = true;
+  const complete = () => {
+    if (!replacing) return;
+    replacing = false;
+    releaseLock();
+  };
+  try {
+    if (win && !(await closeGuardedWindow(win))) return canceled;
+    return await action(complete);
+  } finally {
+    if (replacing) {
+      complete();
+      recoverWindow();
+    }
+  }
+}

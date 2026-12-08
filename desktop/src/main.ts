@@ -64,7 +64,7 @@ import {
 import { createDesktopDiagnosticZip, DesktopLogger } from './logger.ts';
 import { buildDesktopDockMenuTemplate, buildDesktopMenuTemplate } from './menu.ts';
 import { attachNativeContextMenu } from './context-menu.ts';
-import { closeGuardedWindow } from './native-unload.ts';
+import { runGuardedWindowTransition } from './native-unload.ts';
 import {
   buildDesktopChromeCss,
   buildMainWindowOptions,
@@ -440,6 +440,7 @@ const MAX_PENDING_MENU_ACTIONS = 32;
 let signedConfigRefreshTimer: ReturnType<typeof setInterval> | null = null;
 let windowStateSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let startupLoadWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+let rearmStartupLoadWatchdog: (() => void) | null = null;
 const studioLoadGeneration = createStudioLoadGeneration();
 let unresponsiveTimer: ReturnType<typeof setTimeout> | null = null;
 let unresponsiveDialogOpen = false;
@@ -693,12 +694,12 @@ async function startDesktopSignInAttempt(params?: {
 function startDesktopSignIn(params?: {
   returnPath?: string;
   switchAccount?: boolean;
-}): Promise<Record<string, unknown>> {
+}, source: 'native' | 'navigation' = 'native'): Promise<Record<string, unknown>> {
   if (!isOdShellPrototypeActive()) return startDesktopSignInAttempt(params);
   return odLoginStart.start(mainWindow, async isCurrent => {
     if (!isCurrent()) return { mode: 'browser-handoff', state: 'canceled' };
     const status = authHandoff.getState().status;
-    if (status === 'pending' || status === 'exchanging') {
+    if (status === 'exchanging' || (status === 'pending' && source === 'navigation')) {
       return { mode: 'browser-handoff' };
     }
     if (inWindowAuthFallbackActive) {
@@ -1062,6 +1063,7 @@ function emitPreferencesChanged(): void {
 }
 
 function clearStartupLoadWatchdog(): void {
+  rearmStartupLoadWatchdog = null;
   if (startupLoadWatchdogTimer) {
     clearTimeout(startupLoadWatchdogTimer);
     startupLoadWatchdogTimer = null;
@@ -1156,21 +1158,25 @@ function showDesktopNotification(options: {
  * close the actual document before changing partitions, storage, or scheduling
  * a restart. Cancellation leaves every piece of shell state where it was.
  */
-async function runAfterOdWindowClose<T>(action: () => Promise<T>, canceled: T): Promise<T> {
+async function runAfterOdWindowClose<T>(
+  action: (windowReplaced: () => void) => Promise<T>,
+  canceled: T,
+): Promise<T> {
   if (switchingMainWindow || shuttingDown || quitPromptOpen) return canceled;
-  if (!isOdShellPrototypeActive()) return action();
+  if (!isOdShellPrototypeActive()) return action(() => {});
   switchingMainWindow = true;
-  const win = mainWindow;
-  try {
-    if (win && !(await closeGuardedWindow(win))) return canceled;
-    return await action();
-  } finally {
-    switchingMainWindow = false;
-    if (!mainWindow && !shuttingDown) {
-      createMainWindow();
-      void loadStudioIntoMainWindow();
-    }
-  }
+  return runGuardedWindowTransition(
+    mainWindow,
+    () => { switchingMainWindow = false; },
+    () => {
+      if (!mainWindow && !shuttingDown) {
+        createMainWindow();
+        void loadStudioIntoMainWindow();
+      }
+    },
+    action,
+    canceled,
+  );
 }
 
 async function relaunchDesktop(): Promise<HostInvokeResult<{ relaunching: boolean }>> {
@@ -1277,8 +1283,9 @@ function dispatchMenuAction(action: DesktopMenuAction): void {
     void exportLogsWithDialog();
     return;
   }
-  if (action === 'reload-app' && mainWindow && !mainWindow.isDestroyed()) {
-    void loadStudioIntoMainWindow();
+  if (action === 'reload-app') {
+    if (mainWindow && !mainWindow.isDestroyed()) void loadStudioIntoMainWindow();
+    else if (isOdShellPrototypeActive()) focusOrRestoreMainWindow();
     return;
   }
   if (action === 'check-updates') {
@@ -1620,29 +1627,36 @@ async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
     data: { url: sanitizeUrlForBreadcrumb(targetUrl) },
   });
 
-  startupLoadWatchdogTimer = setTimeout(() => {
+  const armWatchdog = () => {
     if (!isCurrentLoad()) return;
-    startupLoadWatchdogTimer = null;
-    if (shuttingDown || !mainWindow || mainWindow.isDestroyed() || showingRetryPage || rendererReady) {
-      return;
-    }
-    const loadedUrl = mainWindow.webContents.getURL();
-    if (loadedUrl && !loadedUrl.startsWith('file://') && !mainWindow.webContents.isLoadingMainFrame()) {
-      return;
-    }
-    logger.warn('main', 'Cloud Studio load timed out', { url: targetUrl, timeoutMs: STARTUP_LOAD_TIMEOUT_MS });
-    const zh = isZhAppLocale();
-    void showRetryPage({
-      badge: zh ? '连接超时' : 'Connection timed out',
-      title: zh ? '连接 OpenDesign 超时' : 'Taking longer than usual to connect',
-      code: 'NET_TIMEOUT',
-      message: zh
-        ? '暂时未能连上 OpenDesign Cloud，请检查网络或代理设置后重试。'
-        : 'OpenDesign Cloud did not respond in time. Check your network or proxy settings and retry.',
-      detail: `${targetUrl} (${Math.round(STARTUP_LOAD_TIMEOUT_MS / 1000)}s)`,
-      force: true,
-    });
-  }, STARTUP_LOAD_TIMEOUT_MS);
+    clearStartupLoadWatchdog();
+    rearmStartupLoadWatchdog = armWatchdog;
+    startupLoadWatchdogTimer = setTimeout(() => {
+      if (!isCurrentLoad()) return;
+      startupLoadWatchdogTimer = null;
+      rearmStartupLoadWatchdog = null;
+      if (shuttingDown || !mainWindow || mainWindow.isDestroyed() || showingRetryPage || rendererReady) {
+        return;
+      }
+      const loadedUrl = mainWindow.webContents.getURL();
+      if (loadedUrl && !loadedUrl.startsWith('file://') && !mainWindow.webContents.isLoadingMainFrame()) {
+        return;
+      }
+      logger.warn('main', 'Cloud Studio load timed out', { url: targetUrl, timeoutMs: STARTUP_LOAD_TIMEOUT_MS });
+      const zh = isZhAppLocale();
+      void showRetryPage({
+        badge: zh ? '连接超时' : 'Connection timed out',
+        title: zh ? '连接 OpenDesign 超时' : 'Taking longer than usual to connect',
+        code: 'NET_TIMEOUT',
+        message: zh
+          ? '暂时未能连上 OpenDesign Cloud，请检查网络或代理设置后重试。'
+          : 'OpenDesign Cloud did not respond in time. Check your network or proxy settings and retry.',
+        detail: `${targetUrl} (${Math.round(STARTUP_LOAD_TIMEOUT_MS / 1000)}s)`,
+        force: true,
+      });
+    }, STARTUP_LOAD_TIMEOUT_MS);
+  };
+  armWatchdog();
 
   try {
     await win.loadURL(targetUrl);
@@ -2008,7 +2022,7 @@ function createMainWindow(): BrowserWindow {
       const authNav = parseStudioAuthNavigationUrl(url, resolveStudioOrigin());
       if (authNav) {
         event.preventDefault();
-        void startDesktopSignIn(authNav).catch(error => {
+        void startDesktopSignIn(authNav, 'navigation').catch(error => {
           logger.error('main', 'Desktop sign-in navigation intercept failed', {
             url,
             error: error instanceof Error ? error.message : String(error),
@@ -2120,6 +2134,10 @@ function createMainWindow(): BrowserWindow {
 
   win.webContents.on('will-prevent-unload', event => {
     if (!isOdShellPrototypeActive()) return;
+    // User decision time is not a network load timeout. Resume with a full
+    // timeout after either response; a canceled load's catch disarms it.
+    const resumeWatchdog = rearmStartupLoadWatchdog;
+    if (resumeWatchdog) clearStartupLoadWatchdog();
     const zh = isZhAppLocale();
     const response = dialog.showMessageBoxSync({
       type: 'warning',
@@ -2137,6 +2155,7 @@ function createMainWindow(): BrowserWindow {
       quitConfirmed = false;
       shuttingDown = false;
     }
+    resumeWatchdog?.();
   });
 
   win.on('close', event => {
@@ -2252,7 +2271,6 @@ function createMainWindow(): BrowserWindow {
   });
   win.on('blur', () => {
     finishLiveResizing();
-    if (isOdShellPrototypeActive()) registry.emit(HOST_CAPABILITIES.WINDOW, 'focus', { focused: false });
   });
   win.on('hide', () => {
     finishLiveResizing();
