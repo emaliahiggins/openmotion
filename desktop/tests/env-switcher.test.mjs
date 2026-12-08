@@ -24,6 +24,7 @@ import {
 import {
   evaluateNavigationPolicy,
   evaluateWindowOpenPolicy,
+  restrictOdShellWindowPolicy,
 } from '../src/window-policy.ts';
 import { parseStudioAuthNavigationUrl } from '../src/auth-handoff.ts';
 import { parseDesktopDeepLink } from '../src/protocol.ts';
@@ -345,4 +346,32 @@ test('OD shell uses existing narrow origin, authentication and popup protections
     { returnPath: '/motion/editor/p_1', switchAccount: false },
   );
   assert.equal(parseStudioAuthNavigationUrl(DEFAULT_STUDIO_URLS.test + '/auth/login', origin), null);
+});
+
+test('OD shell does not inherit standalone popup or auth fallback origin grants', () => {
+  const origin = OD_SHELL_PROTOTYPE_ORIGIN;
+  const standalone = DEFAULT_STUDIO_URLS.test;
+  const authOrigin = 'https://identity.example.test';
+  const policy = {
+    allowedPopupOrigins: [standalone],
+    allowedAuthOrigins: [standalone],
+    allowBlankPopups: false,
+  };
+  const options = {
+    channel: 'test',
+    studioOrigin: origin,
+    explicitTestStudioOrigin: origin,
+    allowedOrigins: [],
+    windowPolicy: restrictOdShellWindowPolicy(policy),
+    explicitIdpAuthOrigins: [authOrigin],
+  };
+  assert.equal(evaluateWindowOpenPolicy(standalone + '/projects', options).action, 'deny');
+  assert.equal(evaluateWindowOpenPolicy(origin + '/motion/explore', options).action, 'allow');
+  assert.equal(evaluateWindowOpenPolicy('about:blank', options).action, 'deny');
+  const fallback = { ...options, inWindowAuthFallbackActive: true };
+  assert.equal(evaluateNavigationPolicy(standalone + '/projects', fallback).action, 'deny');
+  assert.equal(evaluateNavigationPolicy(authOrigin + '/login', fallback).action, 'allow');
+  assert.equal(evaluateNavigationPolicy(authOrigin + '/login', options).action, 'deny');
+  assert.deepEqual(policy.allowedPopupOrigins, [standalone]);
+  assert.deepEqual(policy.allowedAuthOrigins, [standalone]);
 });

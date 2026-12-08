@@ -78,6 +78,7 @@ import {
   attachWindowNavigationPolicies,
   isAllowedExternalUrl,
   resolveDefaultFallbackAuthOrigins,
+  restrictOdShellWindowPolicy,
   type PolicyWebContentsLike,
   type WindowPolicyConfig,
 } from './window-policy.ts';
@@ -923,7 +924,9 @@ function getWindowPolicyConfig(): WindowPolicyConfig {
     studioOrigin: resolveStudioOrigin(),
     channel: releaseChannel,
     allowedOrigins: resolveAdditionalStudioOrigins(),
-    windowPolicy: active.windowPolicy,
+    windowPolicy: isOdShellPrototypeActive()
+      ? restrictOdShellWindowPolicy(active.windowPolicy)
+      : active.windowPolicy,
     explicitIdpAuthOrigins: resolveDefaultFallbackAuthOrigins(releaseChannel),
     inWindowAuthFallbackActive,
     allowLocalDevLoopback,
