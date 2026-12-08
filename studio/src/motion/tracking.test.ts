@@ -28,7 +28,10 @@ it('keeps the project token out of browser packets and sends only explicitly inv
 });
 
 it('marks desktop bridge batches without sending arbitrary host metadata', async () => {
-  Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {} });
+  Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
+      info: async () => ({}), capabilities: async () => [],
+      invoke: async () => ({ ok: true, data: { enabled: true } }), subscribe: () => () => {},
+    } });
   try {
     const fetcher = vi.fn(async (_url, _init?: RequestInit) => Response.json({ enabled: true }));
     vi.stubGlobal('fetch', fetcher);

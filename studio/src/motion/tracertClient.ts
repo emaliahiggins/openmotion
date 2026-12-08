@@ -1,3 +1,4 @@
+import { hasDesktopHostBridge } from '../utils/desktopHostBridge';
 import type {
   CaptureOptions,
   ConsentState,
@@ -90,14 +91,7 @@ function browserDntEnabled(): boolean {
 }
 
 export function detectClientType(): 'desktop' | 'web' {
-  try {
-    if (typeof window !== 'undefined' && ('__OPENMOTION_HOST__' in window || '__OPENMOTION_DESKTOP__' in window)) {
-      return 'desktop';
-    }
-  } catch {
-    // Ignore restricted global access.
-  }
-  return 'web';
+  return hasDesktopHostBridge() ? 'desktop' : 'web';
 }
 
 function safeTrim(value: unknown, maxLen: number): string | undefined {
