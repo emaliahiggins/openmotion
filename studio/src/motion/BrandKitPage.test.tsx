@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "../legacy-shell/i18n/I18n";
 import { BrandArtworkImage } from "./BrandArtworkImage";
+import * as viewProbe from "./shell/viewProbe";
 import { BrandKitPage } from "./BrandKitPage";
 import type { BrandKit } from "../../../shared/brand-kit";
 
@@ -253,9 +254,16 @@ it("browses the official collection with shared draft filters, search, sorting a
   expect(galleryCards()).toHaveLength(3);
 });
 it("imports a catalogue style into the local detail and hands original design references to the Agent", async () => {
+  const probe = vi.spyOn(viewProbe, "useMotionViewProbe");
   serveCatalog();
   await act(async () => root.render(<Harness selected="official" />));
   await click("Preview Brand Kit Azure");
+  expect(probe).toHaveBeenCalledWith(
+    "settings",
+    true,
+    { section: "brand-kit" },
+    { brandKit: kit.id },
+  );
   expect(requests).toHaveBeenCalledWith(
     "/motion-api/brand-kits/catalog/azure/import",
     expect.objectContaining({ method: "POST" }),
@@ -549,9 +557,16 @@ it("limits surprise to matching official kits and retains discovery state after 
 });
 
 it("opens extraction in the detail layout and returns to its source collection", async () => {
+  const probe = vi.spyOn(viewProbe, "useMotionViewProbe");
   serveCatalog();
   await act(async () => root.render(<Harness selected="official" />));
   await click("New Brand Kit");
+  expect(probe).toHaveBeenCalledWith(
+    "settings",
+    true,
+    { section: "brand-kit" },
+    { brandKit: "new" },
+  );
   expect(page().querySelector('input[aria-label="Website address"]')).toBeTruthy();
   await click("All brand kits");
   expect(galleryCards()).toHaveLength(3);

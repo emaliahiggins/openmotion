@@ -93,7 +93,7 @@ export function BrandKitPage({
   const collection = collectionRoute ?? detailCollection;
   useMotionViewProbe(
     "settings",
-    previewsEnabled && collection !== "official" && Boolean(kits || error || deferred),
+    previewsEnabled && collectionRoute !== "official" && Boolean(kits || error || deferred),
     { section: "brand-kit" },
     { brandKit: selectedId },
   );
