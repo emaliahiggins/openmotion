@@ -1,3 +1,4 @@
+import { useMotionViewProbe } from "./shell/viewProbe";
 import { useGuestSignIn } from "./shell/chromeActions";
 import { Button } from "open-design-ui/button";
 import { useMemo, useState, type RefObject } from "react";
@@ -41,6 +42,7 @@ export function MotionTemplateShelf({
     showFirstPage: true,
     covered: false,
   });
+  useMotionViewProbe("home", active && Boolean(catalog || firstPage || failed));
   const [collection, setCollection] = useState<TemplateCollection | null>(null);
   const [industry, setIndustry] = useState<string>();
   const [limit, setLimit] = useState(batchSize);

@@ -1,3 +1,4 @@
+import { useMotionViewProbe } from "./shell/viewProbe";
 import { Button } from "open-design-ui/button";
 import { IconButton } from "open-design-ui/icon-button";
 import { brandCard } from "./brandKitClient";
@@ -79,6 +80,7 @@ export function BrandKitPage({
     [revision, setRevision] = useState(0),
     [query, setQuery] = useState(""),
     [busy, setBusy] = useState(false);
+  useMotionViewProbe("settings", Boolean(kits || error || deferred), { section: "brand-kit" });
   const collectionRoute =
     selectedId === null || selectedId === "official"
       ? "official"

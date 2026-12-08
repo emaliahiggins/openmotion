@@ -241,6 +241,7 @@ function MotionAppContent({ mounted }: { mounted: boolean }) {
       onLibraryClose={libraryOnly ? closeLibrary : undefined}
     >
       <MotionEditorEntry
+        requestedProjectId={projectId}
         ready={ready}
         previewScope={previewScope}
         routeError={routeError}
