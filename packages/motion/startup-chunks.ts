@@ -82,7 +82,7 @@ export function startupChunkGroups(): CodeSplittingGroup[] {
 export function exploreStartupGraph(bundle: OutputBundle) {
   const chunks = Object.values(bundle).filter((output) => output.type === "chunk");
   const entry = chunks.find((chunk) => chunk.isEntry && chunk.facadeModuleId === app);
-  if (!entry) return;
+  if (!entry) throw new Error("Missing Motion mount entry");
   const route = chunks.find((chunk) => chunk.facadeModuleId === explore);
   if (!route) throw new Error("Missing Explore route entry");
   const pending = new Set([entry.fileName, route.fileName]);

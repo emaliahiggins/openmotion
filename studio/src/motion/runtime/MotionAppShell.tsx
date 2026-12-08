@@ -23,13 +23,11 @@ let editorHostPreload:
   | Promise<{ default: typeof import("../MotionStudioHost").MotionEditorHost }>
   | undefined;
 const loadMotionEditorHost = () => {
-  editorHostPreload ??= Promise.all([
-    import("../MotionStudioHost"),
-    preloadIconGlyphs().catch(() => {
-      // fail-open: Missing optional glyph data must not prevent editor mounting.
-    }),
-  ])
-    .then(([{ MotionEditorHost }]) => ({ default: MotionEditorHost }))
+  void preloadIconGlyphs().catch(() => {
+    // fail-open: Optional glyph data renders independently of the editor host.
+  });
+  editorHostPreload ??= import("../MotionStudioHost")
+    .then(({ MotionEditorHost }) => ({ default: MotionEditorHost }))
     .catch((error) => {
       editorHostPreload = undefined;
       throw error;

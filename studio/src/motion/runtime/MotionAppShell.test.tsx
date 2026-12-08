@@ -60,8 +60,13 @@ it("uses and cancels the timer fallback when idle callbacks are unavailable", as
   }
 });
 
-it("allows the editor warm open even if deferred glyph loading rejects", async () => {
-  glyphs.mockRejectedValueOnce(new Error("missing optional glyph chunk"));
+it("allows editor warm open without waiting for deferred glyphs that stall or reject", async () => {
+  let rejectGlyphs!: (error: Error) => void;
+  glyphs.mockReturnValueOnce(
+    new Promise<void>((_resolve, reject) => {
+      rejectGlyphs = reject;
+    }),
+  );
   let loader: StudioHost["preloadEditorHost"];
   function Probe() {
     loader = useContext(StudioHostContext)?.preloadEditorHost;
@@ -80,6 +85,8 @@ it("allows the editor warm open even if deferred glyph loading rejects", async (
     expect(loader).toBeDefined();
     await expect(loader?.()).resolves.toEqual({ default: editor });
     expect(glyphs).toHaveBeenCalledOnce();
+    rejectGlyphs(new Error("missing optional glyph chunk"));
+    await Promise.resolve();
   } finally {
     await act(async () => root.unmount());
   }
