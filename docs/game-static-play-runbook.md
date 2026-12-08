@@ -1,10 +1,10 @@
-# OpenGame Stage 1: Static Playable Domain & 274-Template R2 Runbook
+# OpenGame Stage 1: Static Playable Domain & 375-Template R2 Runbook
 
 This runbook covers the deterministic, idempotent pipelines for OpenGame Stage 1 (`OPEND-5936`):
 
-1. **Packaging the 27 in-repo templates into immutable R2/CDN zips** so all **274/274** listed official templates are downloadable uniformly from CDN.
-2. **Pure-static unpacking & deployment of all 274 official templates** to an **independent cookieless static playable domain** (separate host from `APP_PUBLIC_ORIGIN`, zero main-site cookies/auth) supporting both desktop iframe embeds and direct mobile browser touch play.
-3. **Automated verification** of all 274 official templates (including 243 `TOP赚钱` templates) and community links.
+1. **Packaging the 27 in-repo templates into immutable R2/CDN zips** so all **375/375** listed official templates are downloadable uniformly from CDN.
+2. **Pure-static unpacking & deployment of all 375 official templates** to an **independent cookieless static playable domain** (separate host from `APP_PUBLIC_ORIGIN`, zero main-site cookies/auth) supporting both desktop iframe embeds and direct mobile browser touch play.
+3. **Automated verification** of all 375 official templates (including 243 `TOP赚钱` templates) and community links.
 
 ---
 
@@ -12,13 +12,13 @@ This runbook covers the deterministic, idempotent pipelines for OpenGame Stage 1
 
 | Category | Count | Details |
 | --- | ---: | --- |
-| Total dirs in `opengame/templates/games/` | 277 | 274 listed + 3 withdrawn |
+| Total dirs in `templates/games/` | 378 | 375 listed + 3 withdrawn |
 | Withdrawn / blacklisted official templates | 3 | `school-tycoon-3d`, `arrow-pop-clear`, `shaman-block-pop` (excluded from catalog, R2 unified cloud manifest, and static playable routes) |
-| Listed official templates | **274** | 27 in-repo + 247 R2-hosted (`243` tagged `TOP赚钱`; `223` portrait, `51` landscape) |
+| Listed official templates | **375** | 27 with in-repo source + 348 with hosted-only source (`243` tagged `TOP赚钱`; `284` portrait, `91` landscape) |
 | In-repo official templates | **27** | Local `index.html` (`castle-crush`, `comet-guard`, `drift-dash`, `fruit-gym`, `gate-legion`, `glyph-garden`, `harbor-skirmish`, `jingyang-ridge`, `lane-turret`, `lantern-hop`, `last-light`, `lighthouse-log`, `merge-bakery`, `neon-drift`, `night-train`, `periscope-depth`, `pin-rescue`, `rooftop-roast`, `sky-runner`, `skyline-courier`, `slacking-evo`, `slime-swell`, `sort-stack`, `stack-the-moon`, `starlight-bastion`, `tidebreaker`, `tilt-temple`). **27/27** are live at HTTP 200 on R2 and recorded in `templates/game-downloads.json`. |
-| R2-hosted official templates | **274 / 274** | **100% uniform CDN parity**: all 274 listed official templates (plus 3 withdrawn = 277 total entries in `templates/game-downloads.json`) are verified HTTP 200 with exact `content-length` on `open-game/games/objects/<sha256>.zip`. |
-| Community external games | **23** | 17 in `studio/src/game/community/more-games.json` + 6 in `gameCatalog.ts` (all verified HTTP 200) |
-| **Total playable catalog** | **297** | **288+ playable games** |
+| R2-hosted official templates | **375 / 375** | All 375 listed official templates have immutable ZIP pins under `open-game/games/objects/<sha256>.zip`. The manifest also retains 3 withdrawn entries. |
+| Community games shown in Studio | **43** | Curated playable links on the community shelf |
+| **Combined Studio catalog** | **418** | 375 official templates and 43 community games after the Motion deployment |
 
 ### Root Cause & Fix of the 3 Historical 503 Games
 
@@ -62,7 +62,7 @@ ${GAME_PLAY_PUBLIC_ORIGIN}/games/${encodeURIComponent(id)}/index.html
 - Node.js 22+ (`node --experimental-strip-types`)
 - For remote R2 uploads only: a scoped R2 access key in `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`. Step 1 `--publish` also needs `aws` CLI v2; Step 2 `--upload` writes through the bundled S3 SDK. Dry-run and local staging require **zero** cloud credentials.
 
-### Step 1 — Package the 27 In-Repo Templates into R2 Zips (274/274 Uniform CDN)
+### Step 1 — Package the 27 In-Repo Templates into R2 Zips (375/375 Uniform CDN)
 
 **Dry-run & local staging (safe default, zero remote writes):**
 
@@ -72,7 +72,7 @@ node --experimental-strip-types scripts/package-in-repo-game-templates.ts \
   --output /tmp/opengame-inrepo-stage
 ```
 
-- Produces deterministic deflate zips under `/tmp/opengame-inrepo-stage/objects/<sha256>.zip`, a unified 274-template manifest at `/tmp/opengame-inrepo-stage/game-downloads.unified.json`, and an audit report.
+- Produces deterministic deflate zips under `/tmp/opengame-inrepo-stage/objects/<sha256>.zip`, a unified 375-template manifest at `/tmp/opengame-inrepo-stage/game-downloads.unified.json`, and an audit report.
 - If a checkout contains unhydrated Git LFS pointers, run `git lfs pull` first or pass `--fallback-source-dir <hydrated-templates-games-dir>`.
 
 **Production R2 publish (idempotent — skips existing immutable 200 objects, uses `--if-none-match '*'`):**
@@ -85,7 +85,7 @@ node --experimental-strip-types scripts/package-in-repo-game-templates.ts \
   --output /tmp/opengame-inrepo-stage
 ```
 
-### Step 2 — Unpack & Deploy All 274 Official Templates to the Cookieless Static Playable Domain
+### Step 2 — Unpack & Deploy All 375 Official Templates to the Cookieless Static Playable Domain
 
 During unpack, `scripts/deploy-static-game-play.ts` automatically:
 - Excludes the 3 withdrawn templates (`school-tycoon-3d`, `arrow-pop-clear`, `shaman-block-pop`).
@@ -101,7 +101,7 @@ APP_PUBLIC_ORIGIN="https://<app-domain>" \
 node --experimental-strip-types scripts/deploy-static-game-play.ts --dry-run
 ```
 
-**Local staging (prioritize 243 `TOP赚钱` first, or omit `--top-only` for all 274):**
+**Local staging (prioritize 243 `TOP赚钱` first, or omit `--top-only` for all 375):**
 
 ```bash
 GAME_PLAY_PUBLIC_ORIGIN="https://<static-play-domain>" \
@@ -129,13 +129,13 @@ node --experimental-strip-types scripts/deploy-static-game-play.ts \
 - Assets are written first, then every `games/<id>/index.html`, then `manifest.json`, so a live page never points at a file that has not arrived yet.
 - Bundle downloads allow two minutes plus time for a 64 KB/s link, so the 30 MB games no longer time out on a slow network; the zip cache makes re-runs resume.
 
-### Step 3 — Verify All 274 Official Templates, R2 Bundles & Live Cookieless Domain
+### Step 3 — Verify All 375 Official Templates, R2 Bundles & Live Cookieless Domain
 
-**Pre-deploy local & R2 verification (checks 274 listed, 243 `TOP赚钱`, 3 withdrawn excluded, 3 historical 503 community IDs excluded, in-repo audit, staged audit, and R2 HEAD checks):**
+**Pre-deploy local & R2 verification (checks 375 listed, 243 `TOP赚钱`, 3 withdrawn excluded, 3 historical 503 community IDs excluded, in-repo audit, staged audit, and R2 HEAD checks):**
 
 ```bash
 node --experimental-strip-types scripts/verify-static-game-templates.ts \
-  --expect-listed 274 \
+  --expect-listed 375 \
   --expect-top-earning 243 \
   --staged-dir /tmp/opengame-static-site \
   --check-r2
@@ -147,7 +147,7 @@ node --experimental-strip-types scripts/verify-static-game-templates.ts \
 GAME_PLAY_PUBLIC_ORIGIN="https://play.open-design.app" \
 APP_PUBLIC_ORIGIN="https://apps.open-design.ai" \
 node --experimental-strip-types scripts/verify-static-game-templates.ts \
-  --expect-listed 274 \
+  --expect-listed 375 \
   --expect-top-earning 243 \
   --check-live \
   --check-live-assets \
@@ -159,9 +159,9 @@ node --experimental-strip-types scripts/verify-static-game-templates.ts \
 
 Operators can also trigger `.github/workflows/publish-game-static-play.yml` via `workflow_dispatch` (safe `dry_run: true` by default):
 
-- `publish_in_repo_zips` (uses existing `CLOUDFLARE_R2_RELEASES_AK` / `SK` / `URL` / `BUCKET` to upload only missing in-repo zips such as the remaining 92 KB `tidebreaker` zip to reach 274/274 on `releases.open-design.ai`).
+- `publish_in_repo_zips` (uses existing `CLOUDFLARE_R2_RELEASES_AK` / `SK` / `URL` / `BUCKET` to upload only missing in-repo zips such as the remaining 92 KB `tidebreaker` zip to reach 375/375 on `releases.open-design.ai`).
 - `deploy_static_play` (uses `GAME_PLAY_R2_AK` / `SK` / `ENDPOINT` / `BUCKET` + `GAME_PLAY_PUBLIC_ORIGIN` to sync updated templates to `opengame-static-play`).
-- `verify_live` (runs `scripts/verify-static-game-templates.ts --expect-listed 274 --expect-top-earning 243 --check-live --check-r2 --check-community`).
+- `verify_live` (runs `scripts/verify-static-game-templates.ts --expect-listed 375 --expect-top-earning 243 --check-live --check-r2 --check-community`).
 
 ---
 

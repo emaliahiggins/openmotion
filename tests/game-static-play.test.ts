@@ -51,6 +51,107 @@ function makeLfsPointer(realBytes: Buffer): Buffer {
 }
 
 describe("shared/game-static-play contract & helpers", () => {
+  test("uses native XHR for the embedded data in Stickman Race only", () => {
+    const input = `<html><head><script data-single-file-assets="1">
+function data(url) { return url === 'level.json' ? 'data:application/json,%7B%7D' : null; }
+var ox=XMLHttpRequest.prototype.open,os=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__u=u;return ox.apply(this,arguments)};
+XMLHttpRequest.prototype.send=function(){this.status=200;this.responseText='{}'};
+function guard(proto,prop){}
+</script></head><body><canvas></canvas></body></html>`;
+    const original = prepareStaticPlayHtml(input, "another-game").html.toString();
+    assert.match(original, /this\.status=200/);
+    const { html } = prepareStaticPlayHtml(input, "stickman-race");
+    assert.match(
+      html.toString(),
+      /nativeXhrOpen\.call\(this, method, data\(url\) \|\| url, \.\.\.options\)/,
+    );
+    assert.doesNotMatch(html.toString(), /this\.status=200/);
+    assert.deepEqual(prepareStaticPlayHtml(html, "stickman-race").html, html);
+  });
+
+  test("prepares single-file exports without optional PWA files or parent navigation", () => {
+    const raw = `<!doctype html><html><head>
+      <script data-single-file-assets="1" data-note="A > B">
+        const example = '<img src="example-only.png">';
+        const iconExample = '<link rel="icon" href="example-only.ico">';
+        function openGame(url) { window.parent.location = url; }
+        function replaceGame(url) { top.location.replace(url); }
+        function assignGame(url) { window.top.location.assign(url); }
+        function navigateGame(url) { parent.location.href = url; }
+      </script>
+      <link rel="manifest" href="appmanifest.json">
+      <link rel="shortcut icon" href="icons/icon-256.png">
+    </head><body><canvas></canvas></body></html>`;
+    const { html } = prepareStaticPlayHtml(raw);
+    const text = html.toString();
+    assert.doesNotMatch(text, /appmanifest|icons\/icon|window\.parent\.location/);
+    assert.ok(text.includes(`const iconExample = '<link rel="icon" href="example-only.ico">';`));
+    assert.match(text, /window\.location = url/);
+    assert.match(text, /window\.location\.replace\(url\)/);
+    assert.match(text, /window\.location\.assign\(url\)/);
+    assert.match(text, /window\.location\.href = url/);
+    assert.deepEqual(prepareStaticPlayHtml(html).html, html);
+    const files = new Map([
+      ["game.json", Buffer.from('{"id":"demo"}')],
+      ["index.html", html],
+    ]);
+    assert.equal(auditStaticGameFiles("demo", files).ok, true);
+    files.set(
+      "index.html",
+      Buffer.from(text.replace("<canvas>", '<img src="missing.png"><canvas>')),
+    );
+    assert.match(
+      auditStaticGameFiles("demo", files).errors.join("\n"),
+      /Missing local asset.*missing\.png/,
+    );
+    files.set(
+      "index.html",
+      Buffer.from(text.replace("window.location.assign(url)", "parent.location.assign(url)")),
+    );
+    assert.match(auditStaticGameFiles("demo", files).errors.join("\n"), /frame-busting/);
+  });
+
+  test("confines navigation through window aliases and preserves application property chains", () => {
+    const aliases = [
+      "self.top.location.replace(url)",
+      "this.parent.location.href = url",
+      "globalThis.top.location.assign(url)",
+      "document.defaultView.parent.location = url",
+      "window . document . defaultView . top . location = url",
+    ];
+    const appCode = [
+      "state.self.top.location.replace(url)",
+      "state . parent.location.href = url",
+      "state . document.defaultView.top.location.assign(url)",
+      "const atParent = self.parent.location === url",
+    ];
+    const documentWith = (code: string) => `<!doctype html><html><head>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <script data-single-file-assets="1">function run(url) { ${code}; }</script>
+      </head><body><canvas></canvas></body></html>`;
+    const audit = (html: Buffer) =>
+      auditStaticGameFiles(
+        "demo",
+        new Map([
+          ["index.html", html],
+          ["game.json", Buffer.from('{"id":"demo"}')],
+        ]),
+      );
+
+    for (const expression of aliases) {
+      const raw = documentWith(expression);
+      assert.match(audit(Buffer.from(raw)).errors.join("\n"), /frame-busting/, expression);
+      const prepared = prepareStaticPlayHtml(raw).html;
+      assert.match(prepared.toString(), /function run\(url\) \{ window\.location/, expression);
+      assert.equal(audit(prepared).ok, true, expression);
+    }
+
+    const original = documentWith(appCode.join("; "));
+    assert.equal(audit(Buffer.from(original)).ok, true);
+    const prepared = prepareStaticPlayHtml(original).html.toString();
+    for (const expression of appCode) assert.ok(prepared.includes(expression), expression);
+  });
+
   test("enforces cookieless static play origin isolation and canonical URL format", () => {
     const url = buildStaticGamePlayUrl("https://play.opengame-static.example/", "catch-goose-3d", {
       appOrigin: "https://app.example.test",

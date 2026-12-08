@@ -37,6 +37,41 @@ export function classifyLoadFailure(code: string | undefined): LoadFailureClass 
   return { outcome: "error", network: false };
 }
 
+/** A newer top-level load supersedes every earlier load's watchdog and error handling. */
+export function createStudioLoadGeneration() {
+  let generation = 0;
+  return {
+    begin(): () => boolean {
+      const current = ++generation;
+      return () => generation === current;
+    },
+  };
+}
+
+/** A canceled navigation is not a load failure when its trusted document remains available. */
+export function isRetainedDocumentLoadAbort(options: {
+  error: unknown;
+  previousUrl: string;
+  currentUrl: string;
+  studioOrigin: string;
+}): boolean {
+  if (
+    !(options.error instanceof Error) ||
+    !("errno" in options.error) ||
+    options.error.errno !== -3
+  )
+    return false;
+  if (!options.previousUrl || options.previousUrl !== options.currentUrl) return false;
+  const previous = URL.parse(options.previousUrl);
+  return Boolean(
+    previous &&
+    previous.protocol === "https:" &&
+    !previous.username &&
+    !previous.password &&
+    previous.origin === options.studioOrigin,
+  );
+}
+
 export type ConnectivityVerdict = "offline" | "studio_unreachable" | "not_checked";
 
 type ProbeFetch = (

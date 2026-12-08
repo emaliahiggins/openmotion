@@ -1,13 +1,22 @@
 import { Button } from "open-design-ui/button";
 import { IconButton } from "open-design-ui/icon-button";
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { gameGenres, type GameGenre } from "../../../shared/game-contract";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  gameCatalogGenre,
+  gameCatalogGenres,
+  type GameCatalogGenre,
+} from "../../../shared/game-contract";
 import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
-import { genreLabels, isTopEarningGame, type GameCardWithMeta } from "./gameCatalog";
+import {
+  catalogGenreLabels,
+  catalogTagLabel,
+  isTopEarningGame,
+  type GameCardWithMeta,
+} from "./gameCatalog";
 
 export type MarketCategory =
-  | GameGenre
+  | GameCatalogGenre
   | "all"
   | "leaderboard"
   | "top-earning"
@@ -17,9 +26,12 @@ export type MarketSort = "relevance" | "plays" | "newest";
 
 export function GameMarketBar({
   published,
+  taggedPublished,
   mine,
   category,
   onCategoryChange,
+  tag,
+  onTagChange,
   query,
   onQueryChange,
   sort,
@@ -28,9 +40,12 @@ export function GameMarketBar({
   scrollRoot,
 }: {
   published: readonly GameCardWithMeta[];
+  taggedPublished: readonly GameCardWithMeta[];
   mine?: readonly GameCardWithMeta[];
   category: MarketCategory;
   onCategoryChange: (category: MarketCategory) => void;
+  tag: string;
+  onTagChange: (tag: string) => void;
   query: string;
   onQueryChange: (query: string) => void;
   sort: MarketSort;
@@ -57,20 +72,31 @@ export function GameMarketBar({
   const leaveLeaderboards = () => {
     if (category === "leaderboard") onCategoryChange("all");
   };
+  const availableTags = useMemo(
+    () =>
+      [...new Set(published.flatMap((game) => game.tagIds ?? []))]
+        .filter((id) => !id.startsWith("genre-"))
+        .sort(),
+    [published],
+  );
   const tabs: { id: MarketCategory; label: string; count?: number }[] = [
-    { id: "all", label: "All games", count: published.length },
+    { id: "all", label: "All games", count: taggedPublished.length },
     { id: "leaderboard", label: "Leaderboards" },
-    { id: "top-earning", label: "Top Earning", count: published.filter(isTopEarningGame).length },
+    {
+      id: "top-earning",
+      label: "Top Earning",
+      count: taggedPublished.filter(isTopEarningGame).length,
+    },
     ...(mine ? [{ id: "mine" as const, label: "My games", count: mine.length }] : []),
-    ...gameGenres.map((id) => ({
+    ...gameCatalogGenres.map((id) => ({
       id,
-      label: genreLabels[id],
-      count: published.filter((game) => game.genre === id).length,
+      label: catalogGenreLabels[id],
+      count: taggedPublished.filter((game) => gameCatalogGenre(game) === id).length,
     })),
     {
       id: "portrait",
       label: "Playable ads",
-      count: published.filter((game) => game.orientation === "portrait").length,
+      count: taggedPublished.filter((game) => game.orientation === "portrait").length,
     },
   ];
 
@@ -207,11 +233,30 @@ export function GameMarketBar({
               </select>
             </label>
           )}
+          {category !== "mine" && availableTags.length > 0 && (
+            <label className="om-field om-game-sort">
+              <select
+                value={tag}
+                aria-label={t("Game tags")}
+                onChange={(event) => {
+                  onTagChange(event.target.value);
+                  leaveLeaderboards();
+                }}
+              >
+                <option value="">{t("All tags")}</option>
+                {availableTags.map((id) => (
+                  <option key={id} value={id}>
+                    {t(catalogTagLabel(id))}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <Button
             variant="plain"
             type="button"
             className="om-game-random"
-            disabled={!published.length}
+            disabled={!taggedPublished.length}
             onClick={onRandom}
           >
             <RemixIcon name="sparkling-fill" size={14} />

@@ -10,7 +10,7 @@ import { cloudProjectArchiveTool, projectArchiveTool } from "./project-archive.t
 import { projectManagementTool } from "./project-management.ts";
 import { assetLibraryTool, workspaceAssetUseTool } from "./asset-tools.ts";
 import { designTools } from "./design-tools.ts";
-import { gameGenres, gameSettings, gameStyles } from "./game-contract.ts";
+import { gameCatalogGenres, gameSettings, gameStyles } from "./game-contract.ts";
 import {
   FREE_GAME_ASSET_ALL_PROVIDERS,
   GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH,
@@ -213,11 +213,23 @@ const gameCatalogIdPattern = "^[a-zA-Z0-9][a-zA-Z0-9_/-]{0,100}$";
  * game workflow guides. The previous `openmotion_game_catalog` / `openmotion_game_asset_search`
  * names stay dispatchable as hidden compatibility aliases (see `legacyGameCatalogTools`).
  */
+const catalogFilters = {
+  genre: { enum: [...gameCatalogGenres] },
+  style: { enum: [...gameStyles] },
+  setting: { enum: [...gameSettings] },
+  orientation: { enum: ["landscape", "portrait"] },
+  tag: {
+    type: "string",
+    maxLength: 64,
+    description: "Optional template tag or tag ID (e.g. TOP赚钱, platform-wechat).",
+  },
+};
+
 export const opendesignCatalogTool = {
   name: "opendesign_catalog",
   title: "OpenDesign · Catalog",
   description:
-    'Read-only OpenDesign catalog for the game studio (studio="game", the default in Cloud). kind=templates: 274 official playable HTML5/3D game templates (excluding 3 withdrawn templates) with curated TOP赚钱 filter, genre/style/setting/orientation/keyword search, static playable URLs and direct R2 ZIP bundle URLs with SHA-256 verification; action=list or search to browse, action=get with id for one template. kind=kits: the 4 official game kits (arcade-2d, coop-3d, characters, vendor); action=get with id and optional referencePath reads one kit file. kind=models_3d or models_2d: stateless paginated search across 10 open/free asset libraries (3D: polyhaven, polyfork, threedassets, grab3d, blenderkit, gazebofuel, wikimediacommons, opengameart; 2D: opengameart, kenney, itchio) with optional category (model, sprite, ui) and provider; every sourceUrl, thumbnailUrl and downloadUrl is verified against a per-provider HTTPS allowlist with license and author metadata, and Cloud never proxies binary downloads, so local Agents download directly from the verified publisher URL. kind=workflows: game workflow guides (opendesign://workflow/game/*) for hosts without resources/read; action=get with id such as "game/start".',
+    'Read-only OpenDesign catalog for the game studio (studio="game", the default in Cloud). kind=templates: 375 official playable HTML5/3D game templates (excluding 3 withdrawn templates) with curated TOP赚钱 filter, genre/style/setting/orientation/keyword search, static playable URLs and direct R2 ZIP bundle URLs with SHA-256 verification; action=list or search to browse, action=get with id for one template. kind=kits: the 4 official game kits (arcade-2d, coop-3d, characters, vendor); action=get with id and optional referencePath reads one kit file. kind=models_3d or models_2d: stateless paginated search across 10 open/free asset libraries (3D: polyhaven, polyfork, threedassets, grab3d, blenderkit, gazebofuel, wikimediacommons, opengameart; 2D: opengameart, kenney, itchio) with optional category (model, sprite, ui) and provider; every sourceUrl, thumbnailUrl and downloadUrl is verified against a per-provider HTTPS allowlist with license and author metadata, and Cloud never proxies binary downloads, so local Agents download directly from the verified publisher URL. kind=workflows: game workflow guides (opendesign://workflow/game/*) for hosts without resources/read; action=get with id such as "game/start".',
   inputSchema: object(
     {
       kind: {
@@ -244,15 +256,7 @@ export const opendesignCatalogTool = {
         description:
           "Search keywords across id, title, description, tags and zh-CN translations (templates), or asset keywords such as tree, knight, dungeon tileset (models).",
       },
-      genre: { enum: [...gameGenres] },
-      style: { enum: [...gameStyles] },
-      setting: { enum: [...gameSettings] },
-      orientation: { enum: ["landscape", "portrait"] },
-      tag: {
-        type: "string",
-        maxLength: 64,
-        description: "Optional template tag filter (e.g. TOP赚钱).",
-      },
+      ...catalogFilters,
       topEarning: {
         type: "boolean",
         description: "When true, filter templates strictly to curated TOP赚钱 entries.",
@@ -298,7 +302,7 @@ export const legacyGameCatalogTools = [
     name: "openmotion_game_catalog",
     title: "OpenGame · Official Templates & Kits Catalog",
     description:
-      "Read-only OpenGame catalog of 274 official playable HTML5/3D game templates (excluding 3 withdrawn templates, supporting curated TOP赚钱 filter, genre/style/setting/orientation/keyword search, static playable URLs, and direct R2 ZIP bundle URLs with SHA-256 verification) plus the 4 official game kits (arcade-2d, coop-3d, characters, vendor) with direct HTTPS file URLs. Use action=list_templates (or list) to browse templates, action=get_template (or get) with id for one template, action=list_kits for the 4 official kits, or action=get_kit with kitId (and optional path) to inspect/read kit files.",
+      "Read-only OpenGame catalog of 375 official playable HTML5/3D game templates (excluding 3 withdrawn templates, supporting curated TOP赚钱 filter, genre/style/setting/orientation/keyword search, static playable URLs, and direct R2 ZIP bundle URLs with SHA-256 verification) plus the 4 official game kits (arcade-2d, coop-3d, characters, vendor) with direct HTTPS file URLs. Use action=list_templates (or list) to browse templates, action=get_template (or get) with id for one template, action=list_kits for the 4 official kits, or action=get_kit with kitId (and optional path) to inspect/read kit files.",
     inputSchema: object(
       {
         action: {
@@ -328,11 +332,7 @@ export const legacyGameCatalogTools = [
             "Optional search keyword across id, title, description, tags, and zh-CN translations.",
         },
         query: { type: "string", maxLength: 200, description: "Alias of q." },
-        genre: { enum: [...gameGenres] },
-        style: { enum: [...gameStyles] },
-        setting: { enum: [...gameSettings] },
-        orientation: { enum: ["landscape", "portrait"] },
-        tag: { type: "string", maxLength: 64, description: "Optional tag filter (e.g. TOP赚钱)." },
+        ...catalogFilters,
         topEarning: {
           type: "boolean",
           description: "When true, filter strictly to curated TOP赚钱 templates.",

@@ -130,9 +130,10 @@ describe("Game Studio landing hero (ported from OpenGame)", () => {
         "merge-tower-defense",
         "village-defense",
         "zombie-siege-3d",
+        "war-master",
       ]),
     );
-    expect(towerDefense).toHaveLength(20);
+    expect(towerDefense).toHaveLength(21);
   });
 
   it("clears a picked art style from the popover, as in OpenGame", async () => {

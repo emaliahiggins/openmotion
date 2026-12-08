@@ -2,7 +2,7 @@ import { studioApiFetch } from "../utils/studioApiFetch";
 import { Button } from "open-design-ui/button";
 import { IconButton } from "open-design-ui/icon-button";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { GameCard } from "../../../shared/game-contract";
+import { gameCatalogGenre, type GameCard } from "../../../shared/game-contract";
 import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
 import { copyTextToClipboard } from "../utils/clipboard";
@@ -10,7 +10,8 @@ import {
   coverUrl,
   gameApi,
   gameSource,
-  genreLabels,
+  catalogGenreLabels,
+  canRemixGame,
   isCrossOriginPlayableUrl,
   isLocalOnly,
   isTopEarningGame,
@@ -268,7 +269,7 @@ export function GameProject({
           <dl className="om-game-facts">
             <div>
               <dt>{t("Genre")}</dt>
-              <dd>{t(genreLabels[game.genre] ?? game.genre)}</dd>
+              <dd>{t(catalogGenreLabels[gameCatalogGenre(game)])}</dd>
             </div>
             {game.style && (
               <div>
@@ -301,19 +302,21 @@ export function GameProject({
         {/* Single consolidated Remix / Share footer (zero duplicate buttons). Social reactions gated behind cloudHostedGames. */}
         {playable && !mine && (
           <footer className="om-game-actions" role="toolbar" aria-label={t("Game actions")}>
-            <Button
-              variant="ghost"
-              className="om-button h-auto"
-              data-primary
-              data-testid="game-detail-remix-btn"
-              onClick={() => {
-                reportGameDetailRemixClick(game);
-                onRemix();
-              }}
-            >
-              <RemixIcon name="add-line" size={16} />
-              {t("Make one like this")}
-            </Button>
+            {canRemixGame(game) && (
+              <Button
+                variant="ghost"
+                className="om-button h-auto"
+                data-primary
+                data-testid="game-detail-remix-btn"
+                onClick={() => {
+                  reportGameDetailRemixClick(game);
+                  onRemix();
+                }}
+              >
+                <RemixIcon name="add-line" size={16} />
+                {t("Make one like this")}
+              </Button>
+            )}
             {cloudHostedGames && !game.external && (
               <>
                 <IconButton

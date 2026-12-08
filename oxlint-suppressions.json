@@ -241,16 +241,16 @@
   },
   "desktop/src/main.ts": {
     "od/no-cjk-literal": {
-      "count": 12
+      "count": 9
     },
     "od/no-process-env": {
       "count": 8
     },
     "od/no-raw-fetch": {
-      "count": 2
+      "count": 1
     },
     "od/no-swallowed-catch": {
-      "count": 23
+      "count": 22
     }
   },
   "desktop/src/menu.ts": {
@@ -1224,7 +1224,7 @@
   },
   "shared/phase1-tools.ts": {
     "od/no-cjk-literal": {
-      "count": 6
+      "count": 5
     }
   },
   "shared/platform-export.ts": {
