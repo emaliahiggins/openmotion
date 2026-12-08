@@ -14,21 +14,30 @@ function ExploreSectionLoadError() {
 function lazyExploreSection<Props extends object>(
   load: () => Promise<{ default: ComponentType<Props> }>,
 ) {
-  return lazy(() => load().catch(() => ({ default: ExploreSectionLoadError })));
+  return lazy<ComponentType<Props>>(() =>
+    load().catch(() => ({ default: ExploreSectionLoadError })),
+  );
 }
 
-const LazyExploreDesignSection = lazyExploreSection(() =>
+type ExploreDesignProps = ComponentProps<
+  typeof import("../design/scenes/ExploreDesignSection").ExploreDesignSection
+>;
+type ScenarioHighlightsProps = ComponentProps<
+  typeof import("./ScenarioHighlights").ScenarioHighlights
+>;
+
+const LazyExploreDesignSection = lazyExploreSection<ExploreDesignProps>(() =>
   import("../design/scenes/ExploreDesignSection").then(({ ExploreDesignSection }) => ({
     default: ExploreDesignSection,
   })),
 );
-const LazyScenarioHighlights = lazyExploreSection(() =>
+const LazyScenarioHighlights = lazyExploreSection<ScenarioHighlightsProps>(() =>
   import("./ScenarioHighlights").then(({ ScenarioHighlights }) => ({
     default: ScenarioHighlights,
   })),
 );
 
-export function ExploreDesignSection(props: ComponentProps<typeof LazyExploreDesignSection>) {
+export function ExploreDesignSection(props: ExploreDesignProps) {
   return (
     <Suspense fallback={null}>
       <LazyExploreDesignSection {...props} />
@@ -36,7 +45,7 @@ export function ExploreDesignSection(props: ComponentProps<typeof LazyExploreDes
   );
 }
 
-export function ScenarioHighlights(props: ComponentProps<typeof LazyScenarioHighlights>) {
+export function ScenarioHighlights(props: ScenarioHighlightsProps) {
   return (
     <Suspense fallback={null}>
       <LazyScenarioHighlights {...props} />
