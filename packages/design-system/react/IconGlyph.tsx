@@ -1,14 +1,39 @@
+import { useEffect, useState } from "react";
 import sprite from "../icons.svg?raw";
+import { createGlyphRegistry } from "./glyphRegistry";
 
-// Trusted package-owned vectors, bundled with the UI rather than fetched by <use>.
-// This keeps native-dialog controls visible during reconnects and offline operation.
-const glyphs = new Map(
-  Array.from(
-    sprite.matchAll(/<symbol\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/symbol>/g),
-    ([, id, markup]) => [id, { __html: markup }],
-  ),
+const glyphs = createGlyphRegistry(sprite, () =>
+  import("./deferredGlyphs").then(({ default: remaining }) => remaining),
 );
 
+export const preloadIconGlyphs = glyphs.preload;
+
+function DeferredGlyph({ id }: { id: string }) {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void preloadIconGlyphs().then(
+      () => {
+        if (active) setSettled(true);
+      },
+      () => {
+        if (active) setSettled(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  return (
+    <g
+      dangerouslySetInnerHTML={
+        glyphs.get(id) ?? (settled ? glyphs.get("ri-question-line") : undefined)
+      }
+    />
+  );
+}
+
 export function IconGlyph({ id }: { id: string }) {
+  if (glyphs.needsLoad(id)) return <DeferredGlyph id={id} />;
   return <g dangerouslySetInnerHTML={glyphs.get(id) ?? glyphs.get("ri-question-line")} />;
 }

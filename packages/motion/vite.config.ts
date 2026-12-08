@@ -10,6 +10,8 @@ import { hostedFontsPlugin } from "../design-system/hosted-fonts.mjs";
 import { hostedFontLicenses, hostedFontTokens } from "./hosted-fonts.ts";
 import pkg from "./package.json" with { type: "json" };
 import { startupManifest } from "./startup.ts";
+import { startupChunkGroups } from "./startup-chunks.ts";
+import { hostedIconGlyphs } from "./hosted-icons.ts";
 
 const entry = fileURLToPath(new URL("./src/App.ts", import.meta.url));
 const peers = Object.keys(pkg.peerDependencies).map((peer) => new RegExp(`^${peer}(?:/|$)`));
@@ -90,6 +92,7 @@ export default defineConfig({
   plugins: [
     ...shared.plugins,
     emitImportedMedia(),
+    hostedIconGlyphs(),
     hostedFontsPlugin(),
     hostedFontLicenses(),
     esmExternalRequirePlugin({ external: peers }),
@@ -115,6 +118,16 @@ export default defineConfig({
     outDir: fileURLToPath(new URL("./dist", import.meta.url)),
     emptyOutDir: true,
     cssCodeSplit: true,
+    rolldownOptions: {
+      preserveEntrySignatures: "allow-extension",
+      output: {
+        strictExecutionOrder: true,
+        sanitizeFileName: (name) => name.replace(/[^\w./-]/g, "_"),
+        codeSplitting: {
+          groups: startupChunkGroups(),
+        },
+      },
+    },
     chunkSizeWarningLimit: 4500,
   },
 });
