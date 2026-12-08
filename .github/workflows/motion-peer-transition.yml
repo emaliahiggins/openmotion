@@ -3,11 +3,6 @@ name: Motion shared peer transition
 on:
   pull_request:
     branches: [pilot/mfe]
-    paths:
-      - 'packages/motion/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/motion-peer-transition.yml'
 
 permissions:
   contents: read
@@ -34,9 +29,11 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build:motion
           npm run test:motion
+          npm run test:studio -- --maxWorkers=2 studio/src/motion/shell/viewProbe.test.tsx studio/src/motion/campaignAttribution.test.tsx studio/src/motion/navigation/WorkspaceFrame.campaign.test.tsx
           mkdir -p .compose
           npm pack ./packages/motion --ignore-scripts --pack-destination .compose --loglevel error
           mv .compose/opendesignai-motion-*.tgz .compose/motion.tgz
+          cp .github/fixtures/motion-peer-release.spec.ts .compose/motion-peer-release.spec.ts
           cd .compose
           sha256sum motion.tgz > motion.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -45,6 +42,8 @@ jobs:
           path: |
             .compose/motion.tgz
             .compose/motion.sha256
+            .compose/motion-peer-release.spec.ts
+          if-no-files-found: error
           include-hidden-files: true
           retention-days: 7
 
@@ -104,6 +103,11 @@ jobs:
         run: |
           pnpm e2e:motion startup-header.spec.ts black-friday-pricing.spec.ts
           pnpm e2e:motion editor-export.spec.ts --grep 'redirects from the shell home|redirects the old editor link|unmounts Motion cleanly'
+          pnpm e2e:motion view-probe.spec.ts --grep 'production probe disabled'
+      - name: Exercise capability refusal
+        run: |
+          pnpm compose:motion --tarball .compose/motion.tgz --out-dir .compose/refusal-dist --require-capability projects@2
+          OD_SMOKE_REQUIRE_CAPABILITY=projects@2 OD_SMOKE_SHELL_DIR=.compose/refusal-dist pnpm e2e:motion capability-refusal.spec.ts
       - name: Exercise the negotiated optional view probe
         run: |
           VITE_OD_VIEW_PROBE=1 pnpm compose:motion --tarball .compose/motion.tgz --out-dir .compose/probe-dist
@@ -111,23 +115,53 @@ jobs:
       - name: Build independent Motion release and shared ESM exports
         env:
           MOTION_SOURCE: ${{ github.event.pull_request.head.sha }}
+          VITE_OD_DIAGNOSTICS: '1'
         run: |
           pnpm compose:motion --tarball .compose/motion.tgz --mode remote \
             --out-dir .compose/remote-shell --artifact .compose/motion-release --source "$MOTION_SOURCE"
           node scripts/check-motion-startup.ts .compose/motion-release
       - name: Validate independent Motion release with the host semver guard
+        env:
+          MOTION_SOURCE: ${{ github.event.pull_request.head.sha }}
+          HOST_VERSION: ${{ matrix.version }}
         run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          import { checkMotionHost, readMotionHost, readMotionRelease } from "./apps/gateway/src/motion-metadata.ts";
+          const json = (path) => JSON.parse(readFileSync(path, "utf8"));
+          const release = readMotionRelease(json(".compose/motion-release/release.json"));
+          const host = readMotionHost(json(".compose/remote-shell/.od-motion-host.json"));
+          const service = json("e2e/motion-smoke/registry.json").products[0].serviceUrl;
+          assert.equal(release.source, process.env.MOTION_SOURCE);
+          checkMotionHost(release, host, service);
+          for (const name of ["@opendesignai/contracts", "@opendesignai/shell-sdk", "@opendesignai/shell-sdk/react"]) {
+            assert.equal(release.shared[name], "0.1.0-alpha.1 || 0.1.0-alpha.2");
+            assert.equal(host.imports[name].version, process.env.HOST_VERSION);
+            for (const version of ["0.1.0-alpha.0", "0.1.0-alpha.3", "0.1.0"]) {
+              const incompatible = structuredClone(host);
+              incompatible.imports[name].version = version;
+              assert.throws(() => checkMotionHost(release, incompatible, service), /Motion requires/);
+            }
+          }
+          NODE
           jq '.motionDelivery = "import-map"' e2e/motion-smoke/registry.json > .compose/remote-registry.json
           version=$(node scripts/releases/motion-release.ts install --store .compose/remote-store --artifact .compose/motion-release)
           node scripts/releases/motion-release.ts activate --store .compose/remote-store --registry .compose/remote-registry.json \
             --host .compose/remote-shell --environment ci --expect-generation 0 --approval github-ci \
             --expect b4 --to "$version" --actor github-ci --reason 'Validate transition Motion'
-      - name: Smoke test independent Motion import map
+      - name: Smoke test independent Motion mount, sessions, routes, campaigns and release mismatch
         env:
           OD_MOTION_STORE: .compose/remote-store
           OD_SMOKE_REGISTRY_PATH: .compose/remote-registry.json
           OD_SMOKE_SHELL_DIR: .compose/remote-shell
-        run: pnpm e2e:motion import-map.spec.ts
+        run: |
+          pnpm e2e:motion import-map.spec.ts editor-export.spec.ts startup-header.spec.ts black-friday-pricing.spec.ts --grep 'loads Motion from the document import map|redirects from the shell home|redirects the old editor link|unmounts Motion cleanly|uses the signed-in shell account|Black Friday'
+          fixture=e2e/motion-smoke/motion-peer-release.spec.ts
+          test ! -e "$fixture"
+          cp .compose/motion-peer-release.spec.ts "$fixture"
+          trap 'rm -f "$fixture"' EXIT
+          OD_RELEASE_DIGEST="sha256:$(printf 'a%.0s' {1..64})" pnpm e2e:motion motion-peer-release.spec.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -137,19 +171,26 @@ jobs:
             .compose/dist/.vite/first-load.json
             .compose/motion-release/
             .compose/remote-shell/.od-motion-host.json
-            e2e/test-results/
+          if-no-files-found: error
           include-hidden-files: true
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: transition-traces-${{ matrix.version }}
+          path: e2e/test-results/
           retention-days: 7
 
   compare:
     name: Verify both hosts tested the same independent release
     needs: host
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: transition-host-*
           path: evidence
       - run: |
-          cmp evidence/transition-host-0.1.0-alpha.1/.compose/motion-release/release.json \
-            evidence/transition-host-0.1.0-alpha.2/.compose/motion-release/release.json
+          cmp evidence/transition-host-0.1.0-alpha.1/motion-release/release.json \
+            evidence/transition-host-0.1.0-alpha.2/motion-release/release.json

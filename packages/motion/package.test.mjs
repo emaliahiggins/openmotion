@@ -136,7 +136,12 @@ test("the package imports shared dependencies as ESM", () => {
     assert.doesNotMatch(code, /__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE/);
     assertNoBundledReact(file, code);
   }
-  for (const peer of [...peers, "react/jsx-runtime", "react-dom/client"]) {
+  for (const peer of [
+    ...peers,
+    "@opendesignai/shell-sdk/react",
+    "react/jsx-runtime",
+    "react-dom/client",
+  ]) {
     assert.ok(imports.has(peer), `missing external import: ${peer}`);
   }
 });
