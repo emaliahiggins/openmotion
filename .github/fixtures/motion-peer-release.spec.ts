@@ -8,7 +8,7 @@ test("shares release mismatch observation with the shell after independent Motio
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await expect(page).toHaveURL(/\/motion\/explore$/);
-  await expect(page.locator('[data-od-product="motion"]')).toHaveCount(1);
+  await expect(page.locator('.od-product-root[data-od-product="motion"]')).toHaveCount(1);
   await expect(page.locator(".om-app-header")).toBeVisible();
   await expect(page.locator("script[type=importmap]")).toHaveCount(1);
   await expect(page.locator('meta[name="od-release"]')).toHaveAttribute("content", before);
@@ -33,9 +33,9 @@ test("shares release mismatch observation with the shell after independent Motio
   expect(observed).toEqual({ count: 1, header: after, body: "ok" });
   expect(await page.evaluate(() => Reflect.get(window, "odTestNoReload"))).toBe(true);
 
-  await openHeaderSettings(page);
+  await Promise.all([page.waitForEvent("load"), openHeaderSettings(page)]);
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => Reflect.get(window, "odTestNoReload") === true)).toBe(false);
+  expect(await page.evaluate(() => Reflect.get(window, "odTestNoReload"))).toBeUndefined();
   expect(errors).toEqual([]);
 });
