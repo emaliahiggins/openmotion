@@ -43,7 +43,9 @@ export function GameMarketBar({
   const [overflow, setOverflow] = useState({ start: false, end: false });
   // As in OpenGame, searching or sorting from the Leaderboards tab goes back to All games.
   const leaveLeaderboards = () => { if (category === 'leaderboard') onCategoryChange('all'); };
-  const availableTags = useMemo(() => [...new Set(published.flatMap(game => game.tagIds ?? []))].sort(), [published]);
+  const availableTags = useMemo(() => [...new Set(published.flatMap(game => game.tagIds ?? []))]
+    .filter(id => !id.startsWith('genre-'))
+    .sort(), [published]);
   const tabs: { id: MarketCategory; label: string; count?: number }[] = [
     { id: 'all', label: 'All games', count: taggedPublished.length },
     { id: 'leaderboard', label: 'Leaderboards' },

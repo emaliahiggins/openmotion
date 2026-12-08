@@ -88,8 +88,8 @@ describe('Game Studio market', () => {
   });
 
   it('uses imported catalog genres and intersects them with the selected tag', async () => {
-    const arcade = { ...railway, id: 'test-arcade', genre: 'casual', genreId: 'arcade', tagIds: ['platform-wechat'] } satisfies GameCardWithMeta;
-    const cooking = { ...railway, id: 'test-cooking', genre: 'casual', genreId: 'simulation', tagIds: ['platform-douyin'] } satisfies GameCardWithMeta;
+    const arcade = { ...railway, id: 'test-arcade', genre: 'casual', genreId: 'arcade', tagIds: ['genre-arcade', 'platform-wechat'] } satisfies GameCardWithMeta;
+    const cooking = { ...railway, id: 'test-cooking', genre: 'casual', genreId: 'simulation', tagIds: ['genre-simulation', 'platform-douyin'] } satisfies GameCardWithMeta;
     fetchMock.mockImplementation(async (input: string) => input === '/motion-api/games'
       ? Response.json({ games: [...catalog, arcade, cooking] })
       : Response.json({}, { status: 404 }));
@@ -102,7 +102,10 @@ describe('Game Studio market', () => {
     expect(tiles()).toEqual([arcade.id]);
 
     const select = document.querySelector<HTMLSelectElement>('select[aria-label="Game tags"]')!;
-    expect([...select.options].map(option => option.text)).toContain('WeChat Mini Games');
+    const options = [...select.options];
+    const genreTabLabels = gameCatalogGenres.map(id => tab(id).querySelector('span')!.textContent);
+    expect(options.map(option => option.text)).toContain('WeChat Mini Games');
+    expect(options.filter(option => genreTabLabels.includes(option.text)).map(option => option.text)).toEqual([]);
     await act(async () => {
       select.value = 'platform-douyin';
       select.dispatchEvent(new Event('change', { bubbles: true }));
