@@ -9,6 +9,7 @@ export function createBrowserTracking<const R extends Registry>(options: {
   isEnabled?: () => boolean;
   getDeviceId?: () => string | null | undefined;
   getAttribution?: () => BrowserAttribution | null | undefined;
+  getClientType?: () => 'desktop' | 'web';
 }) {
   const endpoint = new URL(options.endpoint, window.location.href);
   if (endpoint.origin !== window.location.origin || endpoint.username || endpoint.password) throw new Error('SAME_ORIGIN_REQUIRED');
@@ -24,6 +25,7 @@ export function createBrowserTracking<const R extends Registry>(options: {
       const bodyPayload: Record<string, unknown> = { events };
       if (deviceId) bodyPayload.device_id = deviceId;
       if (attribution) bodyPayload.attribution = attribution;
+      if (options.getClientType?.() === 'desktop') bodyPayload.client_type = 'desktop';
       const response = await fetch(endpoint, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(bodyPayload), keepalive: true, signal: AbortSignal.any([signal, AbortSignal.timeout(1000)]) });
       if (signal.aborted) return 'drop';

@@ -77,6 +77,19 @@ afterEach(() => {
 });
 
 describe('tracertClient adapter', () => {
+  it('classifies the current preload bridge as desktop/electron', async () => {
+    Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {} });
+    try {
+      const { calls, mod } = createFakeTracertModule();
+      setTracertSdkLoaderForTests(async () => mod);
+      configureTracert({ spmA: 42, environment: 'test' }, true);
+      await flushTracert();
+      expect(calls.setContext[0]?.props).toMatchObject({ client_type: 'desktop', runtime: 'electron' });
+    } finally {
+      Reflect.deleteProperty(window, '__OPENMOTION_HOST__');
+    }
+  });
+
   it('never loads the SDK when unconfigured (self-hosted default)', () => {
     const loader = vi.fn(async () => createFakeTracertModule().mod);
     setTracertSdkLoaderForTests(loader);

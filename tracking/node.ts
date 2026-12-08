@@ -55,7 +55,7 @@ export type PosthogEventIdentity = {
   platform?: string;
   os?: string;
   locale?: string;
-  client_type?: 'web' | 'cloud' | 'local';
+  client_type?: 'web' | 'desktop' | 'cloud' | 'local';
   attribution?: BrowserAttribution;
   site_host?: string;
 };
@@ -113,7 +113,7 @@ export function createPosthogSender(options: {
           installation_id: options.identity.installation_id, ...effectiveDevice,
           distinct_id: distinctId, ...userProps,
           utm_source: resolvedUtmSource, od_utm_source: resolvedUtmSource,
-          entrypoint: event.entrypoint, runtime: event.entrypoint === 'studio' ? 'browser' : 'node',
+          entrypoint: event.entrypoint, runtime: override?.client_type === 'desktop' ? 'electron' : event.entrypoint === 'studio' ? 'browser' : 'node',
           capture_source: 'explicit', client_type: override?.client_type ?? defaultClientType,
           platform: override?.platform ?? os.platform(), arch: os.arch(), $os: override?.os ?? os.type(), $os_version: os.release(),
           locale: override?.locale ?? Intl.DateTimeFormat().resolvedOptions().locale,
