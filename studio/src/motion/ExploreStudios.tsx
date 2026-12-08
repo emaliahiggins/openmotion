@@ -84,6 +84,7 @@ import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
 import "./sceneDiscovery.css";
 
 const LazyFableSpotlight = lazy(async () => (await import("../game")).loadExploreFableSpotlight());
+
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (
   area: ExploreArea,
@@ -1316,7 +1317,7 @@ function ExploreCollection({
                   className="om-button"
                   onClick={shelf.retry}
                 >
-                  {t(shelf.reloadRequired ? "Reload page" : "Retry")}
+                  {t("Retry")}
                 </Button>
               </div>
             ) : !shelf.loading && !shelfItems.length ? (

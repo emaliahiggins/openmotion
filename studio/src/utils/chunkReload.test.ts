@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { importWithoutReload, warmModule } from '../motion/runtime/chunkLoadRecovery';
+import { warmModule } from '../motion/runtime/chunkLoadRecovery';
 import { describe, expect, it, vi } from 'vitest';
 import { attemptChunkReload, bindVitePreloadErrorReload, isChunkLoadError } from './chunkReload';
 
@@ -88,26 +88,5 @@ describe('chunkReload', () => {
     expect(reload).toHaveBeenCalledTimes(1);
 
     cleanup();
-  });
-
-  it('lets an optional import surface its error without reloading the page', async () => {
-    vi.useFakeTimers();
-    const reload = vi.fn();
-    const target = new EventTarget();
-    const dispose = bindVitePreloadErrorReload(target, { storage: null, reload });
-    const error = new Error('Failed to fetch dynamically imported module');
-    const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: error });
-    try {
-      await expect(importWithoutReload(async () => {
-        target.dispatchEvent(event);
-        throw error;
-      })).rejects.toBe(error);
-      await vi.runAllTimersAsync();
-      expect(event.defaultPrevented).toBe(false);
-      expect(reload).not.toHaveBeenCalled();
-    } finally {
-      dispose();
-      vi.useRealTimers();
-    }
   });
 });

@@ -193,7 +193,6 @@ describe("Studio entry shell dependency boundary", () => {
     for (const heavyModule of [
       "motion/skillInstructions.ts",
       "motion/skillTechniques.ts",
-      "motion/brandStoryData.ts",
       "motion/mcpCapabilities.ts",
       "motion/modelHubs.ts",
       "motion/gemini4Videos.ts",

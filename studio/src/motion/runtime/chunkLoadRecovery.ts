@@ -64,29 +64,22 @@ export function attemptChunkReload(deps: ReloadDeps = {}): boolean {
   return true;
 }
 
-let optionalImports = 0;
-const optionalFailures = new WeakSet<object>();
-
-export async function importWithoutReload<T>(load: () => Promise<T>): Promise<T> {
-  optionalImports++;
-  try {
-    return await load();
-  } catch (error) {
-    if (error && typeof error === "object") optionalFailures.add(error);
-    throw error;
-  } finally {
-    optionalImports--;
-  }
-}
+let warming = 0;
+const warmFailures = new WeakSet<object>();
 
 /** A speculative import may fail when an editor tab outlives a release. Leave the
  * current editor alone; lazyWithChunkReload recovers if the feature is actually opened. */
 export async function warmModule(load: () => Promise<unknown>): Promise<void> {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   if (connection?.saveData) return;
-  await importWithoutReload(load).catch(() => {
-    // fail-open: A speculative download must leave the current editor open.
-  });
+  warming++;
+  try {
+    await load();
+  } catch (error) {
+    if (error && typeof error === "object") warmFailures.add(error);
+  } finally {
+    warming--;
+  }
 }
 
 export function bindVitePreloadErrorReload(
@@ -95,10 +88,10 @@ export function bindVitePreloadErrorReload(
 ): () => void {
   const onPreloadError = (event: Event) => {
     const error = (event as Event & { payload?: Error }).payload;
-    if (optionalImports && error && typeof error === "object") {
+    if (warming && error && typeof error === "object") {
       // Vite emits this before rejecting import(). Let the caller identify the
       // actual rejection, even if another, required import failed concurrently.
-      setTimeout(() => { if (!optionalFailures.has(error)) attemptChunkReload(deps); }, 0);
+      setTimeout(() => { if (!warmFailures.has(error)) attemptChunkReload(deps); }, 0);
       return;
     }
     if (attemptChunkReload(deps)) {
