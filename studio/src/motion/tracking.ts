@@ -94,6 +94,9 @@ function applyRuntimeConfig(runtimeConfig: BrowserTrackingRuntimeConfig): void {
   configureTracert(runtimeConfig.tracert, runtimeConfig.enabled);
   configuration = runtimeConfig.enabled ? 'ready' : 'disabled';
   retryAt = 0;
+  if (runtimeConfig.enabled && typeof window !== 'undefined' && !isDoNotTrackEnabled()) {
+    captureWebAttributionFromWindow();
+  }
 }
 
 function hydrateInjectedConfigIfPresent(): boolean {
@@ -113,8 +116,11 @@ function retryDelay(ms: number, signal: AbortSignal) {
 }
 
 export function initializeTracking() {
-  if (typeof window !== 'undefined') captureWebAttributionFromWindow();
-  if (configuration === 'disabled' || configuration === 'ready' || isDoNotTrackEnabled()) return Promise.resolve();
+  if (configuration === 'disabled' || isDoNotTrackEnabled()) return Promise.resolve();
+  if (configuration === 'ready') {
+    if (typeof window !== 'undefined') captureWebAttributionFromWindow();
+    return Promise.resolve();
+  }
   if (hydrateInjectedConfigIfPresent()) return Promise.resolve();
   if (initialization) return initialization;
   if (Date.now() < retryAt) return Promise.resolve();

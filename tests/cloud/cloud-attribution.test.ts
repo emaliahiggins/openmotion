@@ -251,7 +251,7 @@ describe('cloud-web 21-param attribution contract (od-site-attribution)', () => 
       DATABASE_URL: 'postgres://test:test@127.0.0.1:5432/test',
       REDIS_URL: 'redis://127.0.0.1:6379',
       PUBLIC_BASE_URL: 'https://apps.open-design.ai',
-      SESSION_SECRET: '0123456789abcdef0123456789abcdef',
+      SESSION_SECRET: '0'.repeat(32),
     });
     const { app } = createApiApp({
       config,
@@ -303,19 +303,69 @@ describe('cloud-web 21-param attribution contract (od-site-attribution)', () => 
     assert.equal(silentLoc.searchParams.get('utm_source'), null);
   });
 
-  it('studio/index.html inline bootstrap captures all 21 keys with 512/256/150 limits and document.referrer', async () => {
+  it('POST /motion-api/tracking only honors x-forwarded-host when TRUST_PROXY_HOPS > 0', async () => {
+    const captureHost = async (trustProxyHops: number) => {
+      const sent: Array<{ event: string; properties: Record<string, unknown> }> = [];
+      const posthogFetch: typeof fetch = async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          batch?: Array<{ event: string; properties: Record<string, unknown> }>;
+        };
+        sent.push(...(body.batch ?? []));
+        return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+      };
+      const config = parseConfig({
+        NODE_ENV: 'test',
+        AUTH_MODE: 'dev',
+        MODEL_GATEWAY_MODE: 'mock',
+        DATABASE_URL: 'postgres://test:test@127.0.0.1:5432/test',
+        REDIS_URL: 'redis://127.0.0.1:6379',
+        PUBLIC_BASE_URL: 'https://apps.open-design.ai',
+        TRUST_PROXY_HOPS: String(trustProxyHops),
+      });
+      const { app, cloudTracking } = createApiApp({
+        config,
+        db: {} as unknown as Database,
+        storage: {} as unknown as StoragePort,
+        queues: {} as unknown as ApiQueuesPort,
+        eventBus: {} as unknown as ApiEventBusPort,
+        trackingEnv: BASE_ENV,
+        trackingOptions: { posthogFetch },
+        disableWelcomeBootstrap: true,
+      });
+      const res = await app.request('https://apps.open-design.ai/motion-api/tracking', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          host: 'apps.open-design.ai',
+          'x-forwarded-host': 'evil.attacker.example',
+          'sec-fetch-site': 'same-origin',
+        },
+        body: JSON.stringify({
+          device_id: 'dev-proxy-test-1234',
+          attribution: { referring_domain: 'apps.open-design.ai', landing_path: '/explore' },
+          events: [makePageViewPacket()],
+        }),
+      });
+      assert.equal(res.status, 202);
+      await cloudTracking.shutdown();
+      return sent[0]!.properties;
+    };
+
+    const untrustedProps = await captureHost(0);
+    assert.equal(untrustedProps.site_host, 'apps.open-design.ai');
+    // Self-referral must still be dropped because spoofed x-forwarded-host did not override ownHostname
+    assert.equal(untrustedProps.$referring_domain, undefined);
+
+    const trustedProps = await captureHost(1);
+    assert.equal(trustedProps.site_host, 'evil.attacker.example');
+  });
+
+  it('studio/index.html pre-hydration bootstrap snapshots raw landing URL/referrer with DNT guard', async () => {
     const html = await readFile(path.join(ROOT, 'studio/index.html'), 'utf8');
-    assert.match(html, /gclid/);
-    assert.match(html, /gbraid/);
-    assert.match(html, /wbraid/);
-    assert.match(html, /twclid/);
-    assert.match(html, /utm_id/);
-    assert.match(html, /gad_campaignid/);
-    assert.match(html, /return 512;/);
-    assert.match(html, /return 256;/);
-    assert.match(html, /return 150;/);
+    assert.match(html, /navigator\.doNotTrack === "1"/);
+    assert.match(html, /__OM_INITIAL_LANDING__/);
+    assert.match(html, /location\.search/);
     assert.match(html, /document\.referrer/);
-    assert.match(html, /od_attr=/);
   });
 
   it('sanitizeBrowserAttribution drops non-allowlisted keys and preserves clean attribution', () => {

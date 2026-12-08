@@ -16,6 +16,30 @@ export const OD_ATTR_COOKIE_NAME = 'od_attr';
 const ATTRIBUTION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30-day attribution window
 const ATTRIBUTION_TTL_SEC = 30 * 24 * 60 * 60;
 
+type InitialLandingSnapshot = {
+  search?: string;
+  pathname?: string;
+  referrer?: string;
+};
+
+declare global {
+  interface Window {
+    __OM_INITIAL_LANDING__?: InitialLandingSnapshot;
+  }
+}
+
+function isDoNotTrackActive(): boolean {
+  return typeof navigator !== 'undefined' && navigator.doNotTrack === '1';
+}
+
+function consumeInitialLandingSnapshot(): InitialLandingSnapshot | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const snap = window.__OM_INITIAL_LANDING__;
+  if (!snap || typeof snap !== 'object') return undefined;
+  delete window.__OM_INITIAL_LANDING__;
+  return snap;
+}
+
 function readRawCookie(name: string): string | null {
   if (typeof document === 'undefined' || !document.cookie) return null;
   for (const part of document.cookie.split(';')) {
@@ -28,8 +52,9 @@ function readRawCookie(name: string): string | null {
   return null;
 }
 
-function writeFirstTouchOdAttrCookie(attr: BrowserAttribution): void {
+function writeFirstTouchOdAttrCookie(attr: BrowserAttribution, maxAgeSec = ATTRIBUTION_TTL_SEC): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  if (isDoNotTrackActive() || maxAgeSec <= 0) return;
   // First-touch write-once: never overwrite an existing od_attr cookie set by open-design.ai or a prior visit.
   if (readRawCookie(OD_ATTR_COOKIE_NAME)) return;
   if (!hasExternalAttribution(attr)) return;
@@ -64,26 +89,33 @@ function writeFirstTouchOdAttrCookie(attr: BrowserAttribution): void {
     ? '; Domain=.open-design.ai'
     : '';
   const securePart = window.location.protocol === 'https:' ? '; Secure' : '';
+  const clampedMaxAge = Math.min(ATTRIBUTION_TTL_SEC, Math.max(1, Math.floor(maxAgeSec)));
   try {
-    document.cookie = `${OD_ATTR_COOKIE_NAME}=${encoded}; Path=/; Max-Age=${ATTRIBUTION_TTL_SEC}; SameSite=Lax${domainPart}${securePart}`;
+    document.cookie = `${OD_ATTR_COOKIE_NAME}=${encoded}; Path=/; Max-Age=${clampedMaxAge}; SameSite=Lax${domainPart}${securePart}`;
   } catch {
     // Ignore cookie write failures in restricted frames.
   }
 }
 
-function readLocalDurableAttribution(ownHost?: string): BrowserAttribution {
-  if (typeof window === 'undefined' || !window.localStorage) return {};
+function readLocalDurableRecord(ownHost?: string): { data: BrowserAttribution; expiresAt: number | null } {
+  if (typeof window === 'undefined' || !window.localStorage) return { data: {}, expiresAt: null };
   try {
     const raw = window.localStorage.getItem(WEB_ATTRIBUTION_PERSIST_KEY);
-    if (!raw) return {};
+    if (!raw) return { data: {}, expiresAt: null };
     const parsed = JSON.parse(raw) as { expiresAt?: unknown; data?: unknown };
-    if (typeof parsed.expiresAt === 'number' && parsed.expiresAt <= Date.now()) {
+    const expiresAt = typeof parsed.expiresAt === 'number' && Number.isFinite(parsed.expiresAt)
+      ? parsed.expiresAt
+      : null;
+    if (expiresAt !== null && expiresAt <= Date.now()) {
       window.localStorage.removeItem(WEB_ATTRIBUTION_PERSIST_KEY);
-      return {};
+      return { data: {}, expiresAt: null };
     }
-    return sanitizeBrowserAttribution(parsed.data, ownHost) ?? {};
+    return {
+      data: sanitizeBrowserAttribution(parsed.data, ownHost) ?? {},
+      expiresAt,
+    };
   } catch {
-    return {};
+    return { data: {}, expiresAt: null };
   }
 }
 
@@ -107,20 +139,33 @@ function readOdAttrCookieAttribution(ownHost?: string): BrowserAttribution {
 /**
  * Captures all 21 standard UTM / Ad ClickID / GA4 linker params + external `document.referrer`
  * + `landing_path` into sessionStorage, 30-day localStorage, and first-touch `od_attr` cookie.
- * Safe to call repeatedly across SPA navigation; never discards persisted first-touch attribution.
+ * Safe to call repeatedly across SPA navigation; preserves the original 30-day expiry window
+ * unless fresh external attribution signals arrive, and respects Do Not Track.
  */
 export function captureWebAttributionFromWindow(searchOverride?: string): BrowserAttribution {
-  if (typeof window === 'undefined') return {};
+  if (typeof window === 'undefined' || isDoNotTrackActive()) return {};
   const ownHost = window.location.hostname;
   const fromCookie = readOdAttrCookieAttribution(ownHost);
-  const fromDurable = readLocalDurableAttribution(ownHost);
+  const durableRecord = readLocalDurableRecord(ownHost);
+  const fromDurable = durableRecord.data;
   const fromSession = readSessionAttribution(ownHost);
+  const initialLanding = searchOverride === undefined ? consumeInitialLandingSnapshot() : undefined;
 
+  const fromInitialUrl = initialLanding?.search
+    ? extractAttributionFromSearchParams(new URLSearchParams(initialLanding.search))
+    : {};
   const searchParams = new URLSearchParams(searchOverride ?? window.location.search);
-  const fromUrl = extractAttributionFromSearchParams(searchParams);
-  const liveReferrer =
-    typeof document !== 'undefined' ? sanitizeReferringDomain(document.referrer, ownHost) : undefined;
-  const currentPath = sanitizeLandingPath(window.location.pathname || '/');
+  const fromCurrentUrl = extractAttributionFromSearchParams(searchParams);
+  const fromUrl: BrowserAttribution = { ...fromInitialUrl, ...fromCurrentUrl };
+
+  const rawReferrer =
+    (typeof document !== 'undefined' && document.referrer) ||
+    initialLanding?.referrer ||
+    '';
+  const liveReferrer = rawReferrer ? sanitizeReferringDomain(rawReferrer, ownHost) : undefined;
+  const currentPath = sanitizeLandingPath(
+    (Object.keys(fromInitialUrl).length > 0 && initialLanding?.pathname) || window.location.pathname || '/',
+  );
 
   const merged: BrowserAttribution = {
     ...fromCookie,
@@ -132,15 +177,13 @@ export function captureWebAttributionFromWindow(searchOverride?: string): Browse
   if (!merged.referring_domain && liveReferrer) {
     merged.referring_domain = liveReferrer;
   }
-  if (!merged.landing_path && (hasExternalAttribution(merged) || Object.keys(fromUrl).length > 0)) {
-    merged.landing_path = currentPath;
-  } else if (!merged.landing_path && currentPath) {
+  if (!merged.landing_path && currentPath) {
     merged.landing_path = currentPath;
   }
 
   const hasNewSignal =
     Object.keys(fromUrl).length > 0 ||
-    Boolean(liveReferrer && !fromSession.referring_domain && !fromDurable.referring_domain);
+    Boolean(liveReferrer && !fromSession.referring_domain && !fromDurable.referring_domain && !fromCookie.referring_domain);
 
   if (hasNewSignal || Object.keys(merged).length > 0) {
     try {
@@ -148,16 +191,30 @@ export function captureWebAttributionFromWindow(searchOverride?: string): Browse
     } catch {
       // Ignore storage quota or private-browsing failures.
     }
-    if (hasNewSignal || hasExternalAttribution(merged)) {
+    const now = Date.now();
+    if (hasNewSignal) {
+      const nextExpiresAt = now + ATTRIBUTION_TTL_MS;
       try {
         window.localStorage?.setItem(
           WEB_ATTRIBUTION_PERSIST_KEY,
-          JSON.stringify({ expiresAt: Date.now() + ATTRIBUTION_TTL_MS, data: merged }),
+          JSON.stringify({ expiresAt: nextExpiresAt, data: merged }),
         );
       } catch {
         // Ignore storage failures.
       }
-      writeFirstTouchOdAttrCookie(merged);
+      writeFirstTouchOdAttrCookie(merged, ATTRIBUTION_TTL_SEC);
+    } else if (durableRecord.expiresAt === null && hasExternalAttribution(merged)) {
+      // Seed durable storage once (e.g. inherited from od_attr cookie) without rolling forward on subsequent reads.
+      const nextExpiresAt = now + ATTRIBUTION_TTL_MS;
+      try {
+        window.localStorage?.setItem(
+          WEB_ATTRIBUTION_PERSIST_KEY,
+          JSON.stringify({ expiresAt: nextExpiresAt, data: merged }),
+        );
+      } catch {
+        // Ignore storage failures.
+      }
+      writeFirstTouchOdAttrCookie(merged, ATTRIBUTION_TTL_SEC);
     }
   }
 
@@ -168,7 +225,7 @@ export function captureWebAttributionFromWindow(searchOverride?: string): Browse
  * Returns sanitized attribution ready for browser tracking batches and auth/checkout handoffs.
  */
 export function getWebAttribution(): BrowserAttribution | undefined {
-  if (typeof window === 'undefined') return undefined;
+  if (typeof window === 'undefined' || isDoNotTrackActive()) return undefined;
   const merged = captureWebAttributionFromWindow();
   return Object.keys(merged).length > 0 ? merged : undefined;
 }
@@ -208,6 +265,7 @@ export function appendWebAttributionParams(
 
 export function resetWebAttributionForTests(): void {
   if (typeof window === 'undefined') return;
+  delete window.__OM_INITIAL_LANDING__;
   try {
     window.sessionStorage?.removeItem(WEB_ATTRIBUTION_SESSION_KEY);
     window.localStorage?.removeItem(WEB_ATTRIBUTION_PERSIST_KEY);

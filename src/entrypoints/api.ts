@@ -3170,7 +3170,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       body && typeof body === 'object' && !Array.isArray(body)
         ? (body as { attribution?: unknown }).attribution
         : undefined;
-    const rawSiteHost = c.req.header('x-forwarded-host') ?? c.req.header('host');
+    const rawSiteHost = resolveIncomingRequestHost(c.req.raw, config.TRUST_PROXY_HOPS);
     const acceptedCount = cloudTracking.acceptBrowserBatch(body, {
       userId: optionalAuth ? (optionalAuth.appUserId ?? optionalAuth.userId) : null,
       deviceId: typeof rawDeviceId === 'string' ? rawDeviceId : null,

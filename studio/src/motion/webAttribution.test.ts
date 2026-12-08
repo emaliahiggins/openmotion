@@ -85,4 +85,66 @@ describe('webAttribution (apps.open-design.ai 21-param first-touch capture)', ()
     expect(attr.referring_domain).toBe('www.google.com');
     expect(attr.landing_path).toBe('/motion');
   });
+
+  it('consumes pre-hydration __OM_INITIAL_LANDING__ snapshot after SPA URL mutation', () => {
+    window.__OM_INITIAL_LANDING__ = {
+      search: '?utm_source=x_kol&utm_campaign=launch&gclid=gclid_pre_hydration',
+      pathname: '/explore',
+      referrer: 'https://t.co/abc',
+    };
+    // Simulate SPA clearing query params before tracking initializes
+    window.history.replaceState({}, '', '/studio/game');
+
+    const attr = captureWebAttributionFromWindow();
+    expect(attr.utm_source).toBe('x_kol');
+    expect(attr.utm_campaign).toBe('launch');
+    expect(attr.gclid).toBe('gclid_pre_hydration');
+    expect(attr.referring_domain).toBe('t.co');
+    expect(attr.landing_path).toBe('/explore');
+    expect(window.__OM_INITIAL_LANDING__).toBeUndefined();
+  });
+
+  it('preserves the original 30-day expiresAt without extending it on repeated reads', () => {
+    const originalExpiresAt = Date.now() + 5 * 24 * 60 * 60 * 1000;
+    window.localStorage.setItem(
+      WEB_ATTRIBUTION_PERSIST_KEY,
+      JSON.stringify({
+        expiresAt: originalExpiresAt,
+        data: { utm_source: 'google', gclid: 'g_first_touch', landing_path: '/explore' },
+      }),
+    );
+
+    const firstRead = getWebAttribution();
+    expect(firstRead?.utm_source).toBe('google');
+    const secondRead = getWebAttribution();
+    expect(secondRead?.gclid).toBe('g_first_touch');
+
+    const stored = JSON.parse(window.localStorage.getItem(WEB_ATTRIBUTION_PERSIST_KEY) || '{}') as {
+      expiresAt?: number;
+    };
+    expect(stored.expiresAt).toBe(originalExpiresAt);
+  });
+
+  it('respects Do Not Track: writes no attribution storage/cookies and omits attribution on buildLoginUrl', () => {
+    const originalDnt = Object.getOwnPropertyDescriptor(navigator, 'doNotTrack');
+    Object.defineProperty(navigator, 'doNotTrack', { value: '1', configurable: true });
+    try {
+      window.history.replaceState({}, '', '/explore?utm_source=x_kol&gclid=should_not_persist');
+      expect(captureWebAttributionFromWindow()).toEqual({});
+      expect(getWebAttribution()).toBeUndefined();
+      expect(window.sessionStorage.getItem(WEB_ATTRIBUTION_SESSION_KEY)).toBeNull();
+      expect(window.localStorage.getItem(WEB_ATTRIBUTION_PERSIST_KEY)).toBeNull();
+      expect(document.cookie).not.toContain(`${OD_ATTR_COOKIE_NAME}=`);
+
+      const loginUrl = new URL(buildLoginUrl('/explore'), 'https://apps.open-design.ai');
+      expect(loginUrl.searchParams.get('utm_source')).toBeNull();
+      expect(loginUrl.searchParams.get('gclid')).toBeNull();
+    } finally {
+      if (originalDnt) {
+        Object.defineProperty(navigator, 'doNotTrack', originalDnt);
+      } else {
+        Object.defineProperty(navigator, 'doNotTrack', { value: null, configurable: true });
+      }
+    }
+  });
 });

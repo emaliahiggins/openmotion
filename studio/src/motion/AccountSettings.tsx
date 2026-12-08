@@ -199,7 +199,7 @@ export function buildLoginUrl(returnTo?: string, attribution?: { hookId?: string
   const deviceId = attribution?.deviceId
     ?? (typeof window !== 'undefined' && !isBrowserTrackingSuppressed() ? getBrowserTrackingDeviceId() : undefined);
   if (deviceId) params.set('device_id', deviceId);
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && !isBrowserTrackingSuppressed()) {
     appendWebAttributionParams(params);
   }
   return `/auth/login?${params.toString()}`;
