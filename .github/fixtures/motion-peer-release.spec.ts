@@ -20,7 +20,11 @@ test("shares release mismatch observation with the shell after independent Motio
   });
 
   const observed = await page.evaluate(async (specifier) => {
-    const { shellFetch, subscribeReleaseMismatch } = await import(specifier);
+    const map = JSON.parse(document.querySelector('script[type=importmap]')?.textContent ?? "{}");
+    const url = map.imports?.[specifier];
+    if (typeof url !== "string") throw new Error(`Missing shared import map entry: ${specifier}`);
+    // Playwright's eval context cannot resolve bare specifiers, so use the document's exact mapped module URL.
+    const { shellFetch, subscribeReleaseMismatch } = await import(new URL(url, document.baseURI).href);
     let count = 0;
     const unsubscribe = subscribeReleaseMismatch(() => count++);
     try {
