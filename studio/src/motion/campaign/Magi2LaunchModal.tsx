@@ -1,7 +1,6 @@
 import { useWorkspaceHistory } from "../runtime/workspaceHistory";
 import { openCampaignCheckout } from "../campaignAttribution";
 import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import { preload } from "react-dom";
 import { createMotionPortal } from "../../utils/motionDom";
 import { Button } from "open-design-ui/button";
 import { useDialogBehavior } from "../../components/ui/useDialogBehavior";
@@ -161,7 +160,6 @@ export function Magi2LaunchModal({
       return () => window.clearTimeout(timer);
     }
 
-    preload(magi2PosterUrl, { as: "image", fetchPriority: "high" });
     openedRef.current = true;
     closingRef.current = false;
     markMagi2ModalSeen();

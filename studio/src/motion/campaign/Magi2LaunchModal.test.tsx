@@ -3,7 +3,6 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { preload } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCampaignsEnabled } from "./index";
 import { I18nProvider, translate } from "../../legacy-shell/i18n/I18n";
@@ -39,7 +38,6 @@ const mockAccountState = vi.hoisted(() => ({
   locale: "zh-CN" as Locale,
 }));
 
-vi.mock("react-dom", { spy: true });
 vi.mock("../../legacy-shell/settings/AccountSettings", () => ({
   useAccountSummary: () => ({
     account: mockAccountState.account,
@@ -255,7 +253,6 @@ describe("Magi2LaunchModal logic & assets", () => {
 
 describe("Magi2LaunchModal runtime behavior", () => {
   it("opens for guests with image_unlimited offer, writes shared cookie, tracks bf_modal_image, and renders console plan CTA", () => {
-    vi.mocked(preload).mockClear();
     vi.mocked(trackMotion).mockClear();
     vi.mocked(markExternalCheckoutPending).mockClear();
     mockAccountState.account = { state: "signed-out" };
@@ -270,10 +267,6 @@ describe("Magi2LaunchModal runtime behavior", () => {
       '[data-testid="magi2-launch-modal-video"]',
     );
     expect(video?.getAttribute("src")).toBe(MAGI2_MODAL_VIDEO_URL);
-    expect(preload).toHaveBeenCalledWith(video?.getAttribute("poster"), {
-      as: "image",
-      fetchPriority: "high",
-    });
     const cta = document.querySelector<HTMLAnchorElement>(
       '[data-testid="magi2-launch-modal-cta"]',
     )!;
@@ -511,7 +504,6 @@ describe("Magi2LaunchModal runtime behavior", () => {
 
   it("keeps ExploreBlackFridayHero full intro when modal is already seen or suppressed, and collapses/pauses Hero while modal is open", () => {
     // 1. Already-seen visitor: modal does not open, Hero intro must NOT be suppressed or collapsed.
-    vi.mocked(preload).mockClear();
     document.cookie = `${MAGI2_MODAL_SEEN_COOKIE}=1; path=/`;
     mockAccountState.account = { state: "signed-in", plan: "pro" };
     expect(shouldSkipExploreHeroIntro()).toBe(false);
@@ -546,7 +538,6 @@ describe("Magi2LaunchModal runtime behavior", () => {
     expect(hero.dataset.playing).toBe("true");
     expect(document.querySelector('[data-testid="magi2-launch-modal"]')).toBeNull();
     expect(isMagi2ModalOpen()).toBe(false);
-    expect(preload).not.toHaveBeenCalled();
 
     // 3. Eligible visit (including paid tiers): once modal opens, Hero collapses and pauses; after modal closes, Hero resumes playing.
     act(() => root.unmount());
