@@ -591,7 +591,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     const switchAccount = c.req.query('switch') === '1';
     const prompt = c.req.query('prompt') ?? (switchAccount ? 'login' : null);
     const silent = prompt === 'none' && !switchAccount;
-    const hookId = silent ? 'silent_sync' : sanitizeHookId(c.req.query('hook_id'));
+    const requestedHookId = sanitizeHookId(c.req.query('hook_id'));
+    const hookId = silent ? 'silent_sync' : requestedHookId === 'silent_sync' ? undefined : requestedHookId;
 
     if (switchAccount) {
       const cookies = parseCookies(c.req.header('cookie'));

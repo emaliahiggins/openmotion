@@ -1119,11 +1119,12 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
     }
     // switch=1 always forces an interactive login, even when prompt=none is supplied.
     {
-      const switching = await app.request('/auth/login?returnTo=%2Fcreate&switch=1&prompt=none');
+      const switching = await app.request('/auth/login?returnTo=%2Fcreate&switch=1&prompt=none&hook_id=silent_sync');
       const switchingUrl = new URL(switching.headers.get('location')!);
       assert.equal(switchingUrl.searchParams.get('prompt'), 'login');
       assert.ok(!switchingUrl.searchParams.get('state')!.startsWith('s.'));
       assert.ok(switching.headers.getSetCookie().some((c) => c.startsWith('om_oidc_tx=') && !c.startsWith('om_oidc_tx=;')));
+      assert.equal(extractCookieValue(switching.headers.getSetCookie(), 'om_auth_attr'), null);
     }
 
     // 1. Existing OpenDesign session: the IdP returns a code and the user lands signed in on the original page.
@@ -1242,6 +1243,7 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
 
     // 7. A silent callback whose cookie expired (or was never set) stays silent and never touches interactive cookies.
     {
+      const signInCount = signIns.length;
       const attempt = await startSilent('/explore');
       const tabA = await startInteractive('/assets');
       const cb = await app.request(
@@ -1251,6 +1253,7 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
       assert.equal(cb.status, 302);
       assert.equal(cb.headers.get('location'), '/auth/silent-complete?od_sso=miss');
       assert.equal(touchesInteractiveCookies(cb.headers.getSetCookie()), false);
+      assert.equal(signIns.length, signInCount, 'unverified expired attempts emit no sign-in result');
     }
 
     // 8. A tampered cookie cannot redirect off-origin: returnTo is revalidated when read.

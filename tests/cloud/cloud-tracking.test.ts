@@ -16,6 +16,8 @@ import {
   serializeTrackingRuntimeConfigTag,
 } from '../../shared/tracking-runtime-config.ts';
 import { createAppTracking } from '../../shared/tracking.ts';
+import { validProperties } from '../../tracking/core.ts';
+import { omEvents } from '../../tracking/events.ts';
 import {
   CLOUD_ALLOWED_STUDIO_EVENTS,
   CLOUD_BLOCKED_SURFACE_AREAS,
@@ -184,6 +186,10 @@ test('acceptBrowserBatch preserves event identity, deduplicates event_id, and re
   };
   assert.equal(tracker.acceptBrowserBatch({ events: [validStudioEvent, wrongEntrypointEvent, wrongApiEntrypoint] }), 1);
   assert.equal(tracker.acceptBrowserBatch({ events: [apiSignInEvent, { ...apiSignInEvent, entrypoint: 'studio' }] }), 0);
+  assert.equal(validProperties(omEvents, 'account_sign_in_result', apiSignInEvent.properties), true);
+  assert.equal(validProperties(omEvents, 'account_sign_in_result', {
+    ...apiSignInEvent.properties, cancel_source: 'unrecognized',
+  }), false);
   assert.equal(tracker.acceptBrowserBatch({ events: [validStudioEvent] }), 0);
 });
 
@@ -1147,23 +1153,12 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     assert.equal(CLOUD_BLOCKED_SURFACE_AREAS.has('template_card'), true);
   });
 
-  it('emits browser device_id and device-based anonymous identity on trackWebSignInResult', async () => {
-    const sent: Array<{ batch: Array<{ event: string; properties: Record<string, unknown> }> }> = [];
+  it('emits browser device_id and device-based anonymous identity on both sign-in tracking sinks', async () => {
+    const sinks = createMockSinks();
     const tracker = createCloudTracking(
       '0.0.1-test',
-      {
-        OPENMOTION_TRACKING_ENABLED: '1',
-        OPENMOTION_POSTHOG_TOKEN: 'phc_test_token_1234567890',
-        OPENMOTION_POSTHOG_HOST: 'https://us.i.posthog.com',
-        OPENMOTION_TRACKING_ENV: 'test',
-        OPENMOTION_TRACKING_TEST_RUN_ID: crypto.randomUUID(),
-      },
-      {
-        posthogFetch: async (_url, init) => {
-          sent.push(JSON.parse(String(init?.body ?? '{}')));
-          return new Response(JSON.stringify({ status: 1 }), { status: 200 });
-        },
-      },
+      { ...BASE_ENV, OPENMOTION_TRACERT_SPM_A: '3' },
+      { posthogFetch: sinks.posthogFetch, tracertFetch: sinks.tracertFetch },
     );
 
     const browserDeviceId = 'browser-dev-11111111-2222-4333-8444-555555555555';
@@ -1192,15 +1187,22 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
       failedStage: 'token_exchange',
       deviceId: browserDeviceId,
     });
+    tracker.trackWebSignInResult({ outcome: 'cancelled', cancelSource: 'browser' });
     await tracker.flush({ timeoutMs: 2000 });
     await tracker.shutdown({ timeoutMs: 1000 });
 
-    const events = sent.flatMap((b) => b.batch);
-    assert.equal(events.length, 4);
+    const events = sinks.posthogEvents;
+    assert.equal(events.length, 5);
+    assert.equal(sinks.tracertEvents.length, 5);
     for (const ev of events) {
       assert.equal(ev.properties.entrypoint, 'api');
       assert.equal(ev.properties.client_type, 'cloud');
       assert.equal(ev.properties.runtime, 'node');
+      const tr = sinks.tracertEvents.find(row => row.id === ev.uuid);
+      assert.ok(tr);
+      assert.equal(tr.properties.entrypoint, 'api');
+      assert.equal(tr.properties.cancel_source, ev.properties.cancel_source);
+      assert.equal(tr.identity.user_id ?? tr.identity.anonymous_id, ev.properties.distinct_id);
     }
 
     const successEv = events.find((e) => e.properties.outcome === 'success');
@@ -1215,7 +1217,7 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     assert.equal(successEv.properties.is_new_user, true);
     assert.equal(successEv.properties.client_type, 'cloud');
 
-    const cancelled = events.filter((e) => e.properties.outcome === 'cancelled');
+    const cancelled = events.filter((e) => e.properties.cancel_source === 'silent_sync');
     assert.equal(cancelled.length, 2);
     assert.notEqual(cancelled[0]?.properties.attempt_id, cancelled[1]?.properties.attempt_id);
     for (const ev of cancelled) {
@@ -1229,6 +1231,14 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     assert.equal(failure?.properties.web_failed_stage, 'token_exchange');
     assert.equal(failure?.properties.distinct_id, browserDeviceId);
     assert.equal(failure?.properties.cancel_source, undefined);
+
+    const interactive = events.find(ev => ev.properties.cancel_source === 'browser');
+    assert.ok(interactive);
+    assert.equal(interactive.properties.outcome, 'cancelled');
+    assert.equal(interactive.properties.source_detail, 'openmotion_editor_login');
+    assert.equal(interactive.properties.device_id, 'unknown');
+    assert.equal(interactive.properties.device_id_source, 'unavailable');
+    assert.equal(interactive.properties.distinct_id, interactive.properties.attempt_id);
   });
 
   it('tracks opendesign_catalog with host_agent, caller_surface, catalog_kind, and studio_id instead of dropping it', async () => {

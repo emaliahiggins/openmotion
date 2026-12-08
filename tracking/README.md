@@ -137,8 +137,8 @@ These fields describe the local OM result; AMR handoff attribution is separate.
 Hosted Studio OIDC results use `entrypoint=api`, `client_type=cloud` and `connector_version=web-oidc` in
 PostHog (matching Tracert's API entrypoint). Historic cloud results used `entrypoint=mcp`; to keep the
 hosted series continuous, query both entrypoints for this cloud connector. Local connector results retain
-`entrypoint=mcp`. Browser attribution forwards the existing browser tracking device ID when tracking is not
-suppressed; authenticated successes keep their account distinct ID, while anonymous results with a device ID
+`entrypoint=mcp`. Automatic sign-in only forwards the browser tracking device ID when tracking is confirmed enabled
+(in hosted HTML or initialized runtime) and Do Not Track is off; authenticated successes keep their account distinct ID, while anonymous results with a device ID
 use it as their distinct ID. An unavailable device ID retains the existing anonymous fallback.
 
 Hosted Studio's background OpenDesign session sync (hidden-frame `prompt=none` sign-in on the first signed-out
