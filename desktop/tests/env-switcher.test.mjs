@@ -13,7 +13,6 @@ import {
   readDesktopEnvironmentState,
   resolveEnvironmentSessionPartition,
   resolveOdShellPrototypeUrl,
-  OD_SHELL_PROTOTYPE_ORIGIN,
   validateTestEnvironmentUrl,
   writeDesktopEnvironmentState,
 } from '../src/env-switcher.ts';
@@ -288,23 +287,28 @@ test('deep link env parameter works on test channel with validation and menu omi
   assert.ok(envMenu.submenu.some(item => item.label === '恢复默认环境' && item.enabled === true));
 });
 
+const OD_SHELL_PROTOTYPE_ORIGIN = 'https://shell.example.test';
+
 test('OD shell prototype is an explicit local-only opt-in and does not widen environment switching', () => {
   for (const channel of ['dev', 'test', 'stable']) {
     for (const isPackaged of [true, false]) {
-      const options = { channel, isPackaged };
+      const options = { channel, isPackaged, extraAllowedDomains: ['shell.example.test'] };
       assert.equal(resolveOdShellPrototypeUrl([], options), undefined);
+      assert.equal(resolveOdShellPrototypeUrl(['--od-shell'], options), undefined);
+      assert.equal(resolveOdShellPrototypeUrl(['--od-shell=http://localhost:4173'], options), undefined);
       assert.equal(resolveOdShellPrototypeUrl(['--od-shell=https://other.example'], options), undefined);
       assert.equal(
-        resolveOdShellPrototypeUrl(['--od-shell'], options),
+        resolveOdShellPrototypeUrl([`--od-shell=${OD_SHELL_PROTOTYPE_ORIGIN}`], options),
         !isPackaged && channel !== 'stable' ? OD_SHELL_PROTOTYPE_ORIGIN : undefined,
       );
     }
   }
   assert.equal(validateTestEnvironmentUrl(OD_SHELL_PROTOTYPE_ORIGIN, { channel: 'test' }).ok, false);
-  assert.notEqual(
-    resolveEnvironmentSessionPartition(OD_SHELL_PROTOTYPE_ORIGIN, DEFAULT_STUDIO_URLS.test),
-    undefined,
-  );
+  assert.equal(resolveOdShellPrototypeUrl([`--od-shell=${OD_SHELL_PROTOTYPE_ORIGIN}`], { channel: 'test', isPackaged: false }), undefined);
+  const partition = resolveEnvironmentSessionPartition(OD_SHELL_PROTOTYPE_ORIGIN, DEFAULT_STUDIO_URLS.test, 'od-shell');
+  assert.match(partition, /^persist:om-od-shell-[a-f0-9]{12}$/);
+  assert.notEqual(partition, resolveEnvironmentSessionPartition(OD_SHELL_PROTOTYPE_ORIGIN, DEFAULT_STUDIO_URLS.test));
+  assert.equal(partition, resolveEnvironmentSessionPartition(OD_SHELL_PROTOTYPE_ORIGIN, OD_SHELL_PROTOTYPE_ORIGIN, 'od-shell'));
 });
 
 test('OD shell uses existing narrow origin, authentication and popup protections', () => {

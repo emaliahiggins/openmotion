@@ -305,7 +305,7 @@ const envStore = envSwitcherEnabled
     )
   : null;
 const odShellPrototypeUrl = resolveOdShellPrototypeUrl(process.argv, {
-  channel: releaseChannel,
+  ...envValidationOptions,
   isPackaged: app.isPackaged,
 });
 let cliStudioUrlOverride: string | undefined =
@@ -372,18 +372,20 @@ function resolveExplicitTestStudioOrigin(): string | undefined {
 }
 
 function resolveCurrentEnvironmentDescription() {
-  return describeDesktopEnvironment(resolveStudioUrl(), {
+  const description = describeDesktopEnvironment(resolveStudioUrl(), {
     channel: releaseChannel,
     defaultUrl: resolveBaseDefaultStudioUrl(),
   });
+  return isOdShellPrototypeActive() ? { ...description, isCustomOverride: true } : description;
 }
 
 function resolveCurrentSessionPartition(): string | undefined {
   if (!envSwitcherEnabled) return undefined;
-  const defaultUrl = isOdShellPrototypeActive()
-    ? DEFAULT_STUDIO_URLS[releaseChannel]
-    : resolveBaseDefaultStudioUrl();
-  return resolveEnvironmentSessionPartition(resolveStudioUrl(), defaultUrl);
+  return resolveEnvironmentSessionPartition(
+    resolveStudioUrl(),
+    resolveBaseDefaultStudioUrl(),
+    isOdShellPrototypeActive() ? 'od-shell' : 'studio',
+  );
 }
 
 const linuxCustomTitleBar = process.env.MOTION_LINUX_NATIVE_FRAME !== '1';
