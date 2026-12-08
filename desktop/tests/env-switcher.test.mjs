@@ -12,17 +12,21 @@ import {
   parseExtraAllowedEnvDomains,
   readDesktopEnvironmentState,
   resolveEnvironmentSessionPartition,
+  resolveOdShellPrototypeUrl,
+  OD_SHELL_PROTOTYPE_ORIGIN,
   validateTestEnvironmentUrl,
   writeDesktopEnvironmentState,
 } from '../src/env-switcher.ts';
 import {
   authorizeEnvSwitcherSender,
   authorizePrivilegedIpcSender,
+  resolveAllowedStudioOrigins,
 } from '../src/ipc-guard.ts';
 import {
   evaluateNavigationPolicy,
   evaluateWindowOpenPolicy,
 } from '../src/window-policy.ts';
+import { parseStudioAuthNavigationUrl } from '../src/auth-handoff.ts';
 import { parseDesktopDeepLink } from '../src/protocol.ts';
 import { buildDesktopMenuTemplate } from '../src/menu.ts';
 
@@ -282,4 +286,59 @@ test('deep link env parameter works on test channel with validation and menu omi
   assert.ok(envMenu && Array.isArray(envMenu.submenu));
   assert.ok(envMenu.submenu.some(item => item.accelerator === 'CmdOrCtrl+Shift+E'));
   assert.ok(envMenu.submenu.some(item => item.label === '恢复默认环境' && item.enabled === true));
+});
+
+test('OD shell prototype is an explicit local-only opt-in and does not widen environment switching', () => {
+  for (const channel of ['dev', 'test', 'stable']) {
+    for (const isPackaged of [true, false]) {
+      const options = { channel, isPackaged };
+      assert.equal(resolveOdShellPrototypeUrl([], options), undefined);
+      assert.equal(resolveOdShellPrototypeUrl(['--od-shell=https://other.example'], options), undefined);
+      assert.equal(
+        resolveOdShellPrototypeUrl(['--od-shell'], options),
+        !isPackaged && channel !== 'stable' ? OD_SHELL_PROTOTYPE_ORIGIN : undefined,
+      );
+    }
+  }
+  assert.equal(validateTestEnvironmentUrl(OD_SHELL_PROTOTYPE_ORIGIN, { channel: 'test' }).ok, false);
+  assert.notEqual(
+    resolveEnvironmentSessionPartition(OD_SHELL_PROTOTYPE_ORIGIN, DEFAULT_STUDIO_URLS.test),
+    undefined,
+  );
+});
+
+test('OD shell uses existing narrow origin, authentication and popup protections', () => {
+  const origin = OD_SHELL_PROTOTYPE_ORIGIN;
+  const options = {
+    channel: 'test',
+    studioUrl: origin,
+    studioOrigin: origin,
+    explicitTestStudioOrigin: origin,
+    allowedOrigins: [],
+  };
+  assert.deepEqual([...resolveAllowedStudioOrigins(options)], [origin]);
+  const frame = { url: origin + '/motion/explore', parent: null, top: null };
+  const wc = { id: 42, mainFrame: frame };
+  const guard = { ...options, mainWindow: { webContents: wc } };
+  const event = { sender: wc, senderFrame: frame };
+  assert.equal(authorizePrivilegedIpcSender(event, guard).ok, true);
+  assert.equal(authorizePrivilegedIpcSender(event, { ...guard, inWindowAuthFallbackActive: true }).ok, false);
+  assert.equal(authorizePrivilegedIpcSender({ ...event, sender: { id: 43 } }, guard).ok, false);
+  for (const url of [origin + '/auth/login', origin + ':8443/motion', DEFAULT_STUDIO_URLS.test]) {
+    frame.url = url;
+    assert.equal(authorizePrivilegedIpcSender(event, guard).ok, false);
+  }
+  assert.equal(evaluateNavigationPolicy(origin + '/editor/p_1', options).action, 'allow');
+  assert.equal(evaluateNavigationPolicy(DEFAULT_STUDIO_URLS.test, options).action, 'deny');
+  const popup = evaluateWindowOpenPolicy(origin + '/motion/editor/p_1', options);
+  assert.equal(popup.action, 'allow');
+  assert.deepEqual(popup.overrideBrowserWindowOptions.webPreferences, {
+    preload: undefined, contextIsolation: true, nodeIntegration: false, sandbox: true,
+  });
+  assert.equal(evaluateWindowOpenPolicy(origin + '/pricing', options).openExternal, true);
+  assert.deepEqual(
+    parseStudioAuthNavigationUrl(origin + '/auth/login?returnTo=%2Fmotion%2Feditor%2Fp_1', origin),
+    { returnPath: '/motion/editor/p_1', switchAccount: false },
+  );
+  assert.equal(parseStudioAuthNavigationUrl(DEFAULT_STUDIO_URLS.test + '/auth/login', origin), null);
 });

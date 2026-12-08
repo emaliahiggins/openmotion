@@ -94,6 +94,7 @@ import {
   isEnvironmentSwitcherEnabled,
   parseExtraAllowedEnvDomains,
   resolveEnvironmentSessionPartition,
+  resolveOdShellPrototypeUrl,
   validateTestEnvironmentUrl,
   type TestEnvironmentValidationOptions,
 } from './env-switcher.ts';
@@ -303,10 +304,21 @@ const envStore = envSwitcherEnabled
       envValidationOptions,
     )
   : null;
-let cliStudioUrlOverride: string | undefined = extractStudioUrlFromArgv(
-  process.argv,
-  envValidationOptions,
-);
+const odShellPrototypeUrl = resolveOdShellPrototypeUrl(process.argv, {
+  channel: releaseChannel,
+  isPackaged: app.isPackaged,
+});
+let cliStudioUrlOverride: string | undefined =
+  odShellPrototypeUrl ?? extractStudioUrlFromArgv(process.argv, envValidationOptions);
+
+function isOdShellPrototypeActive(): boolean {
+  return odShellPrototypeUrl !== undefined && cliStudioUrlOverride === odShellPrototypeUrl;
+}
+
+/** The platform document and its products share one trusted top-level origin. */
+function resolveAdditionalStudioOrigins(): readonly string[] | undefined {
+  return isOdShellPrototypeActive() ? [] : signedConfig.getActiveConfig().allowedOrigins;
+}
 
 function resolveBaseDefaultStudioUrl(): string {
   const envOverride = !app.isPackaged ? process.env.MOTION_DESKTOP_STUDIO_URL?.trim() : undefined;
@@ -348,6 +360,7 @@ function resolveStudioOrigin(): string {
 
 function resolveExplicitTestStudioOrigin(): string | undefined {
   if (!envSwitcherEnabled) return undefined;
+  if (isOdShellPrototypeActive()) return odShellPrototypeUrl;
   const activeUrl = resolveStudioUrl();
   const checked = validateTestEnvironmentUrl(activeUrl, envValidationOptions);
   if (!checked.ok) return undefined;
@@ -367,7 +380,10 @@ function resolveCurrentEnvironmentDescription() {
 
 function resolveCurrentSessionPartition(): string | undefined {
   if (!envSwitcherEnabled) return undefined;
-  return resolveEnvironmentSessionPartition(resolveStudioUrl(), resolveBaseDefaultStudioUrl());
+  const defaultUrl = isOdShellPrototypeActive()
+    ? DEFAULT_STUDIO_URLS[releaseChannel]
+    : resolveBaseDefaultStudioUrl();
+  return resolveEnvironmentSessionPartition(resolveStudioUrl(), defaultUrl);
 }
 
 const linuxCustomTitleBar = process.env.MOTION_LINUX_NATIVE_FRAME !== '1';
@@ -862,12 +878,11 @@ function buildRuntimeInfo(): HostRuntimeInfo {
 }
 
 function getPrivilegedGuardOptions(): PrivilegedIpcGuardOptions {
-  const active = signedConfig.getActiveConfig();
   return {
     mainWindow,
     channel: releaseChannel,
     studioUrl: resolveStudioUrl(),
-    allowedOrigins: active.allowedOrigins,
+    allowedOrigins: resolveAdditionalStudioOrigins(),
     allowLocalDevLoopback,
     explicitTestStudioOrigin: resolveExplicitTestStudioOrigin(),
     inWindowAuthFallbackActive,
@@ -881,11 +896,10 @@ function maybeReloadMainWindowForSignedConfigChange(): void {
   if (!currentUrl || currentUrl.startsWith('file://')) return;
   try {
     const currentOrigin = new URL(currentUrl).origin;
-    const active = signedConfig.getActiveConfig();
     const allowedOrigins = resolveAllowedStudioOrigins({
       channel: releaseChannel,
       studioUrl: resolveStudioUrl(),
-      allowedOrigins: active.allowedOrigins,
+      allowedOrigins: resolveAdditionalStudioOrigins(),
       allowLocalDevLoopback,
       explicitTestStudioOrigin: resolveExplicitTestStudioOrigin(),
     });
@@ -906,7 +920,7 @@ function getWindowPolicyConfig(): WindowPolicyConfig {
   return {
     studioOrigin: resolveStudioOrigin(),
     channel: releaseChannel,
-    allowedOrigins: active.allowedOrigins,
+    allowedOrigins: resolveAdditionalStudioOrigins(),
     windowPolicy: active.windowPolicy,
     explicitIdpAuthOrigins: resolveDefaultFallbackAuthOrigins(releaseChannel),
     inWindowAuthFallbackActive,
@@ -1115,12 +1129,12 @@ async function installDownloadedUpdate(): Promise<{ ok: boolean; error?: string 
 }
 
 function getAllowedHistoryOrigins(): Set<string> {
-  const active = signedConfig.getActiveConfig();
   return resolveAllowedStudioOrigins({
     channel: releaseChannel,
     studioUrl: resolveStudioUrl(),
-    allowedOrigins: active.allowedOrigins,
+    allowedOrigins: resolveAdditionalStudioOrigins(),
     allowLocalDevLoopback,
+    ...(isOdShellPrototypeActive() ? { explicitTestStudioOrigin: odShellPrototypeUrl } : {}),
   });
 }
 

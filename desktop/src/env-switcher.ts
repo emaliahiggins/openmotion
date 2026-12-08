@@ -10,6 +10,18 @@ import type { HostReleaseChannel } from '../../shared/desktop-contract.ts';
 export const MAX_RECENT_ENVIRONMENTS = 6;
 export const DEFAULT_LOCAL_DEV_STUDIO_URL = DEFAULT_STUDIO_URLS.dev;
 
+/** Local prototype only; never extend the signed configuration domain scope for a lane. */
+export const OD_SHELL_PROTOTYPE_ORIGIN = 'https://gr-a.powerformer.net';
+
+export function resolveOdShellPrototypeUrl(
+  argv: readonly string[],
+  options: { channel: HostReleaseChannel; isPackaged: boolean },
+): string | undefined {
+  if (options.isPackaged || !isEnvironmentSwitcherEnabled(options.channel)) return undefined;
+  return argv.includes('--od-shell') ? OD_SHELL_PROTOTYPE_ORIGIN : undefined;
+}
+
+
 export type DesktopEnvironmentRecord = {
   url: string;
   lastUsedAt: string;
