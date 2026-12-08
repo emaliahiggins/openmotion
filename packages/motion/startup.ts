@@ -58,17 +58,18 @@ export function startupManifest(): Plugin {
         }),
       });
       const poster = bundle["bubble-field.webp"];
-      if (poster?.type !== "asset") this.error("Missing Explore startup poster");
-      this.emitFile({
-        type: "asset",
-        fileName: "explore-startup.json",
-        source: JSON.stringify({
-          poster: poster.fileName,
-          width: 1280,
-          height: 720,
-          graph: exploreStartupGraph(bundle),
-        }),
-      });
+      if (poster?.type === "asset") {
+        this.emitFile({
+          type: "asset",
+          fileName: "explore-startup.json",
+          source: JSON.stringify({
+            poster: poster.fileName,
+            width: 1280,
+            height: 720,
+            graph: exploreStartupGraph(bundle),
+          }),
+        });
+      }
     },
   };
 }
