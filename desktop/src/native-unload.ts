@@ -1,0 +1,28 @@
+import type { BrowserWindow } from 'electron';
+
+/**
+ * Electron's close() runs the actual beforeunload handler. Only move to
+ * another partition (or start an irreversible restart) after closed, never
+ * after merely requesting close. The main window's unload listener runs first
+ * and calls preventDefault only when the user explicitly allows the unload.
+ */
+export function closeGuardedWindow(win: BrowserWindow): Promise<boolean> {
+  if (win.isDestroyed()) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const contents = win.webContents;
+    function finish(closed: boolean) {
+      win.removeListener('closed', onClosed);
+      if (!contents.isDestroyed()) contents.removeListener('will-prevent-unload', onVeto);
+      resolve(closed);
+    }
+    function onClosed() {
+      finish(true);
+    }
+    function onVeto(event: Electron.Event) {
+      if (!event.defaultPrevented) finish(false);
+    }
+    win.once('closed', onClosed);
+    contents.on('will-prevent-unload', onVeto);
+    win.close();
+  });
+}

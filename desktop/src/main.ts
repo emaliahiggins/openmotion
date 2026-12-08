@@ -15,6 +15,8 @@ import {
 import {
   HOST_CAPABILITIES,
   HOST_CONTRACT_VERSION,
+  hostErr,
+  hostOk,
   type DesktopPreferenceDescriptor,
   type DesktopPreferenceKey,
   type DesktopPreferencesSnapshot,
@@ -22,6 +24,7 @@ import {
   type HostPlatform,
   type HostReleaseChannel,
   type HostRuntimeInfo,
+  type HostInvokeResult,
 } from '../../shared/desktop-contract.ts';
 import type {
   DesktopChromeInsets,
@@ -36,9 +39,11 @@ import {
 import { SignedConfigManager } from '../../packages/signed-config/index.ts';
 import {
   DesktopAuthHandoffManager,
+  createOdLoginStartGate,
   parseStudioAuthNavigationUrl,
   probeDesktopHandoffSupport,
   sanitizeAuthReturnPath,
+  shouldRetainOdDocumentAfterLogin,
   verifyElectronSessionDelivered,
 } from './auth-handoff.ts';
 import { createElectronSafeSecretStore } from './safe-secret-store.ts';
@@ -59,6 +64,7 @@ import {
 import { createDesktopDiagnosticZip, DesktopLogger } from './logger.ts';
 import { buildDesktopDockMenuTemplate, buildDesktopMenuTemplate } from './menu.ts';
 import { attachNativeContextMenu } from './context-menu.ts';
+import { closeGuardedWindow } from './native-unload.ts';
 import {
   buildDesktopChromeCss,
   buildMainWindowOptions,
@@ -482,6 +488,8 @@ function syncUpdaterPolicyFromSignedConfig(options?: { triggerCheckIfMandatory?:
 syncUpdaterPolicyFromSignedConfig();
 
 let pendingLoginReturnPath: string | undefined;
+let pendingLoginAttempt = 0;
+const odLoginStart = createOdLoginStartGate<Record<string, unknown>>();
 const handoffSupportCache = new Map<string, { supported: boolean; checkedAt: number }>();
 const HANDOFF_PROBE_CACHE_TTL_MS = 30_000;
 
@@ -516,6 +524,10 @@ const authHandoff = new DesktopAuthHandoffManager({
     pendingLoginReturnPath = undefined;
     focusOrRestoreMainWindow();
     if (mainWindow && !mainWindow.isDestroyed()) {
+      const currentUrl = mainWindow.webContents.getURL();
+      if (isOdShellPrototypeActive() && shouldRetainOdDocumentAfterLogin(currentUrl, resolveStudioOrigin(), returnPath)) {
+        return;
+      }
       void loadStudioIntoMainWindow(returnPath);
     }
   },
@@ -558,13 +570,23 @@ async function openInWindowLoginFlow(params?: {
   return { mode: 'in-window', state: 'in-window', url: loginUrl };
 }
 
-async function startDesktopSignIn(params?: {
+async function startDesktopSignInAttempt(params?: {
   returnPath?: string;
   switchAccount?: boolean;
-}): Promise<Record<string, unknown>> {
+}, isCurrent?: () => boolean): Promise<Record<string, unknown>> {
+  if (isCurrent && !isCurrent()) return { mode: 'browser-handoff', state: 'canceled' };
   const studioOrigin = resolveStudioOrigin();
+  const odWindow = isOdShellPrototypeActive() ? mainWindow : undefined;
   const returnPath = sanitizeAuthReturnPath(params?.returnPath);
   const supported = await isDesktopHandoffSupportedForOrigin(studioOrigin);
+  if (
+    (isCurrent && !isCurrent()) ||
+    (odWindow !== undefined && (
+      mainWindow !== odWindow || switchingMainWindow || shuttingDown || studioOrigin !== resolveStudioOrigin()
+    ))
+  ) {
+    return { mode: 'browser-handoff', state: 'canceled' };
+  }
   if (!supported) {
     logger.info('main', 'Desktop PKCE handoff route unavailable on Studio origin; using in-window sign-in', {
       studioOrigin,
@@ -576,6 +598,7 @@ async function startDesktopSignIn(params?: {
   }
 
   const startedAt = Date.now();
+  const attempt = ++pendingLoginAttempt;
   pendingLoginReturnPath = returnPath;
   desktopSentry.addBreadcrumb({
     category: 'auth',
@@ -588,7 +611,7 @@ async function startDesktopSignIn(params?: {
     });
     void result.completion
       .then(finalState => {
-        if (finalState.status !== 'authenticated') {
+        if (finalState.status !== 'authenticated' && attempt === pendingLoginAttempt) {
           pendingLoginReturnPath = undefined;
         }
         const endedAt = Date.now();
@@ -631,7 +654,7 @@ async function startDesktopSignIn(params?: {
       })
       .catch(() => {
         const endedAt = Date.now();
-        pendingLoginReturnPath = undefined;
+        if (attempt === pendingLoginAttempt) pendingLoginReturnPath = undefined;
         telemetry.record({
           category: 'auth.handoff',
           outcome: 'error',
@@ -656,7 +679,7 @@ async function startDesktopSignIn(params?: {
       codeChallenge: result.codeChallenge,
     };
   } catch (error) {
-    pendingLoginReturnPath = undefined;
+    if (attempt === pendingLoginAttempt) pendingLoginReturnPath = undefined;
     telemetry.record({
       category: 'auth.handoff',
       outcome: 'error',
@@ -664,6 +687,29 @@ async function startDesktopSignIn(params?: {
     });
     throw error;
   }
+}
+
+function startDesktopSignIn(params?: {
+  returnPath?: string;
+  switchAccount?: boolean;
+}): Promise<Record<string, unknown>> {
+  if (!isOdShellPrototypeActive()) return startDesktopSignInAttempt(params);
+  return odLoginStart.start(mainWindow, async isCurrent => {
+    if (!isCurrent()) return { mode: 'browser-handoff', state: 'canceled' };
+    const status = authHandoff.getState().status;
+    if (status === 'pending' || status === 'exchanging') {
+      return { mode: 'browser-handoff' };
+    }
+    if (inWindowAuthFallbackActive) {
+      return { mode: 'in-window', state: 'in-window' };
+    }
+    return startDesktopSignInAttempt(params, isCurrent);
+  });
+}
+
+function cancelDesktopSignIn(): Record<string, unknown> {
+  const canceledProbe = odLoginStart.cancel();
+  return authHandoff.cancelLogin(canceledProbe) as unknown as Record<string, unknown>;
 }
 
 function formatConfirmationDetail(request: HostConfirmationRequest): string {
@@ -848,6 +894,10 @@ function broadcastChromeState(): void {
 }
 
 function focusOrRestoreMainWindow(): void {
+  if (!mainWindow && isOdShellPrototypeActive() && !shuttingDown && !switchingMainWindow && app.isReady()) {
+    createMainWindow();
+    void loadStudioIntoMainWindow();
+  }
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
@@ -1100,7 +1150,46 @@ function showDesktopNotification(options: {
   }
 }
 
+/**
+ * OD can own pending saves in its mounted product. For destructive transitions
+ * close the actual document before changing partitions, storage, or scheduling
+ * a restart. Cancellation leaves every piece of shell state where it was.
+ */
+async function runAfterOdWindowClose<T>(action: () => Promise<T>, canceled: T): Promise<T> {
+  if (switchingMainWindow || shuttingDown || quitPromptOpen) return canceled;
+  if (!isOdShellPrototypeActive()) return action();
+  switchingMainWindow = true;
+  const win = mainWindow;
+  try {
+    if (win && !(await closeGuardedWindow(win))) return canceled;
+    return await action();
+  } finally {
+    switchingMainWindow = false;
+    if (!mainWindow && !shuttingDown) {
+      createMainWindow();
+      void loadStudioIntoMainWindow();
+    }
+  }
+}
+
+async function relaunchDesktop(): Promise<HostInvokeResult<{ relaunching: boolean }>> {
+  return runAfterOdWindowClose<HostInvokeResult<{ relaunching: boolean }>>(async () => {
+    quitConfirmed = true;
+    shuttingDown = true;
+    app.relaunch();
+    setImmediate(() => app.quit());
+    return hostOk({ relaunching: true });
+  }, hostErr('USER_DENIED', 'Relaunch canceled.'));
+}
+
 async function installDownloadedUpdate(): Promise<{ ok: boolean; error?: string }> {
+  if (isOdShellPrototypeActive() && app.isPackaged) {
+    return runAfterOdWindowClose(performUpdateInstall, { ok: false, error: 'Update restart canceled.' });
+  }
+  return performUpdateInstall();
+}
+
+async function performUpdateInstall(): Promise<{ ok: boolean; error?: string }> {
   const startedAt = Date.now();
   const result = await updater.installUpdateNow(async () => {
     quitConfirmed = true;
@@ -1182,6 +1271,7 @@ function navigateMainWindowHistory(direction: 'back' | 'forward'): boolean {
 }
 
 function dispatchMenuAction(action: DesktopMenuAction): void {
+  if (switchingMainWindow && isOdShellPrototypeActive()) return;
   if (action === 'export-logs') {
     void exportLogsWithDialog();
     return;
@@ -1618,6 +1708,7 @@ const envController = createDesktopEnvironmentController({
   progressCoordinator,
   getMainWindow: () => mainWindow,
   createMainWindow,
+  runAfterOdWindowClose,
   getCurrentTheme: () => currentTheme,
   getEffectiveAppLocale,
   isZhAppLocale,
@@ -1689,6 +1780,7 @@ function registerCapabilities(): void {
       inWindowAuthFallbackActive = active;
     },
     startDesktopSignIn,
+    cancelDesktopSignIn,
     openInWindowLoginFlow,
     maybeReloadMainWindowForSignedConfigChange,
     onSignedConfigApplied: () => {
@@ -1705,9 +1797,7 @@ function registerCapabilities(): void {
     },
     getOpenAtLoginSupport,
     isZhAppLocale,
-    markQuitConfirmed: () => {
-      quitConfirmed = true;
-    },
+    relaunchDesktop,
   });
 }
 
@@ -1830,6 +1920,12 @@ function copyEnvironmentDiagnostics(): void {
 }
 
 async function handleDeepLinkOpen(params: Readonly<Record<string, string>>): Promise<void> {
+  if (switchingMainWindow || shuttingDown) return;
+  if (!mainWindow && isOdShellPrototypeActive() && app.isReady() && params.path && !params.env) {
+    createMainWindow();
+    await loadStudioIntoMainWindow(params.path);
+    return;
+  }
   await envController.handleDeepLinkOpen(params);
 }
 
@@ -2016,9 +2112,30 @@ function createMainWindow(): BrowserWindow {
     revealOnceReady();
   });
 
+  win.webContents.on('will-prevent-unload', event => {
+    if (!isOdShellPrototypeActive()) return;
+    const zh = isZhAppLocale();
+    const response = dialog.showMessageBoxSync({
+      type: 'warning',
+      title: zh ? '尚未保存的更改' : 'Unsaved Changes',
+      message: zh ? '有更改尚未保存，确定离开吗？' : 'Some changes may not be saved. Leave anyway?',
+      buttons: zh ? ['取消', '离开'] : ['Cancel', 'Leave'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (response === 1) {
+      // Electron's event is inverted: preventDefault overrides the page veto.
+      event.preventDefault();
+    } else {
+      quitConfirmed = false;
+      shuttingDown = false;
+    }
+  });
+
   win.on('close', event => {
     flushMainWindowState();
-    if (platform === 'darwin' && !shuttingDown) {
+    if (platform === 'darwin' && !shuttingDown && !isOdShellPrototypeActive()) {
       event.preventDefault();
       if (win.isFullScreen()) {
         win.once('leave-full-screen', () => {
@@ -2045,6 +2162,8 @@ function createMainWindow(): BrowserWindow {
     }
     if (mainWindow === win) {
       mainWindow = null;
+      odLoginStart.cancel();
+      rendererReady = false;
       injectedChromeCssKey = null;
       if (!switchingMainWindow) {
         authHandoff.cancelLogin();
@@ -2127,6 +2246,7 @@ function createMainWindow(): BrowserWindow {
   });
   win.on('blur', () => {
     finishLiveResizing();
+    if (isOdShellPrototypeActive()) registry.emit(HOST_CAPABILITIES.WINDOW, 'focus', { focused: false });
   });
   win.on('hide', () => {
     finishLiveResizing();
@@ -2443,6 +2563,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('activate', () => {
+  if (switchingMainWindow || shuttingDown) return;
   if (!mainWindow && app.isReady()) {
     void bootDesktop();
   } else {
@@ -2484,6 +2605,10 @@ async function promptQuitWithConfirmation(): Promise<void> {
 }
 
 app.on('before-quit', event => {
+  if (switchingMainWindow && !shuttingDown) {
+    event.preventDefault();
+    return;
+  }
   if (
     !quitConfirmed &&
     !shuttingDown &&
@@ -2497,6 +2622,14 @@ app.on('before-quit', event => {
     return;
   }
   shuttingDown = true;
+  if (!isOdShellPrototypeActive()) finishQuitCleanup();
+});
+
+app.on('will-quit', () => {
+  if (isOdShellPrototypeActive()) finishQuitCleanup();
+});
+
+function finishQuitCleanup(): void {
   closeEnvironmentSwitcherWindow();
   dismissBootOverlay({ immediate: true });
   clearStartupLoadWatchdog();
@@ -2518,7 +2651,7 @@ app.on('before-quit', event => {
   dailyUpdateCheckTimer = null;
   logger.markSessionEnded('quit');
   sessionTracker.end();
-});
+}
 
 nativeTheme.on('updated', () => {
   if (themePreference !== 'system') return;
