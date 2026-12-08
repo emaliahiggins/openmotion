@@ -110,6 +110,16 @@ test("the entry imports only eager CSS and the package styles honor Motion scope
   t.diagnostic(`${cssFiles.length} CSS files, 0 scope violations`);
 });
 
+test("the transition peers accept both hosts while Motion builds against alpha.1", () => {
+  for (const name of ["@opendesignai/contracts", "@opendesignai/shell-sdk"]) {
+    assert.equal(pkg.peerDependencies[name], "0.1.0-alpha.1 || 0.1.0-alpha.2");
+    const installed = JSON.parse(
+      readFileSync(new URL(import.meta.resolve(name + "/package.json")), "utf8"),
+    );
+    assert.equal(installed.version, "0.1.0-alpha.1");
+  }
+});
+
 test("the package imports shared dependencies as ESM", () => {
   const peers = Object.keys(pkg.peerDependencies);
   const cjsRequire = new RegExp(
@@ -126,7 +136,12 @@ test("the package imports shared dependencies as ESM", () => {
     assert.doesNotMatch(code, /__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE/);
     assertNoBundledReact(file, code);
   }
-  for (const peer of [...peers, "react/jsx-runtime", "react-dom/client"]) {
+  for (const peer of [
+    ...peers,
+    "@opendesignai/shell-sdk/react",
+    "react/jsx-runtime",
+    "react-dom/client",
+  ]) {
     assert.ok(imports.has(peer), `missing external import: ${peer}`);
   }
 });
