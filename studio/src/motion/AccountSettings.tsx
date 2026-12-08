@@ -3,6 +3,7 @@ import { IconButton } from 'open-design-ui/icon-button';
 import * as tracking from './pageTracking';
 import { isBrowserTrackingSuppressed } from './tracking';
 import { getBrowserTrackingDeviceId } from './trackingDeviceId';
+import { appendWebAttributionParams } from './webAttribution';
 import { resetMotionTrackingIdentity } from './trackingIdentity';
 import { Tooltip } from '../components/ui/Tooltip';
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react';
@@ -198,6 +199,9 @@ export function buildLoginUrl(returnTo?: string, attribution?: { hookId?: string
   const deviceId = attribution?.deviceId
     ?? (typeof window !== 'undefined' && !isBrowserTrackingSuppressed() ? getBrowserTrackingDeviceId() : undefined);
   if (deviceId) params.set('device_id', deviceId);
+  if (typeof window !== 'undefined') {
+    appendWebAttributionParams(params);
+  }
   return `/auth/login?${params.toString()}`;
 }
 

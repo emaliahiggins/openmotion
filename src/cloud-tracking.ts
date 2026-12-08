@@ -16,6 +16,11 @@ import { createTracker, deviceContext, slug, uuid, validProperties } from '../tr
 import { mcpToolNames, omEvents, studioEvents } from '../tracking/events.ts';
 import { identifyHost, type HostContext } from '../tracking/host.ts';
 import { createPosthogSender, type PosthogEventIdentity } from '../tracking/node.ts';
+import {
+  sanitizeBrowserAttribution,
+  sanitizeReferringDomain,
+  type BrowserAttribution,
+} from '../tracking/attribution.ts';
 import { type WebLoginStage, type renderFailureReasons, verificationCheckNames, type VerificationCheckName, type VerifyFailureReason, exportFailureCodes, exportFailureStages, toolFailureFields, toolInputFields } from '../tracking/tool-fields.ts';
 
 export { CLOUD_ALLOWED_STUDIO_EVENTS, CLOUD_BLOCKED_SURFACE_AREAS, isCloudFullTrackingEnabled };
@@ -48,6 +53,8 @@ export interface BrowserBatchActor {
   readonly platform?: string | null;
   readonly os?: string | null;
   readonly locale?: string | null;
+  readonly attribution?: unknown;
+  readonly siteHost?: string | null;
 }
 
 const LOCALE_HEADER_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
@@ -664,7 +671,7 @@ export function createCloudTracking(
       if (!studioTracker || !isPosthogActive()) return 0;
       const payloadObj =
         payload && typeof payload === 'object' && !Array.isArray(payload)
-          ? (payload as { events?: unknown; device_id?: unknown })
+          ? (payload as { events?: unknown; device_id?: unknown; attribution?: unknown })
           : null;
       const items = Array.isArray(payload)
         ? payload
@@ -680,8 +687,13 @@ export function createCloudTracking(
         typeof actor?.locale === 'string' && LOCALE_HEADER_PATTERN.test(actor.locale.trim())
           ? actor.locale.trim()
           : undefined;
+      const safeSiteHost = sanitizeReferringDomain(actor?.siteHost);
+      const safeAttribution: BrowserAttribution | undefined = sanitizeBrowserAttribution(
+        actor?.attribution ?? payloadObj?.attribution,
+        safeSiteHost,
+      );
       const identityOverride: PosthogEventIdentity | null =
-        safeUserId || safeDeviceId || safePlatform || safeOs || safeLocale
+        safeUserId || safeDeviceId || safePlatform || safeOs || safeLocale || safeAttribution || safeSiteHost
           ? {
               ...(safeUserId || safeDeviceId ? { distinct_id: safeUserId ?? safeDeviceId } : {}),
               ...(safeDeviceId ? { device_id: safeDeviceId, device_id_source: 'browser' as const } : {}),
@@ -689,6 +701,8 @@ export function createCloudTracking(
               ...(safePlatform ? { platform: safePlatform } : {}),
               ...(safeOs ? { os: safeOs } : {}),
               ...(safeLocale ? { locale: safeLocale } : {}),
+              ...(safeAttribution ? { attribution: safeAttribution } : {}),
+              ...(safeSiteHost ? { site_host: safeSiteHost } : {}),
             }
           : null;
 

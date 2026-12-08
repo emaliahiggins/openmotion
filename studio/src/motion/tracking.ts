@@ -14,6 +14,10 @@ import {
   resetBrowserTrackingDeviceIdForTests,
 } from './trackingDeviceId.ts';
 import {
+  captureWebAttributionFromWindow,
+  getWebAttribution,
+} from './webAttribution.ts';
+import {
   captureTracertEvent,
   configureTracert,
   flushTracert,
@@ -66,6 +70,7 @@ const tracking =
         enabled: false,
         isEnabled: () => !isDoNotTrackEnabled(),
         getDeviceId: () => getBrowserTrackingDeviceId(),
+        getAttribution: () => getWebAttribution(),
       })
     : createNoopBrowserTracker();
 
@@ -108,6 +113,7 @@ function retryDelay(ms: number, signal: AbortSignal) {
 }
 
 export function initializeTracking() {
+  if (typeof window !== 'undefined') captureWebAttributionFromWindow();
   if (configuration === 'disabled' || configuration === 'ready' || isDoNotTrackEnabled()) return Promise.resolve();
   if (hydrateInjectedConfigIfPresent()) return Promise.resolve();
   if (initialization) return initialization;

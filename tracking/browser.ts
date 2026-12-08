@@ -1,5 +1,6 @@
 import { createTracker } from './core.ts';
 import type { Registry } from './core.ts';
+import type { BrowserAttribution } from './attribution.ts';
 export function createBrowserTracking<const R extends Registry>(options: {
   endpoint: string;
   registry: R;
@@ -7,6 +8,7 @@ export function createBrowserTracking<const R extends Registry>(options: {
   flushIntervalMs?: number;
   isEnabled?: () => boolean;
   getDeviceId?: () => string | null | undefined;
+  getAttribution?: () => BrowserAttribution | null | undefined;
 }) {
   const endpoint = new URL(options.endpoint, window.location.href);
   if (endpoint.origin !== window.location.origin || endpoint.username || endpoint.password) throw new Error('SAME_ORIGIN_REQUIRED');
@@ -17,8 +19,13 @@ export function createBrowserTracking<const R extends Registry>(options: {
     try {
       const rawDeviceId = options.getDeviceId?.();
       const deviceId = typeof rawDeviceId === 'string' && rawDeviceId.trim() ? rawDeviceId.trim() : undefined;
+      const rawAttribution = options.getAttribution?.();
+      const attribution = rawAttribution && Object.keys(rawAttribution).length > 0 ? rawAttribution : undefined;
+      const bodyPayload: Record<string, unknown> = { events };
+      if (deviceId) bodyPayload.device_id = deviceId;
+      if (attribution) bodyPayload.attribution = attribution;
       const response = await fetch(endpoint, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(deviceId ? { events, device_id: deviceId } : { events }), keepalive: true, signal: AbortSignal.any([signal, AbortSignal.timeout(1000)]) });
+        body: JSON.stringify(bodyPayload), keepalive: true, signal: AbortSignal.any([signal, AbortSignal.timeout(1000)]) });
       if (signal.aborted) return 'drop';
       if (!response.ok) return response.status >= 500 || response.status === 429 ? 'retry' : 'drop';
       const receipt = await response.json() as { enabled?: boolean };

@@ -52,6 +52,84 @@
       const chromeColor = document.querySelector('meta[name="theme-color"]');
       if (chromeColor) chromeColor.content = chromeColor.dataset[theme];
     </script>
+    <script>
+      // First-touch attribution bootstrap (aligned with od-site-attribution: 21 keys, 512/256/150 limits).
+      // Captures URL UTM/ClickIDs + external document.referrer + landing_path before SPA routing mutates URL.
+      (function () {
+        try {
+          var KEYS = [
+            "utm_source","utm_medium","utm_campaign","utm_term","utm_content","utm_id",
+            "gclid","gbraid","wbraid","dclid","gad_source","gad_campaignid",
+            "gads_adgroup_id","gads_creative_id","gads_keyword",
+            "msclkid","fbclid","ttclid","twclid","li_fat_id","_gl"
+          ];
+          var maxLen = function (k) {
+            if (k === "gclid" || k === "gbraid" || k === "wbraid" || k === "_gl") return 512;
+            if (k === "twclid" || k === "fbclid" || k === "ttclid" || k === "msclkid" || k === "dclid" || k === "li_fat_id") return 256;
+            return 150;
+          };
+          var clean = function (k, v) {
+            if (typeof v !== "string") return "";
+            var s = v.trim();
+            return s && s.length <= maxLen(k) && !/[\x00-\x1f\x7f]/.test(s) ? s : "";
+          };
+          var q = new URLSearchParams(location.search);
+          var attr = {};
+          var hasExt = false;
+          for (var i = 0; i < KEYS.length; i++) {
+            var k = KEYS[i];
+            var v = clean(k, q.get(k));
+            if (v) { attr[k] = v; hasExt = true; }
+          }
+          if (document.referrer) {
+            try {
+              var rh = new URL(document.referrer).hostname.toLowerCase();
+              if (rh && rh.length <= 150 && rh !== location.hostname.toLowerCase() && rh.indexOf(".") > 0) {
+                attr.referring_domain = rh;
+                hasExt = true;
+              }
+            } catch (e) {}
+          }
+          if (!hasExt) return;
+          var lp = (location.pathname || "/").slice(0, 150);
+          if (lp.charAt(0) === "/") attr.landing_path = lp;
+          var prev = {};
+          try {
+            var raw = localStorage.getItem("om_web_attribution_persist_v1");
+            if (raw) {
+              var p = JSON.parse(raw);
+              if (p && (!p.expiresAt || p.expiresAt > Date.now()) && p.data && typeof p.data === "object") prev = p.data;
+            }
+          } catch (e) {}
+          var merged = Object.assign({}, prev, attr);
+          try { sessionStorage.setItem("om_web_attribution_v1", JSON.stringify(merged)); } catch (e) {}
+          try { localStorage.setItem("om_web_attribution_persist_v1", JSON.stringify({ expiresAt: Date.now() + 2592000000, data: merged })); } catch (e) {}
+          if (!/(?:^|;\s*)od_attr=/.test(document.cookie || "")) {
+            var compact = {};
+            if (merged.utm_source) compact.s = merged.utm_source;
+            if (merged.utm_medium) compact.m = merged.utm_medium;
+            if (merged.utm_campaign) compact.c = merged.utm_campaign;
+            if (merged.utm_content) compact.ct = merged.utm_content;
+            if (merged.utm_term) compact.tm = merged.utm_term;
+            if (merged.landing_path) compact.lp = merged.landing_path;
+            if (merged.referring_domain) compact.ref = merged.referring_domain;
+            for (var j = 0; j < KEYS.length; j++) {
+              var kj = KEYS[j];
+              if (kj !== "utm_source" && kj !== "utm_medium" && kj !== "utm_campaign" && kj !== "utm_content" && kj !== "utm_term" && merged[kj]) {
+                compact[kj] = merged[kj];
+              }
+            }
+            var enc = encodeURIComponent(JSON.stringify(compact));
+            if (enc.length <= 3600) {
+              var h = location.hostname.toLowerCase();
+              var dom = (h === "open-design.ai" || h.slice(-15) === ".open-design.ai") ? "; Domain=.open-design.ai" : "";
+              var sec = location.protocol === "https:" ? "; Secure" : "";
+              document.cookie = "od_attr=" + enc + "; Path=/; Max-Age=2592000; SameSite=Lax" + dom + sec;
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="stylesheet" href="/design-system/tokens.css" />
     <link rel="stylesheet" href="/design-system/fonts.css" />
     <link rel="stylesheet" href="/design-system/loading.css" />
