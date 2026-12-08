@@ -164,7 +164,7 @@ export function captureWebAttributionFromWindow(searchOverride?: string): Browse
     '';
   const liveReferrer = rawReferrer ? sanitizeReferringDomain(rawReferrer, ownHost) : undefined;
   const currentPath = sanitizeLandingPath(
-    (Object.keys(fromInitialUrl).length > 0 && initialLanding?.pathname) || window.location.pathname || '/',
+    initialLanding?.pathname || window.location.pathname || '/',
   );
 
   const merged: BrowserAttribution = {

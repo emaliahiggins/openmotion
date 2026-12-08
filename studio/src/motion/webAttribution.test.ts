@@ -104,6 +104,21 @@ describe('webAttribution (apps.open-design.ai 21-param first-touch capture)', ()
     expect(window.__OM_INITIAL_LANDING__).toBeUndefined();
   });
 
+  it('preserves pre-hydration landing_path for referrer-only visits when SPA mutates pathname before capture', () => {
+    window.__OM_INITIAL_LANDING__ = {
+      search: '',
+      pathname: '/templates/cinematic-intro',
+      referrer: 'https://www.google.com/search?q=open+design',
+    };
+    // Simulate SPA redirecting to /explore before tracking initializes
+    window.history.replaceState({}, '', '/explore');
+
+    const attr = captureWebAttributionFromWindow();
+    expect(attr.referring_domain).toBe('www.google.com');
+    expect(attr.landing_path).toBe('/templates/cinematic-intro');
+    expect(window.__OM_INITIAL_LANDING__).toBeUndefined();
+  });
+
   it('preserves the original 30-day expiresAt without extending it on repeated reads', () => {
     const originalExpiresAt = Date.now() + 5 * 24 * 60 * 60 * 1000;
     window.localStorage.setItem(
