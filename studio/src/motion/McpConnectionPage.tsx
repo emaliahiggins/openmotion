@@ -64,12 +64,8 @@ import { readMcpGalleryPosition } from "./mcpGallery";
 import { mcpAdvantagePillars, mcpQuickFaq, type McpCaseTarget } from "./mcpShowcaseData";
 import * as tracking from "./pageTracking";
 import { useArrival } from "./pageViews";
-import {
-  localizedSkillPrompt,
-  motionSkills,
-  skillShotPrompt,
-  studioSkillDefaults,
-} from "./skillCatalog";
+import { motionSkills } from "./skillCatalog";
+import { skillPrompt, skillShotPrompt, studioSkillDefaults } from "./skillInstructions";
 import { useIntegrationInfo } from "./useIntegrationInfo";
 import "./McpConnectionPage.css";
 const DSH_PLUGIN_URL = "https://github.com/nexu-io/openmotion/tree/main/integrations/dsh";
@@ -323,13 +319,13 @@ export function McpConnectionPage({
     if (studio) {
       const skill = motionSkills.find((entryItem) => entryItem.id === studio.techniques[0])!;
       instruction =
-        localizedSkillPrompt(
+        skillPrompt(
           skill,
           studioSkillDefaults(studio.id),
           locale,
           setupGuideUrl(info),
-          t,
           Boolean(httpTransport),
+          t,
         ) +
         "\n\n" +
         t(item.prompt);

@@ -26,7 +26,7 @@ import { mediaEditorDestination, motionStudio, type StudioDestination } from "..
 import type { McpClient } from "../mcpClients";
 import type { McpEntry } from "../pageTracking";
 import { SettingsSurfaceBoundary } from "../navigation/SettingsSurfaceBoundary";
-import type { SkillParameters } from "../skillCatalog";
+import type { SkillParameters } from "../skillInstructions";
 import type { SoundTabId } from "../soundTabs";
 import { reportBlackFridayEntry } from "../templateLibraryTracking";
 import { WorkspaceBreadcrumb } from "../navigation/WorkspaceBreadcrumb";

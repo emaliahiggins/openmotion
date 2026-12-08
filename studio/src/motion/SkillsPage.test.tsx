@@ -4,7 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SkillsPage, skillSubmissionUrl } from "./SkillsPage";
 import { SkillMedia } from "./SkillMedia";
-import { motionSkills, skillPrompt, skillShortcut, studioSkillDefaults } from "./skillCatalog";
+import { motionSkills } from "./skillCatalog";
+import { skillPrompt, skillShortcut, studioSkillDefaults } from "./skillInstructions";
+import { skillTechnique, skillTechniques } from "./skillTechniques";
 import { readWorkspacePage, workspacePageHref } from "./navigation/workspacePageRouting";
 import { findTechniqueStudio } from "../../../shared/studio-catalog";
 import { isWorkspaceSettingsPage } from "../../../shared/workspace-url";
@@ -46,6 +48,8 @@ it("lists every curated skill with its upstream repository", () => {
   act(() => root.render(<Host />));
   expect(container.querySelectorAll(".om-skill-gallery-card")).toHaveLength(motionSkills.length);
   expect(motionSkills).toHaveLength(130);
+  expect(motionSkills.filter(({ id }) => !skillTechnique(id))).toEqual([]);
+  expect(Object.keys(skillTechniques).sort()).toEqual(motionSkills.map(({ id }) => id).sort());
   expect(motionSkills[0].id).toBe("motionmaxxing");
   expect(motionSkills[1].id).toBe("openmotion-growth-teardown");
   expect(motionSkills[2].id).toBe("openmotion-design-styles");
@@ -249,6 +253,29 @@ it("localizes the instruction and keeps the user brief", () => {
     "使用说明：请使用 OpenMotion 插件。如未安装，请按 https://example.test/install.md 安装并接入后继续。",
   );
   expect(text).not.toContain("风格");
+});
+
+it("translates skill fields and technique text in a cloud instruction", () => {
+  const skill = motionSkills.find(({ id }) => id === "openmotion-growth-teardown")!;
+  const translate = vi.fn((key: string) => `translated:${key}`);
+  const text = skillPrompt(
+    skill,
+    studioSkillDefaults(),
+    "zh-CN",
+    "https://example.test/connect.md",
+    true,
+    translate,
+  );
+  expect(translate).toHaveBeenCalledWith(skill.output);
+  expect(translate).toHaveBeenCalledWith(skill.example);
+  expect(translate).toHaveBeenCalledWith(skillTechnique(skill.id));
+  expect(text).toContain("请使用 OpenMotion 云端 MCP");
+  expect(text).toContain("https://example.test/connect.md");
+  expect(text).toContain(`交付：translated:${skill.output}`);
+  expect(text).toContain(`内容：translated:${skill.example}`);
+  expect(text).toContain(`借鉴的技巧：translated:${skillTechnique(skill.id)}`);
+  expect(text).toContain("openmotion_get_skill");
+  expect(text).not.toContain("localSource");
 });
 
 it("routes the skills page and selected skill through semantic paths while keeping legacy queries compatible", () => {

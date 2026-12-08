@@ -9,18 +9,20 @@ import { RemixIcon } from "../icons/RemixIcons";
 import { useToast } from "../hooks/useToast";
 import { StudioToastViewport } from "../components/StudioToastViewport";
 import {
+  motionSkills,
+  skillCategories,
+  type MotionSkill,
+  type SkillCategory,
+} from "./skillCatalog";
+import {
   studioSkillDefaults,
-  localizedSkillPrompt,
+  skillPrompt,
   skillShotPrompt,
   aspectRatios,
   durations,
-  motionSkills,
-  skillCategories,
   skillShortcut,
-  type MotionSkill,
-  type SkillCategory,
   type SkillParameters,
-} from "./skillCatalog";
+} from "./skillInstructions";
 import type { AssetDraft } from "./AssetComposer";
 import {
   mediaEditorDestination,
@@ -264,9 +266,7 @@ export function SkillsPage({
     tracking.reportSkillCategory(value, matching(value, query).length);
   };
   // The instruction follows the interface language, including the example brief and borrowed technique.
-  const prompt = selected
-    ? localizedSkillPrompt(selected, parameters, locale, installUrl, t, cloudMcp)
-    : "";
+  const prompt = selected ? skillPrompt(selected, parameters, locale, installUrl, cloudMcp, t) : "";
   const shortcut = selected
     ? skillShortcut(
         { ...selected, title: displayName(selected), example: t(selected.example) },
