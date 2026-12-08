@@ -19,6 +19,7 @@ it('keeps the project token out of browser packets and sends only explicitly inv
   await tracking.initializeTracking();
   expect(requests).toHaveLength(1);
   document.body.click(); await tracking.flushMotionTracking(); expect(requests).toHaveLength(1);
+  expect(await tracking.trackMotion('desktop_launch_result', { shell_version: '0.2.2-test.17', release_channel: 'test', outcome: 'ok', duration_ms: 0 })).toBe('invalid');
   expect(await tracking.trackMotion('ui_click', click)).toBe('queued');
   expect(tracking.getMotionTrackingStatus()).toEqual({ configuration: 'ready', enabled: true, pending: 1, retryAfterMs: 0 });
   await tracking.flushMotionTracking();

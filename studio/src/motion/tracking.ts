@@ -214,6 +214,8 @@ export function initializeTracking(): Promise<void> {
 }
 
 export async function trackMotion<E extends StudioEvent>(event: E, properties: EventFields<typeof studioEvents[E]>) {
+  // The privileged native relay owns these records and their stable IDs.
+  if (isDesktopAnalyticsEvent(event)) return 'invalid' as const;
   await initializeTracking();
   if (configuration === 'unavailable' && !isDoNotTrackEnabled()) return 'config_unavailable' as const;
   if (isBrowserTrackingSuppressed()) return 'disabled' as const;

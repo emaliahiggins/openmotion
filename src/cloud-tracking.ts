@@ -718,8 +718,9 @@ export function createCloudTracking(
         const record = raw as { entrypoint?: unknown; event_id?: unknown; event?: unknown };
         if (record.entrypoint !== 'studio') continue;
         const native = typeof record.event === 'string' && isDesktopAnalyticsEvent(record.event);
-        if (native && !desktop) continue;
-        if (!isCloudBrowserEventAllowed(raw, env)) continue;
+        // Native packets have their own closed registry and desktop-only admission.
+        // Keep the ordinary Studio/Tracert allowlist and its volume budget unchanged.
+        if (native ? !desktop : !isCloudBrowserEventAllowed(raw, env)) continue;
         const status = studioTracker.ingest(raw);
         if (native && (status === 'queued' || status === 'duplicate') && typeof record.event_id === 'string') {
           nativeAcceptedIds?.push(record.event_id);

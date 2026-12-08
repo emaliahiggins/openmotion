@@ -90,6 +90,8 @@ Native lifecycle packets use the explicit registry in `desktop-events.ts`:
 - `desktop_crash_event`: a renderer/child/uncaught crash observation or an
   unclean prior session, deferred until the next launch.
 
+The three native names have desktop-only admission, separate from the ordinary
+Studio event allowlist and its existing volume budget.
 The main process holds a bounded, origin-scoped outbox with stable event IDs.
 Only the authorized top-level Studio bridge may read and acknowledge packets;
 the renderer forwards them using the existing rate-limited, same-origin
