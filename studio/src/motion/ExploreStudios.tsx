@@ -961,7 +961,7 @@ function ExploreCollection({
     showShelves,
     active && filtersRequested,
     templates,
-    templatePreviewLimit,
+    { limit: templatePreviewLimit, active, filters },
   );
   const shelfItems = shelf.items;
   const facet = collectionFacet(shelf.collection);

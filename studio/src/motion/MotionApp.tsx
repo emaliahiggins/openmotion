@@ -25,6 +25,7 @@ import { StudioRouterProvider } from "./router/createAppRouter";
 import { readWorkspacePage } from "./navigation/workspacePageRouting";
 import type { MotionAuthFailure } from "./sessionIntents";
 
+import { editorTargetMatches } from "./shell/viewProbe";
 import { MotionEditorEntry, type MotionRouteError } from "./MotionEditorEntry";
 
 const noPendingSaves = async () => {};
@@ -228,6 +229,13 @@ function MotionAppContent({ mounted }: { mounted: boolean }) {
     [workspacePathname, writeWorkspaceHistory],
   );
   const shellLoading = !ready && !routeError && !libraryOnly && !settingsPage;
+  const committedProject = requestedProject(routerLocation.search, routerLocation.hash, pathname);
+  const committedSession = new URLSearchParams(routerLocation.search).get("session");
+  const editorCurrent = editorTargetMatches(
+    { projectId: committedProject, sessionId: committedSession },
+    route,
+    ready,
+  );
   return (
     <WorkspaceFrame
       mounted={mounted}
@@ -242,6 +250,8 @@ function MotionAppContent({ mounted }: { mounted: boolean }) {
     >
       <MotionEditorEntry
         requestedProjectId={projectId}
+        current={editorCurrent}
+        onOpenActiveProject={() => onNavigate("/editor")}
         ready={ready}
         previewScope={previewScope}
         routeError={routeError}

@@ -80,7 +80,6 @@ export function BrandKitPage({
     [revision, setRevision] = useState(0),
     [query, setQuery] = useState(""),
     [busy, setBusy] = useState(false);
-  useMotionViewProbe("settings", Boolean(kits || error || deferred), { section: "brand-kit" });
   const collectionRoute =
     selectedId === null || selectedId === "official"
       ? "official"
@@ -92,6 +91,12 @@ export function BrandKitPage({
     detailId ? "mine" : "official",
   );
   const collection = collectionRoute ?? detailCollection;
+  useMotionViewProbe(
+    "settings",
+    previewsEnabled && collection !== "official" && Boolean(kits || error || deferred),
+    { section: "brand-kit" },
+    { brandKit: selectedId },
+  );
   const [sort, setSort] = useState("newest");
   const detailReturnFocus = useRef<HTMLElement | null>(null);
   const pendingExtraction = useRef<{ url: string; requestId: string } | null>(null);
@@ -518,6 +523,7 @@ export function BrandKitPage({
                 onCreate={openCreate}
                 busy={busy}
                 previewsEnabled={previewsEnabled && !detailId}
+                probeSelection={selectedId}
                 query={query}
                 onQueryChange={setQuery}
               />

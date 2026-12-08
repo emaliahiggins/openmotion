@@ -22,6 +22,8 @@ export type MotionRouteError =
 
 export function MotionEditorEntry({
   requestedProjectId,
+  current = true,
+  onOpenActiveProject,
   ready,
   previewScope,
   routeError,
@@ -31,6 +33,8 @@ export function MotionEditorEntry({
   retry,
 }: {
   requestedProjectId?: string | null;
+  current?: boolean;
+  onOpenActiveProject?: () => void;
   ready: WorkspaceRoute | null;
   previewScope: PreparedPreviewLease | undefined;
   routeError: MotionRouteError | null;
@@ -47,6 +51,7 @@ export function MotionEditorEntry({
         suppressed={Boolean(routeError) || libraryOnly || settingsPage}
         targetProjectId={ready?.artifact?.projectId ?? null}
         settledView={
+          current &&
           !settingsPage &&
           !libraryOnly &&
           (ready || routeError) && (
@@ -79,7 +84,21 @@ export function MotionEditorEntry({
               <Button variant="ghost" className="om-button h-auto" data-primary onClick={retry}>
                 {t("Retry")}
               </Button>
-              <Link className="om-button" to="/editor">
+              <Link
+                className="om-button"
+                to="/editor"
+                onClick={(event) => {
+                  if (
+                    event.button === 0 &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey &&
+                    !event.altKey &&
+                    !event.defaultPrevented
+                  )
+                    onOpenActiveProject?.();
+                }}
+              >
                 {t("Open active project")}
               </Link>
             </RecoveryScreen>
