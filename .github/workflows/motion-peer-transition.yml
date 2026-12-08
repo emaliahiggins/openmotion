@@ -156,7 +156,8 @@ jobs:
           OD_SMOKE_REGISTRY_PATH: .compose/remote-registry.json
           OD_SMOKE_SHELL_DIR: .compose/remote-shell
         run: |
-          pnpm e2e:motion import-map.spec.ts editor-export.spec.ts startup-header.spec.ts black-friday-pricing.spec.ts --grep 'loads Motion from the document import map|redirects from the shell home|redirects the old editor link|unmounts Motion cleanly|uses the signed-in shell account|Black Friday'
+          # The isolated-styles test requires B4's Lightning CSS rewrite; the independent fixture checks its own mount.
+          pnpm e2e:motion import-map.spec.ts editor-export.spec.ts startup-header.spec.ts black-friday-pricing.spec.ts --grep 'loads Motion from the document import map|redirects the old editor link|unmounts Motion cleanly|uses the signed-in shell account|Black Friday'
           fixture=e2e/motion-smoke/motion-peer-release.spec.ts
           test ! -e "$fixture"
           cp .compose/motion-peer-release.spec.ts "$fixture"

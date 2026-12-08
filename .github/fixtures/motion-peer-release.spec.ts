@@ -6,8 +6,11 @@ test("shares release mismatch observation with the shell after independent Motio
   const after = `sha256:${"b".repeat(64)}`;
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/motion/explore");
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/motion\/explore$/);
+  await expect(page.locator('[data-od-product="motion"]')).toHaveCount(1);
   await expect(page.locator(".om-app-header")).toBeVisible();
+  await expect(page.locator("script[type=importmap]")).toHaveCount(1);
   await expect(page.locator('meta[name="od-release"]')).toHaveAttribute("content", before);
   await markPage(page);
 
