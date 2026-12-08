@@ -1,4 +1,6 @@
 import { useSessionClient } from "./sessionSdk";
+import { preloadStudioEditor } from "./editorPreload";
+import { useStudioHost } from "./StudioHost";
 import { motionLocalStorage, motionSessionStorage } from "./storage";
 import { HOME_DRAFT_STORAGE_KEY, sessionErrorKey } from "./storageKeys";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -138,6 +140,7 @@ export function useWorkspace(
   },
 ) {
   const nav = useWorkspaceHistory();
+  const host = useStudioHost();
   const navigateWithinWorkspace = useCallback<Navigate>(
     (url, replace) => navigateWorkspace(nav, url, replace),
     [nav],
@@ -500,12 +503,14 @@ export function useWorkspace(
         }
         // A supporting cloud server checks the source and activates the target in one request.
         if (route.existing && onNavigate && hasCloudShellSignal("editorOpen")) {
-          const opened = await request<OpenedPreview>(path + "?view=editor", {
+          const opening = request<OpenedPreview>(path + "?view=editor", {
             method: "POST",
             suppressAuthRecovery: true,
             ...jsonBody(options ?? {}),
           });
           const target = route.existing;
+          if (target.projectId) preloadStudioEditor(host);
+          const opened = await opening;
           if (
             (target.projectId && target.projectId !== opened.projectId) ||
             (target.sessionId && target.sessionId !== opened.sessionId)
@@ -573,7 +578,7 @@ export function useWorkspace(
         setBusy(false);
       }
     },
-    [waitForSaves, effectiveProjectId, request, navigate, onNavigate],
+    [waitForSaves, effectiveProjectId, request, navigate, onNavigate, host],
   );
   const open = useCallback(
     (kind: "templates" | "projects", id: string) =>

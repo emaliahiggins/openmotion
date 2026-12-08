@@ -10,6 +10,10 @@ import { notifyProjectActivity } from "./workspaceRefresh";
 import { I18nProvider, useI18n } from "../legacy-shell/i18n/I18n";
 import { languages, translate } from "./i18n/messages";
 import { connectMotionSession } from "./sessionSdk";
+import { preloadMotionProjectEditor } from "./MotionProjectEditor";
+import { declareCloudDisklessMode } from "./runtime/cloudRuntime";
+
+vi.mock("./MotionProjectEditor", () => ({ preloadMotionProjectEditor: vi.fn() }));
 
 const first = "11111111-1111-1111-1111-111111111111";
 const second = "22222222-2222-2222-2222-222222222222";
@@ -78,6 +82,40 @@ async function mount(
   await act(async () => root.render(<Harness />));
 }
 const writes = () => fetcher.mock.calls.filter((call) => call[1]?.method === "POST");
+
+it("warms editor modules during explicit project activation without authorizing navigation", async () => {
+  const restoreMode = declareCloudDisklessMode(true);
+  const preload = vi.mocked(preloadMotionProjectEditor);
+  preload.mockClear();
+  try {
+    await mount(async () => {}, undefined, undefined, navigate);
+    expect(preload).not.toHaveBeenCalled();
+    let refuse!: (response: Response) => void;
+    fetcher.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          refuse = resolve;
+        }),
+    );
+    let opening!: Promise<boolean>;
+    await act(async () => {
+      opening = workspace.open("projects", second);
+    });
+    expect(writes()).toHaveLength(1);
+    expect(preload).toHaveBeenCalledOnce();
+    expect(fetcher.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      preload.mock.invocationCallOrder[0]!,
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    await act(async () => {
+      refuse(Response.json({ error: "Forbidden" }, { status: 403 }));
+      expect(await opening).toBe(false);
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  } finally {
+    restoreMode();
+  }
+});
 
 it("saves the pending intent before reporting a write's 401 exactly once", async ({
   onTestFinished,
