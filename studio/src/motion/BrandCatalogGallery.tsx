@@ -1,3 +1,4 @@
+import { useMotionViewProbe } from "./shell/viewProbe";
 import { Button } from "open-design-ui/button";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useI18n } from "@/shell/i18n";
@@ -60,6 +61,7 @@ export const BrandCatalogGallery = memo(function BrandCatalogGallery({
   scrollRoot,
   query,
   onQueryChange,
+  probeSelection,
 }: {
   onImport: (id: string, visible: string[], trigger?: HTMLElement) => Promise<void>;
   onCreate: () => void;
@@ -68,11 +70,20 @@ export const BrandCatalogGallery = memo(function BrandCatalogGallery({
   scrollRoot: RefObject<HTMLElement | null>;
   query: string;
   onQueryChange: (value: string) => void;
+  probeSelection?: string | null;
 }) {
   const { t } = useI18n();
   const [catalog, setCatalog] = useState<BrandCatalog>(),
     [error, setError] = useState(false),
     [revision, setRevision] = useState(0);
+  useMotionViewProbe(
+    "settings",
+    previewsEnabled &&
+      (probeSelection === null || probeSelection === "official") &&
+      Boolean(catalog || error),
+    { section: "brand-kit" },
+    { brandKit: probeSelection },
+  );
   const [filters, setFilters] = useState<GalleryFilters>({}),
     [draft, setDraft] = useState<GalleryFilters>({});
   const [open, setOpen] = useState(false),

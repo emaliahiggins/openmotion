@@ -1,3 +1,5 @@
+import { useOptionalWorkspaceChrome } from "./runtime/WorkspaceChromeContext";
+import { useMotionViewProbe } from "./shell/viewProbe";
 import { useShellChrome } from "./shell/chromeActions";
 import type { PreparedPreviewLease } from "../player/lib/previewLease";
 import { EditorOpeningHeadContext, InitialPreviewLeaseContext } from "./StudioHost";
@@ -19,6 +21,9 @@ export type MotionRouteError =
   | { kind: "forbidden" | "generic"; message: string };
 
 export function MotionEditorEntry({
+  requestedProjectId,
+  current = true,
+  onOpenActiveProject,
   ready,
   previewScope,
   routeError,
@@ -27,6 +32,9 @@ export function MotionEditorEntry({
   settingsPage,
   retry,
 }: {
+  requestedProjectId?: string | null;
+  current?: boolean;
+  onOpenActiveProject?: () => void;
   ready: WorkspaceRoute | null;
   previewScope: PreparedPreviewLease | undefined;
   routeError: MotionRouteError | null;
@@ -42,6 +50,17 @@ export function MotionEditorEntry({
         shellLoading={shellLoading}
         suppressed={Boolean(routeError) || libraryOnly || settingsPage}
         targetProjectId={ready?.artifact?.projectId ?? null}
+        settledView={
+          current &&
+          !settingsPage &&
+          !libraryOnly &&
+          (ready || routeError) && (
+            <EditorView
+              projectId={ready?.artifact?.projectId ?? requestedProjectId}
+              error={routeError?.kind}
+            />
+          )
+        }
       >
         {routeError?.kind === "auth_required" ? (
           <ProjectAuthRequiredScreen sessionExpired={routeError.sessionExpired} />
@@ -65,7 +84,21 @@ export function MotionEditorEntry({
               <Button variant="ghost" className="om-button h-auto" data-primary onClick={retry}>
                 {t("Retry")}
               </Button>
-              <Link className="om-button" to="/editor">
+              <Link
+                className="om-button"
+                to="/editor"
+                onClick={(event) => {
+                  if (
+                    event.button === 0 &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey &&
+                    !event.altKey &&
+                    !event.defaultPrevented
+                  )
+                    onOpenActiveProject?.();
+                }}
+              >
                 {t("Open active project")}
               </Link>
             </RecoveryScreen>
@@ -89,6 +122,15 @@ export function MotionEditorEntry({
       </EditorOpeningGateHost>
     </div>
   );
+}
+
+function EditorView({ projectId, error }: { projectId?: string | null; error?: string }) {
+  const hidden = useOptionalWorkspaceChrome()?.settingsOpen;
+  useMotionViewProbe(error ? "editor-error" : "editor", !hidden, {
+    ...(projectId ? { projectId } : {}),
+    ...(error ? { kind: error } : {}),
+  });
+  return null;
 }
 
 function ProjectAuthRequiredScreen({ sessionExpired }: { sessionExpired: boolean }) {

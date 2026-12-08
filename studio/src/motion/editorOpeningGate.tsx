@@ -161,11 +161,13 @@ export function EditorOpeningGateHost({
   shellLoading,
   suppressed,
   targetProjectId,
+  settledView,
   children,
 }: {
   shellLoading: boolean;
   suppressed: boolean;
   targetProjectId: string | null;
+  settledView?: ReactNode;
   children: ReactNode;
 }) {
   const [suspenseCount, setSuspenseCount] = useState(0);
@@ -232,6 +234,7 @@ export function EditorOpeningGateHost({
   return (
     <EditorOpeningGateContext.Provider value={controller}>
       {children}
+      {!visible && settledView}
       <UnifiedEditorOpeningCover
         visible={visible}
         onSkip={delegation?.onSkip}

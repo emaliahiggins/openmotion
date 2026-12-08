@@ -66,7 +66,7 @@ import * as tracking from "./pageTracking";
 import { useArrival } from "./pageViews";
 import { motionSkills } from "./skillCatalog";
 import { skillPrompt, skillShotPrompt, studioSkillDefaults } from "./skillInstructions";
-import { useIntegrationInfo } from "./useIntegrationInfo";
+import { useMcpPageIntegrationInfo } from "./McpConnectionPage.shellBridge";
 import "./McpConnectionPage.css";
 const DSH_PLUGIN_URL = "https://github.com/nexu-io/openmotion/tree/main/integrations/dsh";
 
@@ -96,7 +96,7 @@ export function McpConnectionPage({
   const { t, locale } = useI18n();
   const toast = useToast();
   const community = useCommunityLink();
-  const { info, failed, retry } = useIntegrationInfo();
+  const { info, failed, retry } = useMcpPageIntegrationInfo();
   const brandKitEnabled = useCloudFeatureEnabled("brandKit");
   const cloudHostedGames = useCloudFeatureEnabled("cloudHostedGames");
   const stage1Cloud = !cloudHostedGames;

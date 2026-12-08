@@ -1,3 +1,4 @@
+import { useMotionViewProbe } from "./shell/viewProbe";
 import { Button } from "open-design-ui/button";
 import { IconButton } from "open-design-ui/icon-button";
 import { brandCard } from "./brandKitClient";
@@ -90,6 +91,12 @@ export function BrandKitPage({
     detailId ? "mine" : "official",
   );
   const collection = collectionRoute ?? detailCollection;
+  useMotionViewProbe(
+    "settings",
+    previewsEnabled && collectionRoute !== "official" && Boolean(kits || error || deferred),
+    { section: "brand-kit" },
+    { brandKit: selectedId },
+  );
   const [sort, setSort] = useState("newest");
   const detailReturnFocus = useRef<HTMLElement | null>(null);
   const pendingExtraction = useRef<{ url: string; requestId: string } | null>(null);
@@ -516,6 +523,7 @@ export function BrandKitPage({
                 onCreate={openCreate}
                 busy={busy}
                 previewsEnabled={previewsEnabled && !detailId}
+                probeSelection={selectedId}
                 query={query}
                 onQueryChange={setQuery}
               />

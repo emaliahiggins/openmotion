@@ -1,3 +1,5 @@
+import type { ExploreFilters } from "./navigation/workspacePageRouting";
+import { useMotionViewProbe } from "./shell/viewProbe";
 import { Button } from "open-design-ui/button";
 import { blackFridayTemplates } from "../../../shared/black-friday-collection";
 import { groupBrandSeries, rankDiscoverySeries } from "./brandStoryData";
@@ -120,8 +122,17 @@ export function useExploreTemplateShelf(
   enabled: boolean,
   loadFilters: boolean,
   all: ReturnType<typeof useExploreTemplates>,
-  limit: number,
+  {
+    limit,
+    active,
+    filters,
+  }: {
+    limit: number;
+    active: boolean;
+    filters: ExploreFilters;
+  },
 ) {
+  useMotionViewProbe("explore", active && (Boolean(all.pages.length) || !all.loading), {}, filters);
   const collection = filter === "all" ? null : filter;
   const curated = useCoveredTemplates(locale, enabled && loadFilters);
   const filtered = useExploreTemplates(

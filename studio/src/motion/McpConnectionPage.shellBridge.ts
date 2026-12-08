@@ -1,3 +1,5 @@
+import { useMotionViewProbe } from "./shell/viewProbe";
+import { useIntegrationInfo } from "./useIntegrationInfo";
 import { openBillingUpgrade } from "./billingSdk";
 import { isDesktopApp } from "@/shell/host";
 import { requestSignIn, useStandaloneSession } from "./sessionSdk";
@@ -33,4 +35,12 @@ export function useMcpSignIn(
 
 export function readCurrentWorkspacePage(pathname = workspacePathname()) {
   return readWorkspacePage(location.search, location.hash, pathname);
+}
+
+export function useMcpPageIntegrationInfo() {
+  const integration = useIntegrationInfo();
+  useMotionViewProbe("settings", Boolean(integration.info || integration.failed), {
+    section: "mcp",
+  });
+  return integration;
 }
