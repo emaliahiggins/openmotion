@@ -193,13 +193,17 @@ describe("Studio entry shell dependency boundary", () => {
     for (const heavyModule of [
       "motion/skillInstructions.ts",
       "motion/skillTechniques.ts",
+      "motion/skill-prompts.json",
       "motion/mcpCapabilities.ts",
+      "motion/TemplateLibraryDialog.module.css",
       "motion/modelHubs.ts",
       "motion/gemini4Videos.ts",
       "motion/model-hubs/curatedCases.ts",
     ]) {
+      const fullPath = path.resolve(studioSrcDir, heavyModule);
+      expect(existsSync(fullPath), `guarded module must exist: ${heavyModule}`).toBe(true);
       expect(
-        graph.files.has(path.resolve(studioSrcDir, heavyModule)),
+        graph.files.has(fullPath),
         `ExploreStudios must not statically import ${heavyModule}`,
       ).toBe(false);
     }

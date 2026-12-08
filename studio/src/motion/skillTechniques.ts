@@ -1,4 +1,4 @@
-const skillTechniques: Partial<Record<string, string>> = {
+export const skillTechniques: Readonly<Partial<Record<string, string>>> = {
   motionmaxxing:
     "Run its anti-slop review: before building, check the plan against its “never ship” list (slide-style title-left/card-right layouts, color-block wipes between sections, near-black backgrounds with radial glow, badges and counters, invented numbers, web-footer endings). After rendering, sample frames and fix the three biggest failures, at most two passes. Report what you checked; never certify the film yourself.",
   "openmotion-growth-teardown":
