@@ -131,4 +131,11 @@ it("requires the committed editor target to match the requested or canonical res
   expect(editorTargetMatches({ projectId, sessionId: "next-session" }, first, null)).toBe(false);
   expect(editorTargetMatches({ projectId: null, sessionId: null }, first, null)).toBe(false);
   expect(editorTargetMatches(first, first, null)).toBe(true);
+  const resolved = {
+    sessionId: first.sessionId,
+    artifact: { id: "artifact", title: "Project", kind: "motion-project" as const, projectId },
+  };
+  const previouslyBare = { projectId, sessionId: null };
+  expect(editorTargetMatches(first, previouslyBare, resolved)).toBe(true);
+  expect(editorTargetMatches(previouslyBare, previouslyBare, resolved)).toBe(false);
 });

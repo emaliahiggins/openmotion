@@ -15,13 +15,13 @@ type EditorTarget = { projectId: string | null; sessionId: string | null };
 
 export function editorTargetMatches(
   target: EditorTarget,
-  requested: EditorTarget,
+  requested: EditorTarget & { opened?: WorkspaceRoute },
   ready: WorkspaceRoute | null,
 ) {
-  return (
-    (target.projectId === requested.projectId && target.sessionId === requested.sessionId) ||
-    (ready?.artifact?.projectId === target.projectId && ready?.sessionId === target.sessionId)
-  );
+  if (ready?.artifact && !requested.opened) {
+    return ready.artifact.projectId === target.projectId && ready.sessionId === target.sessionId;
+  }
+  return target.projectId === requested.projectId && target.sessionId === requested.sessionId;
 }
 
 type ProbeSdk = ShellSdk & { reportView?: (report: Report) => Promise<unknown> };
