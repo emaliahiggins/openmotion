@@ -93,12 +93,13 @@ describe('chunkReload', () => {
   it('lets an optional import surface its error without reloading the page', async () => {
     vi.useFakeTimers();
     const reload = vi.fn();
-    const dispose = bindVitePreloadErrorReload(window, { storage: null, reload });
+    const target = new EventTarget();
+    const dispose = bindVitePreloadErrorReload(target, { storage: null, reload });
     const error = new Error('Failed to fetch dynamically imported module');
     const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: error });
     try {
       await expect(importWithoutReload(async () => {
-        window.dispatchEvent(event);
+        target.dispatchEvent(event);
         throw error;
       })).rejects.toBe(error);
       await vi.runAllTimersAsync();

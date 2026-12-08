@@ -84,7 +84,9 @@ export async function importWithoutReload<T>(load: () => Promise<T>): Promise<T>
 export async function warmModule(load: () => Promise<unknown>): Promise<void> {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   if (connection?.saveData) return;
-  await importWithoutReload(load).catch(() => {});
+  await importWithoutReload(load).catch(() => {
+    // fail-open: A speculative download must leave the current editor open.
+  });
 }
 
 export function bindVitePreloadErrorReload(
