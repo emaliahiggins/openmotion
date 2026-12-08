@@ -48,7 +48,7 @@ import {
 } from './auth-handoff.ts';
 import { createElectronSafeSecretStore } from './safe-secret-store.ts';
 import { createDesktopSentryReporter, resolveDesktopSentryDsn } from './sentry.ts';
-import { classifyLoadFailure, createIncidentId, isRetainedDocumentLoadAbort, probeConnectivity } from './startup-health.ts';
+import { classifyLoadFailure, createIncidentId, createStudioLoadGeneration, isRetainedDocumentLoadAbort, probeConnectivity } from './startup-health.ts';
 import { createSessionTracker, hasCrashDumpSince } from './session-health.ts';
 import { DesktopTelemetryCollector } from './telemetry.ts';
 import {
@@ -440,6 +440,7 @@ const MAX_PENDING_MENU_ACTIONS = 32;
 let signedConfigRefreshTimer: ReturnType<typeof setInterval> | null = null;
 let windowStateSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let startupLoadWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+const studioLoadGeneration = createStudioLoadGeneration();
 let unresponsiveTimer: ReturnType<typeof setTimeout> | null = null;
 let unresponsiveDialogOpen = false;
 let lastNormalWindowBounds: { x: number; y: number; width: number; height: number } | null = null;
@@ -1586,6 +1587,8 @@ async function showRetryPage(info: {
 async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
+  const isCurrentGeneration = studioLoadGeneration.begin();
+  const isCurrentLoad = () => mainWindow === win && isCurrentGeneration();
   const previousUrl = win.webContents.getURL();
   const previousRendererReady = rendererReady;
   const previousAuthFallback = inWindowAuthFallbackActive;
@@ -1618,6 +1621,7 @@ async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
   });
 
   startupLoadWatchdogTimer = setTimeout(() => {
+    if (!isCurrentLoad()) return;
     startupLoadWatchdogTimer = null;
     if (shuttingDown || !mainWindow || mainWindow.isDestroyed() || showingRetryPage || rendererReady) {
       return;
@@ -1643,6 +1647,9 @@ async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
   try {
     await win.loadURL(targetUrl);
   } catch (error) {
+    // A superseded load may reject while the replacement still displays the
+    // old document. It must not stop the new watchdog or restore old state.
+    if (!isCurrentLoad()) return;
     clearStartupLoadWatchdog();
     // If shutting down, window was destroyed, or `did-fail-load` already transitioned to retry.html
     // (which aborts the superseded `loadURL` promise with ERR_ABORTED -3), exit cleanly.
@@ -1650,7 +1657,6 @@ async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
     if (
       isOdShellPrototypeActive() &&
-      mainWindow === win &&
       isRetainedDocumentLoadAbort({
         message,
         previousUrl,

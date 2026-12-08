@@ -95,3 +95,30 @@ test('canceled platform navigation retains a trusted document without entering r
     assert.equal(isRetainedDocumentLoadAbort({ ...options, previousUrl: url, currentUrl: url }), false);
   }
 });
+
+test('a superseded load cannot clear the active watchdog or restore the old readiness state', async () => {
+  const { createStudioLoadGeneration } = await import('../src/startup-health.ts');
+  const loads = createStudioLoadGeneration();
+  let rendererReady = true;
+  let authFallback = true;
+  let watchdog = 'old';
+  const previousReady = rendererReady;
+  const previousAuthFallback = authFallback;
+  const oldIsCurrent = loads.begin();
+  rendererReady = false;
+  authFallback = false;
+  watchdog = 'new';
+  const newIsCurrent = loads.begin();
+
+  // Both loading attempts can still report the same previous URL, but only
+  // the latest generation owns the shared readiness and watchdog state.
+  if (oldIsCurrent()) {
+    watchdog = null;
+    rendererReady = previousReady;
+    authFallback = previousAuthFallback;
+  }
+  assert.equal(watchdog, 'new');
+  assert.equal(rendererReady, false);
+  assert.equal(authFallback, false);
+  assert.equal(newIsCurrent(), true);
+});
