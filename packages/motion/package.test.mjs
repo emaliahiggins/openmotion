@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -29,6 +30,7 @@ import {
 } from "../design-system/hosted-fonts.mjs";
 import tokens from "../design-system/tokens.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
+import "./package-sourcemaps.test.mjs";
 
 const dist = new URL("./dist/", import.meta.url);
 const files = readdirSync(dist, { recursive: true });
@@ -247,6 +249,45 @@ for (const route of ["ExploreStudios", "GameStudio"]) {
   });
 }
 
+test("the private map manifest matches every runtime JS file and no map is public", () => {
+  const staging = new URL("../../.artifacts/motion-package-sourcemaps/", import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL("manifest.json", staging), "utf8"));
+  const hash = (contents) => createHash("sha256").update(contents).digest("hex");
+  assert.equal(
+    manifest.sourceCommit,
+    execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: import.meta.dirname,
+      encoding: "utf8",
+    }).trim(),
+  );
+  assert.deepEqual(
+    Object.keys(manifest.files).sort(),
+    files.filter((file) => file.endsWith(".js")).sort(),
+  );
+  assert.ok(files.every((file) => !/\.map(?:\/|$)/i.test(file)));
+  assert.match(manifest.files["App.js"].mapSha256, /^[a-f0-9]{64}$/);
+  for (const [file, { jsSha256, mapSha256 }] of Object.entries(manifest.files)) {
+    const code = readOutput(file);
+    assert.equal(hash(code), jsSha256, file);
+    assert.doesNotMatch(code, /^\s*\/\/[#@]\s*sourceMappingURL=/m);
+    const sidecar = new URL(file + ".map", staging);
+    if (mapSha256 === null) {
+      assert.ok(!existsSync(sidecar), file);
+      continue;
+    }
+    const raw = readFileSync(sidecar, "utf8");
+    assert.equal(hash(raw), mapSha256, file);
+    const map = JSON.parse(raw);
+    assert.equal(map.version, 3);
+    assert.ok(map.sources.length > 0 && /[^;]/.test(map.mappings), file);
+    assert.equal(map.sources.length, map.sourcesContent.length, file);
+    assert.ok(
+      map.sourcesContent.every((source) => typeof source === "string"),
+      file,
+    );
+  }
+});
+
 test("npm packs only the manifest and build artifacts", (t) => {
   const [archive] = JSON.parse(
     execFileSync("npm", ["pack", "--dry-run", "--json"], {
@@ -255,6 +296,7 @@ test("npm packs only the manifest and build artifacts", (t) => {
     }),
   );
   const paths = archive.files.map((file) => file.path);
+  assert.ok(paths.every((file) => !/\.map(?:\/|$)/i.test(file)));
   assert.deepEqual(paths.filter((file) => !file.startsWith("dist/")).sort(), [
     "open-design.json",
     "package.json",
