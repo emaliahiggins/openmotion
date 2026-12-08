@@ -12,6 +12,8 @@ import pkg from "./package.json" with { type: "json" };
 import { startupManifest } from "./startup.ts";
 import { startupChunkGroups } from "./startup-chunks.ts";
 import { hostedIconGlyphs } from "./hosted-icons.ts";
+import { prependPackageCss } from "./package-css.ts";
+import { privatePackageMaps } from "./package-sourcemaps.ts";
 
 const entry = fileURLToPath(new URL("./src/App.ts", import.meta.url));
 const peers = Object.keys(pkg.peerDependencies).map((peer) => new RegExp(`^${peer}(?:/|$)`));
@@ -40,14 +42,6 @@ function packageEntry(): Plugin {
     name: "motion:package-entry",
     enforce: "post",
     generateBundle(_options, bundle) {
-      function collectEagerCss(file: string, visited: Set<string>, css: Set<string>) {
-        const chunk = bundle[file];
-        if (chunk?.type !== "chunk" || visited.has(file)) return;
-        visited.add(file);
-        for (const dependency of chunk.imports) collectEagerCss(dependency, visited, css);
-        for (const stylesheet of chunk.viteMetadata?.importedCss ?? []) css.add(stylesheet);
-      }
-
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== "chunk") continue;
         const bundledPeer = chunk.moduleIds.find((id) =>
@@ -55,13 +49,7 @@ function packageEntry(): Plugin {
         );
         if (bundledPeer)
           this.error(`Shared dependency bundled in ${chunk.fileName}: ${bundledPeer}`);
-        const stylesheets = new Set(chunk.isEntry ? undefined : chunk.viteMetadata?.importedCss);
-        if (chunk.isEntry) collectEagerCss(chunk.fileName, new Set(), stylesheets);
-        const cssImports = [...stylesheets].map((file) => {
-          const href = posix.relative(posix.dirname(chunk.fileName), file);
-          return `import ${JSON.stringify(href.startsWith(".") ? href : "./" + href)};\n`;
-        });
-        chunk.code = cssImports.join("") + chunk.code;
+        prependPackageCss(bundle, chunk);
       }
 
       const declaration = ts.transpileDeclaration(readFileSync(entry, "utf8"), {
@@ -97,6 +85,9 @@ export default defineConfig({
     hostedFontLicenses(),
     esmExternalRequirePlugin({ external: peers }),
     packageEntry(),
+    privatePackageMaps(
+      fileURLToPath(new URL("../../.artifacts/motion-package-sourcemaps", import.meta.url)),
+    ),
     startupManifest(),
     motionPackageGraph(),
   ],
@@ -128,6 +119,7 @@ export default defineConfig({
         },
       },
     },
+    sourcemap: "hidden",
     chunkSizeWarningLimit: 4500,
   },
 });
