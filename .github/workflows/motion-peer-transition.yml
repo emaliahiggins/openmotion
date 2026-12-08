@@ -39,7 +39,7 @@ jobs:
           mv .compose/opendesignai-motion-*.tgz .compose/motion.tgz
           cd .compose
           sha256sum motion.tgz > motion.sha256
-      - uses: actions/upload-artifact@cf430e30ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: transition-package
           path: |
@@ -128,7 +128,7 @@ jobs:
           OD_SMOKE_REGISTRY_PATH: .compose/remote-registry.json
           OD_SMOKE_SHELL_DIR: .compose/remote-shell
         run: pnpm e2e:motion import-map.spec.ts
-      - uses: actions/upload-artifact@cf430e30ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: transition-host-${{ matrix.version }}
