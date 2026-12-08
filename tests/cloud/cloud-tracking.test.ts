@@ -1361,9 +1361,13 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
       { ...packet, properties: { ...packet.properties, private_path: '/private' } },
     ] }, { electron: true }), 0);
     const deviceId = crypto.randomUUID();
-    assert.equal(tracker.acceptBrowserBatch(payload, {
-      electron: true, deviceId, userId: 'new-account',
-    }), 1);
+    const receipt: string[] = [];
+    const actor = { electron: true, deviceId, userId: 'new-account' };
+    assert.equal(tracker.acceptBrowserBatch(payload, actor, receipt), 1);
+    assert.deepEqual(receipt, [packet.event_id]);
+    const replayReceipt: string[] = [];
+    assert.equal(tracker.acceptBrowserBatch(payload, actor, replayReceipt), 0);
+    assert.deepEqual(replayReceipt, receipt);
     await tracker.flush({ timeoutMs: 2000 });
     await tracker.shutdown({ timeoutMs: 1000 });
     const event = sent[0].batch[0].properties;

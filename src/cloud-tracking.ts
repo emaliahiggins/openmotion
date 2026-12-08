@@ -109,7 +109,7 @@ export interface CloudTrackingHandle {
   isTracertEnabled(): boolean;
   lockReason(): 'environment' | null;
   browserConfig(): BrowserTrackingRuntimeConfig;
-  acceptBrowserBatch(payload: unknown, actor?: BrowserBatchActor): number;
+  acceptBrowserBatch(payload: unknown, actor?: BrowserBatchActor, nativeAcceptedIds?: string[]): number;
   trackWebSignInResult(params: {
     failedStage?: WebLoginStage;
     outcome: 'success' | 'failure' | 'cancelled';
@@ -670,7 +670,7 @@ export function createCloudTracking(
         tracert: tracertConfig,
       });
     },
-    acceptBrowserBatch(payload: unknown, actor?: BrowserBatchActor): number {
+    acceptBrowserBatch(payload: unknown, actor?: BrowserBatchActor, nativeAcceptedIds?: string[]): number {
       if (!studioTracker || !isPosthogActive()) return 0;
       const payloadObj =
         payload && typeof payload === 'object' && !Array.isArray(payload)
@@ -717,14 +717,18 @@ export function createCloudTracking(
         if (!raw || typeof raw !== 'object') continue;
         const record = raw as { entrypoint?: unknown; event_id?: unknown; event?: unknown };
         if (record.entrypoint !== 'studio') continue;
-        if (typeof record.event === 'string' && isDesktopAnalyticsEvent(record.event) && !desktop) continue;
+        const native = typeof record.event === 'string' && isDesktopAnalyticsEvent(record.event);
+        if (native && !desktop) continue;
         if (!isCloudBrowserEventAllowed(raw, env)) continue;
         const status = studioTracker.ingest(raw);
+        if (native && (status === 'queued' || status === 'duplicate') && typeof record.event_id === 'string') {
+          nativeAcceptedIds?.push(record.event_id);
+        }
         if (status === 'queued') {
           if (identityOverride && typeof record.event_id === 'string') {
             // Native events may be delivered after a new sign-in or on the next launch.
             // Do not attribute an earlier shell lifecycle event to the current account.
-            if (typeof record.event === 'string' && isDesktopAnalyticsEvent(record.event)) {
+            if (native) {
               const { user_id: _userId, distinct_id: _distinctId, ...anonymous } = identityOverride;
               rememberEventIdentity(record.event_id, {
                 ...anonymous, ...(safeDeviceId ? { distinct_id: safeDeviceId } : {}),

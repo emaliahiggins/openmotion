@@ -86,7 +86,7 @@ it('relays and acknowledges native packets only after the existing same-origin P
   } });
   let fail = true;
   const fetcher = vi.fn(async (_url, init?: RequestInit) => init?.method === 'POST' && fail
-    ? new Response('', { status: 503 }) : Response.json({ enabled: true, acceptedCount: 1 }));
+    ? new Response('', { status: 503 }) : Response.json({ enabled: true, acceptedCount: 0, nativeAcceptedEventIds: [packet.event_id] }));
   vi.stubGlobal('fetch', fetcher);
   const tracking = await import('./tracking');
   await tracking.initializeTracking();
@@ -94,9 +94,12 @@ it('relays and acknowledges native packets only after the existing same-origin P
   expect(await tracking.flushMotionTracking()).toBe('retry');
   expect(invoke.mock.calls.some(call => call[1] === 'acknowledgeAnalytics')).toBe(false);
   fail = false;
+  fetcher.mockResolvedValueOnce(Response.json({ acceptedCount: 0, nativeAcceptedEventIds: [] }));
+  expect(await tracking.flushMotionTracking()).toBe('retry');
+  expect(invoke.mock.calls.some(call => call[1] === 'acknowledgeAnalytics')).toBe(false);
   expect(await tracking.flushMotionTracking()).toBe('accepted');
   expect(invoke).toHaveBeenCalledWith('telemetry', 'acknowledgeAnalytics', { eventIds: [packet.event_id] });
-  expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toMatchObject({ client_type: 'desktop', events: [packet] });
+  expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toMatchObject({ client_type: 'desktop', events: [packet] });
   tracking.setMotionTrackingEnabled(false);
   fetcher.mockClear();
   await vi.advanceTimersByTimeAsync(15_000);
