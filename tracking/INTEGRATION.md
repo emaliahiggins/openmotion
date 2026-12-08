@@ -106,8 +106,9 @@ Sentry remains the independent crash diagnostic path.
 Desktop Privacy settings use the persisted shell preference rather than
 overwriting it with the deployment's browser default. Before learning that
 preference, the desktop renderer does not initialize either analytics sink.
-Disablement clears the outbox and pending renderer collection; environment
-opt-out cannot be overridden.
+Disablement clears the outbox and pending renderer collection, including automatic
+remote diagnostic delivery (local records stay available for explicit export);
+environment opt-out cannot be overridden.
 
 ## Register and call an event
 

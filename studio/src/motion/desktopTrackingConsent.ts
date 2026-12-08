@@ -4,6 +4,7 @@ import type { DesktopTelemetrySummary } from '../../../shared/desktop-telemetry.
 let enabled: boolean | undefined;
 let initialization: Promise<boolean> | undefined;
 let generation = 0;
+const consentListeners = new Set<(allowed: boolean) => void>();
 
 export function desktopTrackingBridge(): UniversalHostBridge | undefined {
   const bridge = typeof window !== 'undefined' ? window.__OPENMOTION_HOST__ : undefined;
@@ -41,4 +42,10 @@ export function initializeDesktopTrackingConsent(): Promise<boolean> {
 export function setDesktopTrackingConsent(next: boolean | undefined): void {
   generation++;
   enabled = next;
+  for (const listener of consentListeners) listener(next === true);
+}
+
+export function subscribeDesktopTrackingConsent(listener: (allowed: boolean) => void): () => void {
+  consentListeners.add(listener);
+  return () => { consentListeners.delete(listener); };
 }
