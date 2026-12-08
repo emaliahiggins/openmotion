@@ -93,7 +93,8 @@ Native lifecycle packets use the explicit registry in `desktop-events.ts`:
 The main process holds a bounded, origin-scoped outbox with stable event IDs.
 Only the authorized top-level Studio bridge may read and acknowledge packets;
 the renderer forwards them using the existing rate-limited, same-origin
-PostHog route. Acknowledgements mean API queue acceptance, not PostHog indexing.
+PostHog route. Acknowledgements confirm each native UUID accepted (including replay duplicates)
+by the API queue, not PostHog indexing.
 Native packets use anonymous browser-device attribution rather than the account
 that happens to be signed in at replay time. No direct main-process collector
 URL or embedded capture key is needed. Delivery requires a reachable compatible

@@ -121,3 +121,17 @@ it('keeps the desktop preference authoritative and never overwrites it with depl
   expect(invoke).toHaveBeenCalledWith(HOST_CAPABILITIES.TELEMETRY, 'setEnabled', { enabled: false });
   expect(hooks.enabled).toHaveBeenLastCalledWith(false);
 });
+
+it('does not let the desktop switch override an environment opt-out', async () => {
+  const invoke = vi.fn(async () => hostOk({ enabled: false, locked: true }));
+  window.__OPENMOTION_HOST__ = { invoke } as unknown as UniversalHostBridge;
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const toggle = await open();
+  expect(toggle.disabled).toBe(true);
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  await act(async () => toggle.click());
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(invoke).toHaveBeenCalledWith(HOST_CAPABILITIES.TELEMETRY, 'getSummary');
+  expect(fetcher).not.toHaveBeenCalled();
+});

@@ -567,6 +567,22 @@ test('POST /motion-api/tracking stays guest-accessible and maps distinct PostHog
   });
   assert.equal(signedInRes.status, 202);
 
+  const nativeEvent = makePacket('desktop_crash_event', {
+    shell_version: '0.2.2-test.17', release_channel: 'test', crash_kind: 'renderer_gone',
+  });
+  const postNative = (site: string, extra: Record<string, string> = {}) => api.app.request('/motion-api/tracking', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'sec-fetch-site': site, 'user-agent': 'Chrome/128.0 Electron/39.1.0', ...extra },
+    body: JSON.stringify({ events: [nativeEvent], client_type: 'desktop', device_id: 'browser-native-device-004' }),
+  });
+  assert.equal((await postNative('cross-site')).status, 403);
+  assert.equal((await postNative('same-origin', { origin: 'https://other.example.com' })).status, 403);
+  const nativeRes = await postNative('same-origin');
+  assert.equal(nativeRes.status, 202);
+  assert.deepEqual(await nativeRes.json(), { ok: true, accepted: true, acceptedCount: 1, nativeAcceptedEventIds: [nativeEvent.event_id] });
+  const nativeReplayRes = await postNative('same-origin');
+  assert.deepEqual(await nativeReplayRes.json(), { ok: true, accepted: false, acceptedCount: 0, nativeAcceptedEventIds: [nativeEvent.event_id] });
+
   // Diagnostics endpoint allows same-origin guest browser telemetry (202) without 401 noise,
   // while rejecting unauthenticated cross-site requests (401).
   const guestDiagRes = await api.app.request('/motion-api/diagnostics/events', {
@@ -590,9 +606,13 @@ test('POST /motion-api/tracking stays guest-accessible and maps distinct PostHog
   assert.equal(crossSiteDiagRes.status, 401);
 
   await api.cloudTracking.shutdown({ timeoutMs: 2000 });
-  assert.equal(sinks.posthogEvents.length, 3);
+  assert.equal(sinks.posthogEvents.length, 4);
 
   const byId = new Map(sinks.posthogEvents.map((ev) => [ev.uuid, ev.properties]));
+  const nativeProps = byId.get(nativeEvent.event_id)!;
+  assert.equal(nativeProps.client_type, 'desktop');
+  assert.equal(nativeProps.runtime, 'electron');
+  assert.equal(nativeProps.distinct_id, 'browser-native-device-004');
   const guestProps = byId.get(guestEv.event_id)!;
   const expiredProps = byId.get(expiredCookieEv.event_id)!;
   const signedInProps = byId.get(signedInEv.event_id)!;

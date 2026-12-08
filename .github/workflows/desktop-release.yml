@@ -266,6 +266,7 @@ jobs:
           sparse-checkout: |
             desktop
             shared
+            tracking
             scripts
             packages/design-system/brand
             packages/local-atoms

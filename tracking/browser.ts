@@ -11,7 +11,7 @@ export function createBrowserTracking<const R extends Registry>(options: {
   getDeviceId?: () => string | null | undefined;
   getAttribution?: () => BrowserAttribution | null | undefined;
   getClientType?: () => 'desktop' | 'web';
-  onAccepted?: (events: readonly PendingEvent[]) => void;
+  onAccepted?: (events: readonly PendingEvent[]) => void | Promise<void>;
 }) {
   const endpoint = new URL(options.endpoint, window.location.href);
   if (endpoint.origin !== window.location.origin || endpoint.username || endpoint.password) throw new Error('SAME_ORIGIN_REQUIRED');
@@ -40,7 +40,7 @@ export function createBrowserTracking<const R extends Registry>(options: {
         const accepted = new Set(receipt.nativeAcceptedEventIds);
         const native = events.filter(event => isDesktopAnalyticsEvent(event.event));
         const confirmed = native.filter(event => accepted.has(event.event_id));
-        options.onAccepted?.(confirmed);
+        await options.onAccepted?.(confirmed);
         if (confirmed.length < native.length) return 'retry';
       }
       return 'accepted';

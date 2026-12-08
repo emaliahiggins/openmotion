@@ -510,6 +510,8 @@ test('.github/workflows/desktop-release.yml enforces main-only per-arch builds w
   assert.match(workflowYml, /^  publish-manifests:/m);
   assert.match(workflowYml, /needs:\s*\[prepare,\s*verify-desktop,\s*build-desktop\]/);
   assert.match(workflowYml, /sparse-checkout:/);
+  const buildJob = workflowYml.split(/^  build-desktop:/m)[1].split(/^  publish-manifests:/m)[0];
+  assert.match(buildJob, /sparse-checkout: \|\n(?:[ \t]+[^\n]+\n)*[ \t]+tracking\n/);
   assert.match(workflowYml, /ELECTRON_SKIP_BINARY_DOWNLOAD:\s*'1'/);
   assert.match(workflowYml, /uses:\s*actions\/cache@v4/);
   assert.match(workflowYml, /desktop\/package-lock\.json/);

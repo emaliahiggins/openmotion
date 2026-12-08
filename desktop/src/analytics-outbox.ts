@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { desktopAnalyticsEvents, type DesktopAnalyticsEvent } from '../../tracking/desktop-events.ts';
 import { deviceContext, validPending, type Fields, type PendingEvent } from '../../tracking/core.ts';
@@ -67,16 +67,26 @@ export class DesktopAnalyticsOutbox {
   }
 
   private persist(): void {
+    let temp: string | undefined;
     try {
       assertNotSymlink(this.dir);
+      assertNotSymlink(this.file);
+      if (!this.options.isEnabled()) {
+        rmSync(this.file, { force: true });
+        return;
+      }
       mkdirSync(this.dir, { recursive: true, mode: 0o700 });
       assertNotSymlink(this.dir);
       assertNotSymlink(this.file);
-      const temp = this.file + '.' + randomUUID();
+      temp = this.file + '.' + randomUUID();
       writeFileSync(temp, JSON.stringify({ items: this.items, session: this.session }), { mode: 0o600, flag: 'wx' });
       renameSync(temp, this.file);
     } catch {
       // Telemetry must never interrupt the desktop workflow.
+    } finally {
+      if (temp) {
+        try { rmSync(temp, { force: true }); } catch { /* Best-effort cleanup. */ }
+      }
     }
   }
 
@@ -113,8 +123,13 @@ export class DesktopAnalyticsOutbox {
     const scope = scopeFor(origin);
     const crash = event === 'desktop_crash_event';
     if (crash && this.session?.scope === scope) this.session.crashRecorded = true;
+    const duration = properties.duration_ms;
+    const normalized = { ...properties };
+    if (typeof duration === 'number' && Number.isFinite(duration)) {
+      normalized.duration_ms = Math.min(86_400_000, Math.max(0, Math.round(duration)));
+    }
     this.enqueue(scope, event, {
-      ...properties, shell_version: this.options.version, release_channel: this.options.channel,
+      ...normalized, shell_version: this.options.version, release_channel: this.options.channel,
     }, crash);
   }
 

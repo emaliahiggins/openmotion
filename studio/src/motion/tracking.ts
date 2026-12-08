@@ -78,10 +78,11 @@ const tracking =
         getDeviceId: () => getBrowserTrackingDeviceId(),
         getAttribution: () => getWebAttribution(),
         getClientType: detectClientType,
-        onAccepted: events => {
+        onAccepted: async events => {
           const ids = events.filter(event => isDesktopAnalyticsEvent(event.event)).map(event => event.event_id);
           if (ids.length && !isBrowserTrackingSuppressed()) {
-            void desktopTrackingBridge()?.invoke(HOST_CAPABILITIES.TELEMETRY, 'acknowledgeAnalytics', { eventIds: ids }).catch(() => {});
+            const result = await desktopTrackingBridge()?.invoke(HOST_CAPABILITIES.TELEMETRY, 'acknowledgeAnalytics', { eventIds: ids });
+            if (!result?.ok) throw new Error('NATIVE_ACK_UNAVAILABLE');
           }
         },
       })
@@ -101,15 +102,17 @@ let posthogEnabled = true;
 let allowlistEnabled = false;
 let desktopDelivery: ReturnType<typeof setInterval> | undefined;
 let desktopDeliveryInFlight = false;
+let desktopDeliveryGeneration = 0;
 
 async function drainDesktopAnalytics() {
   if (desktopDeliveryInFlight || !tracking.enabled() || isBrowserTrackingSuppressed()) return;
   const bridge = desktopTrackingBridge();
   if (!bridge) return;
   desktopDeliveryInFlight = true;
+  const generation = desktopDeliveryGeneration;
   try {
     const receipt = await bridge.invoke<unknown[]>(HOST_CAPABILITIES.TELEMETRY, 'getAnalytics');
-    if (!receipt.ok || !Array.isArray(receipt.data) || isBrowserTrackingSuppressed()) return;
+    if (generation !== desktopDeliveryGeneration || !receipt.ok || !Array.isArray(receipt.data) || isBrowserTrackingSuppressed()) return;
     for (const packet of receipt.data.slice(0, 16)) {
       if (validPending(studioEvents, packet) && isDesktopAnalyticsEvent(packet.event) && packet.entrypoint === 'studio') {
         tracking.ingest(packet);
@@ -123,6 +126,7 @@ async function drainDesktopAnalytics() {
 }
 
 function stopDesktopDelivery() {
+  desktopDeliveryGeneration++;
   if (desktopDelivery) clearInterval(desktopDelivery);
   desktopDelivery = undefined;
 }
@@ -130,8 +134,9 @@ function stopDesktopDelivery() {
 function startDesktopDelivery() {
   const bridge = desktopTrackingBridge();
   if (!bridge || typeof bridge.capabilities !== 'function' || !tracking.enabled() || isBrowserTrackingSuppressed() || desktopDelivery) return;
+  const generation = desktopDeliveryGeneration;
   void bridge.capabilities().then(capabilities => {
-    if (desktopDelivery || !tracking.enabled() || isBrowserTrackingSuppressed()) return;
+    if (generation !== desktopDeliveryGeneration || desktopDelivery || !tracking.enabled() || isBrowserTrackingSuppressed()) return;
     const methods = capabilities.find(cap => cap.name === HOST_CAPABILITIES.TELEMETRY && cap.status === 'available')?.methods;
     if (!methods?.includes('getAnalytics') || !methods.includes('acknowledgeAnalytics')) return;
     desktopDelivery = setInterval(() => void drainDesktopAnalytics(), 5000);

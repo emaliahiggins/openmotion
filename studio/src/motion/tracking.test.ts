@@ -77,9 +77,11 @@ it('relays and acknowledges native packets only after the existing same-origin P
     entrypoint: 'studio', device_timezone: null, utc_offset_minutes: 0,
     properties: { shell_version: '0.2.2-test.17', release_channel: 'test', outcome: 'ok', duration_ms: 42 },
   };
-  const invoke = vi.fn(async (_cap: string, method: string, _params?: unknown) => ({
-    ok: true, data: method === 'getSummary' ? { enabled: true } : method === 'getAnalytics' ? [packet] : {},
-  }));
+  let failAck = true;
+  const invoke = vi.fn(async (_cap: string, method: string, _params?: unknown) => {
+    if (method === 'acknowledgeAnalytics' && failAck) return { ok: false };
+    return { ok: true, data: method === 'getSummary' ? { enabled: true } : method === 'getAnalytics' ? [packet] : {} };
+  });
   Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
     invoke,
     capabilities: async () => [{ name: 'telemetry', status: 'available', methods: ['getAnalytics', 'acknowledgeAnalytics'] }],
@@ -97,15 +99,72 @@ it('relays and acknowledges native packets only after the existing same-origin P
   fetcher.mockResolvedValueOnce(Response.json({ acceptedCount: 0, nativeAcceptedEventIds: [] }));
   expect(await tracking.flushMotionTracking()).toBe('retry');
   expect(invoke.mock.calls.some(call => call[1] === 'acknowledgeAnalytics')).toBe(false);
-  expect(await tracking.flushMotionTracking()).toBe('accepted');
+  expect(await tracking.flushMotionTracking()).toBe('retry');
   expect(invoke).toHaveBeenCalledWith('telemetry', 'acknowledgeAnalytics', { eventIds: [packet.event_id] });
-  expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toMatchObject({ client_type: 'desktop', events: [packet] });
+  failAck = false;
+  expect(await tracking.flushMotionTracking()).toBe('accepted');
+  expect(invoke.mock.calls.filter(call => call[1] === 'acknowledgeAnalytics')).toHaveLength(2);
+  expect(JSON.parse(String(fetcher.mock.calls[4][1]?.body))).toMatchObject({ client_type: 'desktop', events: [packet] });
   tracking.setMotionTrackingEnabled(false);
   fetcher.mockClear();
   await vi.advanceTimersByTimeAsync(15_000);
   expect(await tracking.trackMotion('ui_click', click)).toBe('disabled');
   expect(await tracking.flushMotionTracking()).toBe('disabled');
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('discards a pre-opt-out IPC reply even after collection is re-enabled', async () => {
+  const packet = {
+    event: 'desktop_launch_result', event_id: crypto.randomUUID(), occurred_at: new Date().toISOString(),
+    entrypoint: 'studio', device_timezone: null, utc_offset_minutes: 0,
+    properties: { shell_version: '0.2.2-test.17', release_channel: 'test', outcome: 'ok', duration_ms: 42 },
+  };
+  let returnOldPackets!: (result: unknown) => void;
+  let reads = 0;
+  const invoke = vi.fn(async (_cap: string, method: string) => {
+    if (method === 'getSummary') return { ok: true, data: { enabled: true } };
+    if (method === 'getAnalytics' && ++reads === 1) return new Promise(resolve => { returnOldPackets = resolve; });
+    return { ok: true, data: [] };
+  });
+  Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
+    invoke,
+    capabilities: async () => [{ name: 'telemetry', status: 'available', methods: ['getAnalytics', 'acknowledgeAnalytics'] }],
+  } });
+  const tag = document.createElement('script');
+  tag.type = 'application/json';
+  tag.id = 'openmotion-tracking-config';
+  tag.textContent = JSON.stringify({ enabled: true, posthogEnabled: true });
+  document.head.appendChild(tag);
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const tracking = await import('./tracking');
+  await tracking.initializeTracking();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reads).toBe(1);
+  tracking.setMotionTrackingEnabled(false);
+  tracking.setMotionTrackingEnabled(true);
+  returnOldPackets({ ok: true, data: [packet] });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await tracking.flushMotionTracking()).toBe('empty');
+  expect(fetcher).not.toHaveBeenCalled();
+  tag.remove();
+  tracking.setMotionTrackingEnabled(false);
+});
+
+it.each([true, false])('handles older desktop telemetry capabilities without bypassing consent (%s)', async readable => {
+  const invoke = vi.fn(async () => readable
+    ? { ok: true, data: { enabled: true } } : { ok: false });
+  Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
+    invoke, capabilities: async () => [{ name: 'telemetry', status: 'available', methods: ['getSummary'] }],
+  } });
+  const fetcher = vi.fn(async () => Response.json({ enabled: true }));
+  vi.stubGlobal('fetch', fetcher);
+  const tracking = await import('./tracking');
+  expect(await tracking.trackMotion('ui_click', click)).toBe(readable ? 'queued' : 'disabled');
+  await tracking.flushMotionTracking();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenCalledTimes(readable ? 2 : 0);
 });
 
 it('honors both local disablement and browser Do Not Track', async () => {
