@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ComponentProps, type ComponentType } from "react";
 import { ErrorNotice } from "../components/ui/ErrorNotice";
+import { importWithoutReload } from "./runtime/chunkLoadRecovery";
 
 function ExploreSectionLoadError() {
   return (
@@ -15,7 +16,7 @@ function lazyExploreSection<Props extends object>(
   load: () => Promise<{ default: ComponentType<Props> }>,
 ) {
   return lazy<ComponentType<Props>>(() =>
-    load().catch(() => ({ default: ExploreSectionLoadError })),
+    importWithoutReload(load).catch(() => ({ default: ExploreSectionLoadError })),
   );
 }
 

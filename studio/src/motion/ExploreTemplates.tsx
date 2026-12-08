@@ -18,6 +18,7 @@ import { TemplateGalleryCard, TemplatePoster } from "./TemplateGalleryCard";
 import { motionApi } from "./useWorkspace";
 import { reportCreativeClick } from "./exploreTracking";
 import { useWorkspaceChrome } from "./runtime/WorkspaceChromeContext";
+import { importWithoutReload } from "./runtime/chunkLoadRecovery";
 
 // Each Explore collection owns its loaded pages. New pages append to the existing collection.
 interface ExploreTemplateQuery {
@@ -135,7 +136,7 @@ export function useExploreTemplateShelf(
   useEffect(() => {
     if (!rankBrands || brandStories !== undefined) return;
     let current = true;
-    void import("./brandStoryData").then(
+    void importWithoutReload(() => import("./brandStoryData")).then(
       (stories) => {
         if (current) setBrandStories(stories);
       },
