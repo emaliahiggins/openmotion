@@ -30,7 +30,7 @@ export function McpGameStudioLink({
         }}
       >
         <RemixIcon name="gamepad-line" size={15} aria-hidden="true" />
-        <span>{t("Explore 274+ OpenGame templates")}</span>
+        <span>{t("Explore 375+ OpenGame templates")}</span>
         <RemixIcon name="arrow-right-s-line" size={14} aria-hidden="true" />
       </Button>
     </div>

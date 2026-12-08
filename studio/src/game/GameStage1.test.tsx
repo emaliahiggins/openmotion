@@ -489,7 +489,7 @@ describe("OpenGame Stage 1 — Unified Multi-Client Modal", () => {
   });
 });
 
-describe("OpenGame Stage 1 — Game Studio 288+ Market, Guest Zero-Error & Independent Play Domain", () => {
+describe("OpenGame Stage 1 — Game Studio Market, Guest Zero-Error & Independent Play Domain", () => {
   it("excludes the 3 withdrawn official templates and the 3 paused Vercel 503 community games", () => {
     expect(isListedGameTemplate("school-tycoon-3d")).toBe(false);
     expect(isListedGameTemplate("arrow-pop-clear")).toBe(false);
@@ -508,6 +508,38 @@ describe("OpenGame Stage 1 — Game Studio 288+ Market, Guest Zero-Error & Indep
     );
     expect(isTopEarningGame(sampleOfficialTemplate)).toBe(true);
     expect(isTopEarningGame(sampleCommunityGame)).toBe(false);
+  });
+
+  it("keeps a play-only template available without offering its broken remix download", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (input.toString() === gameCatalogPath) {
+          return Response.json({
+            games: [{ ...sampleOfficialTemplate, bundleUrl: null }],
+            playOrigin: "https://play.example.test",
+          });
+        }
+        return Response.json({}, { status: 404 });
+      }),
+    );
+
+    await act(async () => {
+      root!.render(
+        <I18nProvider initialLocale="en">
+          <GameStudio />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('button[aria-label="Play Stack Tower"]')!.click(),
+    );
+    expect(document.querySelector(".om-game-stage iframe")?.getAttribute("src")).toBe(
+      "https://play.example.test/games/stack-tower/index.html",
+    );
+    expect(document.querySelector('[data-testid="game-detail-remix-btn"]')).toBeNull();
   });
 
   it("runs guest zero-error flow, routes New Game & Remix to modal, hides reactions, and points iframe to static play domain", async () => {

@@ -184,6 +184,17 @@ it("registers every reported campaign event in the closed schema", () => {
   ).toBe(false);
 });
 
+it("shows the standalone Happywan announcement only after launch", () => {
+  vi.setSystemTime(new Date("2026-12-08T00:09:59+08:00"));
+  render(<BlackFridayTopBanner trackingPage="explore" onClose={() => {}} />);
+  expect(container.textContent).not.toContain("Happywan");
+  vi.setSystemTime(new Date("2026-12-08T00:10:00+08:00"));
+  render(<BlackFridayTopBanner trackingPage="explore" onClose={() => {}} />);
+  expect([...container.querySelectorAll("b")].map((node) => node.textContent)).toContain(
+    "Happywan",
+  );
+});
+
 it("shows the campaign only inside its window and drops campaign fields afterwards", async () => {
   expect(BLACK_FRIDAY_STARTS_AT).toBe(Date.parse("2026-11-21T18:00:00+08:00"));
   expect(blackFridayActive(BLACK_FRIDAY_STARTS_AT - 1)).toBe(false);

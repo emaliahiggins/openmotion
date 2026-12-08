@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createMotionPortal } from "../utils/motionDom";
 import { writeWorkspaceHistory } from "../motion/runtime/workspaceHistory";
 import {
+  gameCatalogGenre,
   type GameCard,
   type GameCreated,
   type GameGenre,
@@ -36,6 +37,7 @@ import { GameProject } from "./GameProject";
 import { pending, useGameTitle } from "./gameDisplay";
 import {
   bundledGames,
+  canRemixGame,
   communityBriefFor,
   communityGames,
   communityRemixPrompt,
@@ -117,6 +119,7 @@ export function GameStudio({
   const deferredRef = useRef(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<MarketCategory>("all");
+  const [tag, setTag] = useState("");
   const [sort, setSort] = useState<MarketSort>("relevance");
   const [launchModal, setLaunchModal] = useState<GameAgentLaunchTarget | null>(null);
 
@@ -353,6 +356,7 @@ export function GameStudio({
   };
 
   const remix = async (game: GameCardWithMeta) => {
+    if (!canRemixGame(game)) return;
     // Stage 1: open unified multi-client modal with official template ID or community inspiration remake prompt.
     if (!cloudHostedGames) {
       if (game.external) {
@@ -417,6 +421,10 @@ export function GameStudio({
     () => all.filter((game) => game.source !== "mine" && game.status === "published"),
     [all],
   );
+  const taggedPublished = useMemo(
+    () => (tag ? published.filter((game) => game.tagIds?.includes(tag)) : published),
+    [published, tag],
+  );
   const mine = useMemo(
     () =>
       games
@@ -430,15 +438,15 @@ export function GameStudio({
       marketCategory === "mine"
         ? mine
         : marketCategory === "all"
-          ? published
-          : published.filter((game) =>
+          ? taggedPublished
+          : taggedPublished.filter((game) =>
               marketCategory === "top-earning"
                 ? isTopEarningGame(game)
                 : marketCategory === "portrait"
                   ? game.orientation === "portrait"
-                  : game.genre === marketCategory,
+                  : gameCatalogGenre(game) === marketCategory,
             );
-    const result = searchGamesWithFallback(scoped, published, query, {
+    const result = searchGamesWithFallback(scoped, taggedPublished, query, {
       locale,
       t,
       isFilteredCategory: marketCategory !== "all" && marketCategory !== "mine",
@@ -454,7 +462,7 @@ export function GameStudio({
               ? result.matches
               : interleavePortrait(result.matches);
     return { ...result, matches };
-  }, [published, mine, marketCategory, query, sort, t, locale]);
+  }, [taggedPublished, mine, marketCategory, query, sort, t, locale]);
 
   const lastReportedSearch = useRef<string>("");
   const visibleCountRef = useRef<number>(searchOutcome.matches.length);
@@ -619,15 +627,18 @@ export function GameStudio({
               <h2 className="om-title om-game-explore-title">{t("Explore templates")}</h2>
               <GameMarketBar
                 published={published}
+                taggedPublished={taggedPublished}
                 mine={cloudHostedGames ? mine : undefined}
                 category={marketCategory}
                 onCategoryChange={setCategory}
+                tag={tag}
+                onTagChange={setTag}
                 query={query}
                 onQueryChange={setQuery}
                 sort={sort}
                 onSortChange={setSort}
                 onRandom={() => {
-                  const game = published[Math.floor(Math.random() * published.length)];
+                  const game = taggedPublished[Math.floor(Math.random() * taggedPublished.length)];
                   if (game) open(game);
                 }}
                 scrollRoot={root}
@@ -639,7 +650,7 @@ export function GameStudio({
                   )}
                 </p>
               )}
-              {onOpenModelHub && marketCategory === "all" && !query.trim() && (
+              {onOpenModelHub && marketCategory === "all" && !tag && !query.trim() && (
                 <FableCollectionSpotlight
                   variant="banner"
                   onImpression={reportGameFableBannerView}

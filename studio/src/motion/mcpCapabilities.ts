@@ -36,7 +36,7 @@ export const mcpCapabilities = [
     icon: "gamepad-line",
     title: "Build & remix playable HTML5 games",
     description:
-      "Browse 274+ official playable game templates, 4 starter kits, and 10 open 2D/3D free asset libraries directly from your local Agent, then build and preview games locally.",
+      "Browse 375+ official playable game templates, 4 starter kits, and 10 open 2D/3D free asset libraries directly from your local Agent, then build and preview games locally.",
     tools: ["opendesign_catalog"],
     prompt:
       'Use opendesign_catalog(kind="templates", action="list", studio="game", limit=10) to explore playable OpenGame templates, and search free 2D/3D game assets with opendesign_catalog(kind=models_3d|models_2d). Read opendesign://workflow/game/start before building a local playable prototype.',

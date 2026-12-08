@@ -1,6 +1,7 @@
-import type { GameCard } from "../../../shared/game-contract";
+import { gameCatalogGenre, type GameCard } from "../../../shared/game-contract";
+import { catalogGenreLabels } from "./gameCatalog";
 import { useI18n } from "@/shell/i18n";
-import { genreLabels, settingLabels, styleLabels, type GameCardWithMeta } from "./gameAssetsData";
+import { settingLabels, styleLabels, type GameCardWithMeta } from "./gameAssetsData";
 
 export const pending = (game: GameCard) =>
   game.source === "mine" && (game.status === "draft" || game.status === "building");
@@ -25,7 +26,7 @@ export function useGameTitle() {
           ? [
               game.setting && t(settingLabels[game.setting] ?? game.setting),
               game.style && t(styleLabels[game.style] ?? game.style),
-              t(genreLabels[game.genre] ?? game.genre),
+              t(catalogGenreLabels[gameCatalogGenre(game)]),
               game.multiplayer && t("Multiplayer"),
             ]
               .filter(Boolean)

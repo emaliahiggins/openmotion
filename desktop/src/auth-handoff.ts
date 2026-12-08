@@ -953,12 +953,12 @@ export class DesktopAuthHandoffManager {
     };
   }
 
-  /**
-   * Cancels an active pending or exchanging login attempt and closes the loopback server.
-   */
-  cancelLogin(): DesktopAuthHandoffState {
+  cancelLogin(pendingStart = false): DesktopAuthHandoffState {
     const attempt = this.activeAttempt;
     if (!attempt || attempt.settled) {
+      // The OD support probe may be canceled before a loopback attempt exists.
+      if (pendingStart)
+        this.emitState({ status: "canceled", completedAt: new Date().toISOString() });
       return this.getState();
     }
     attempt.canceled = true;

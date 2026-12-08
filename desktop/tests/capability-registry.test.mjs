@@ -620,7 +620,7 @@ test("authorizeSplashSender restricts splash channel strictly to retryStartup fr
 
 test("desktop/src/preload.ts exposes only the 4-method __OPENMOTION_HOST__ bridge on top-level frames without legacy methods", () => {
   const source = readFileSync(path.join(desktopRoot, "src", "preload.ts"), "utf8");
-  assert.match(source, /exposeInMainWorld\('__OPENMOTION_HOST__'/);
+  assert.match(source, /exposeInMainWorld\(['"]__OPENMOTION_HOST__['"]/);
   assert.equal(source.includes("__OPENMOTION_DESKTOP__"), false);
   assert.equal(source.includes("openmotion:get-app-info"), false);
   assert.equal(source.includes("openmotion:window-minimize"), false);

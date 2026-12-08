@@ -1,0 +1,32 @@
+{
+  "en": {
+    "timeout": {
+      "badge": "Connection timed out",
+      "title": "Taking longer than usual to connect",
+      "message": "OpenDesign Cloud did not respond in time. Check your network or proxy settings and retry."
+    },
+    "unload": {
+      "title": "Unsaved Changes",
+      "message": "Some changes may not be saved. Leave anyway?",
+      "buttons": [
+        "Cancel",
+        "Leave"
+      ]
+    }
+  },
+  "zh": {
+    "timeout": {
+      "badge": "连接超时",
+      "title": "连接 OpenDesign 超时",
+      "message": "暂时未能连上 OpenDesign Cloud，请检查网络或代理设置后重试。"
+    },
+    "unload": {
+      "title": "尚未保存的更改",
+      "message": "有更改尚未保存，确定离开吗？",
+      "buttons": [
+        "取消",
+        "离开"
+      ]
+    }
+  }
+}

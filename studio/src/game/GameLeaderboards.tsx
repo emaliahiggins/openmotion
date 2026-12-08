@@ -6,7 +6,14 @@ import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
 import { useCardImpressions } from "../motion/useTemplateImpressions";
 import { isExternalEmbedRemixBlocked, warmExternalGameOrigins } from "./externalPlayableGames";
-import { coverUrl, formatPlays, genreCovers, genreLabels, settingCovers } from "./gameCatalog";
+import {
+  canRemixGame,
+  coverUrl,
+  formatPlays,
+  genreCovers,
+  genreLabels,
+  settingCovers,
+} from "./gameCatalog";
 import {
   buildGameLeaderboards,
   buildOpportunityBoard,
@@ -232,9 +239,9 @@ export function GameLeaderboards({
               : (board as GameLeaderboard).entries
                   .slice(0, 3)
                   .filter(
-                    (e) =>
-                      isExternalEmbedRemixBlocked(e.game.id) ||
-                      (Boolean(onRemix) && !e.game.multiplayer),
+                    ({ game }) =>
+                      isExternalEmbedRemixBlocked(game.id) ||
+                      (Boolean(onRemix) && !game.multiplayer && canRemixGame(game)),
                   )
                   .map((e) => e.game.id);
           return { boardId: board.id, topKeys };
@@ -613,7 +620,8 @@ function LeaderboardRow({
         </span>
       ) : (
         onRemix &&
-        !entry.game.multiplayer && (
+        !entry.game.multiplayer &&
+        canRemixGame(entry.game) && (
           <span className="om-game-board-action-wrap">
             <Button
               variant="plain"

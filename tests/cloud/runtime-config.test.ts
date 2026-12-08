@@ -67,6 +67,17 @@ describe("Studio runtime descriptor", () => {
     assert.match(MOTION_RUNTIME_CONFIG_ROUTE, /^\/api\/motion\/[^/]+$/);
   });
 
+  it("returns the same project-scoped descriptor through the gateway route", async () => {
+    const app = createApp("https://preview.example.test");
+    const query = "?projectId=project-test";
+    const standalone = await app.request("/__hyperframes_config" + query);
+    const hosted = await app.request(MOTION_RUNTIME_CONFIG_ROUTE + query);
+    assert.equal(hosted.status, 200);
+    const descriptor = await hosted.json();
+    assert.deepEqual(descriptor, await standalone.json());
+    assert.equal(descriptor.projectDir, "/virtual/project-test");
+  });
+
   it("reports the same isolated game play origin in the descriptor and standalone document", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "om-game-play-hints-"));
     try {

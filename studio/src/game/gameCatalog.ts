@@ -13,6 +13,7 @@ import {
   isTopEarningGameTags,
   type GameBrief,
   type GameCard,
+  type GameCatalogGenre,
   type GameGenre,
   type GameSetting,
   type GameStyle,
@@ -45,6 +46,35 @@ export const TOP_EARNING_TAG = TOP_EARNING_GAME_TAG;
 /** Match canonical `TOP赚钱`, legacy lowercase `top赚钱`, and the boolean `topEarning` flag. */
 export function isTopEarningGame(game: Pick<GameCardWithMeta, "tags" | "topEarning">): boolean {
   return game.topEarning === true || isTopEarningGameTags(game.tags);
+}
+
+export function canRemixGame(game: GameCard): boolean {
+  return game.source !== "template" || game.bundleUrl !== null;
+}
+
+export const catalogGenreLabels: Record<GameCatalogGenre, string> = {
+  ...genreLabels,
+  puzzle: "Puzzle",
+  simulation: "Simulation",
+  arcade: "Arcade",
+  rpg: "RPG",
+  roguelike: "Roguelike games",
+};
+
+const catalogTagLabels = new Map([
+  ["platform-wechat", "WeChat Mini Games"],
+  ["platform-douyin", "Douyin Mini Games"],
+  ["format-2d", "2D"],
+  ["format-3d", "3D"],
+  ["format-anime", "Anime"],
+  ["format-portrait", "Portrait"],
+  ["format-landscape", "Landscape"],
+  ["mechanic-action-arcade", "Arcade Drift & Dash"],
+  ...Object.entries(catalogGenreLabels).map(([id, label]) => ["genre-" + id, label] as const),
+]);
+
+export function catalogTagLabel(id: string): string {
+  return catalogTagLabels.get(id) ?? id;
 }
 
 /** Example briefs shown as the input placeholder for each genre. */

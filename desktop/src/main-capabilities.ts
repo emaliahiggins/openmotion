@@ -9,6 +9,7 @@ import {
   hostOk,
   type DesktopPreferencesSnapshot,
   type HostRuntimeInfo,
+  type HostInvokeResult,
 } from "../../shared/desktop-contract.ts";
 import { validateHostMethodParams } from "../../shared/desktop-schemas.ts";
 import type { DesktopTelemetryRecordInput } from "../../shared/desktop-telemetry.ts";
@@ -70,6 +71,7 @@ export type RegisterDesktopCapabilitiesDeps = {
     returnPath?: string;
     switchAccount?: boolean;
   }) => Promise<Record<string, unknown>>;
+  cancelDesktopSignIn: () => Record<string, unknown>;
   openInWindowLoginFlow: (params?: {
     returnPath?: string;
     switchAccount?: boolean;
@@ -82,7 +84,7 @@ export type RegisterDesktopCapabilitiesDeps = {
   clearStartupUpdateCheckTimer: () => void;
   getOpenAtLoginSupport: () => { supported: boolean; reason?: string };
   isZhAppLocale: () => boolean;
-  markQuitConfirmed: () => void;
+  relaunchDesktop: () => Promise<HostInvokeResult<{ relaunching: boolean }>>;
 };
 
 /**
@@ -212,7 +214,7 @@ export function registerDesktopCapabilities(deps: RegisterDesktopCapabilitiesDep
   registry.register(
     createAccountCapabilityModule({
       startSignIn: async (params) => deps.startDesktopSignIn(params),
-      cancelSignIn: () => deps.authHandoff.cancelLogin() as unknown as Record<string, unknown>,
+      cancelSignIn: () => deps.cancelDesktopSignIn(),
       refreshAccount: () => deps.authHandoff.getState() as unknown as Record<string, unknown>,
       getLoginState: () => deps.authHandoff.getState() as unknown as Record<string, unknown>,
       openBillingPortal: async ({ url }) => deps.openExternalSafe(url),
@@ -481,14 +483,7 @@ export function registerDesktopCapabilities(deps: RegisterDesktopCapabilitiesDep
           snapshot,
         });
       },
-      relaunch: async () => {
-        deps.markQuitConfirmed();
-        app.relaunch();
-        setImmediate(() => {
-          app.quit();
-        });
-        return hostOk({ relaunching: true });
-      },
+      relaunch: () => deps.relaunchDesktop(),
     }),
   );
 

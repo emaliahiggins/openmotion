@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "../legacy-shell/i18n/I18n";
 import { consumeExternalCheckoutPending } from "./runtime/entitlementModalBus";
-import { setCampaignsEnabled } from "./campaign";
+import { BlackFridayTopBanner, setCampaignsEnabled } from "./campaign";
 import { campaignPricingUrl, openCampaignCheckout } from "./campaignAttribution";
 import {
   campaignPlacement,
@@ -153,6 +153,57 @@ it("expires each hosted placement on the server clock, even if the host keeps pu
   expect(container.querySelector("a")).toBeNull();
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(container.textContent).toBe("");
+});
+
+it("announces Happywan at launch using the hosted banner placement and server clock", async () => {
+  setCampaignsEnabled(false);
+  vi.useRealTimers();
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+  });
+  vi.setSystemTime(new Date("2026-10-01T12:00:00Z"));
+  const href = "https://pricing.example.test/pricing";
+  const endsAt = "2026-12-12T00:00:00+08:00";
+  const fixture = createFakeHost({ product: "motion" });
+  const host = createHostBridge({
+    info: await fixture.bridge.info(),
+    providers: [
+      {
+        id: "campaigns@1",
+        methods: {
+          list: () =>
+            hostOk({
+              serverTime: "2026-12-08T00:09:59+08:00",
+              placements: [
+                {
+                  campaignId: "black_friday_2026",
+                  placement: campaignPlacement.banner,
+                  endsAt,
+                  href,
+                },
+              ],
+            }),
+        },
+        events: ["changed"],
+      },
+    ],
+  });
+  await act(async () =>
+    render(
+      <ShellProvider context={{ ...fixture.context(), bridge: host.bridge }}>
+        <HostedCampaignProvider>
+          <BlackFridayTopBanner trackingPage="explore" onClose={() => {}} />
+        </HostedCampaignProvider>
+      </ShellProvider>,
+    ),
+  );
+  expect(container.querySelector("aside")).not.toBeNull();
+  expect(container.textContent).not.toContain("Happywan");
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect([...container.querySelectorAll("b")].map((node) => node.textContent)).toContain(
+    "Happywan",
+  );
+  expect(container.querySelector("a")?.href).toContain(href);
 });
 
 it("preserves an explicit hosted Pricing destination when adding campaign fields", () => {

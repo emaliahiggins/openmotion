@@ -436,7 +436,7 @@ it("opens Super Agent and the MCP catalogue link within the Motion mount", async
 
     await act(async () => navigateWorkspaceHistory("/mcp-setup"));
     const gameStudioLink = [...element.querySelectorAll("button")].find(
-      (button) => button.textContent === "Explore 274+ OpenGame templates",
+      (button) => button.textContent === "Explore 375+ OpenGame templates",
     );
     expect(gameStudioLink).toBeDefined();
     await act(async () => gameStudioLink!.click());

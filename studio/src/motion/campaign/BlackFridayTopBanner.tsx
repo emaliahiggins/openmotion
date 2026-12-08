@@ -23,6 +23,8 @@ export { COUNTDOWN_CYCLE_SECONDS, readBlackFridayCountdown };
 
 // One impression per page load: the banner remounts when the workspace frame does, which is not a new view.
 let impressionReported = false;
+const happywanStartsAt = Date.parse("2026-12-08T00:10:00+08:00");
+const happywanName = "Happywan";
 /** Test hook: start a fresh page load. */
 export function resetBlackFridayImpression() {
   impressionReported = false;
@@ -137,6 +139,7 @@ export function BlackFridayTopBanner({
     timerLabel: t("Ends in"),
     offerBefore: t("Black Friday lowest of the year! "),
     offerHighlight: t("Unlimited Magi-2, Seedream 5.5, DeepSeek v4.1 Flash & more"),
+    offerNew: t(" · New: Happywan"),
     offerAfter: t(" · Up to 50% off"),
     bfCta: t("Claim offer"),
     closeLabel: t("Close campaign banner"),
@@ -162,6 +165,9 @@ export function BlackFridayTopBanner({
         <p className={styles.offer}>
           {copy.offerBefore}
           <b>{copy.offerHighlight}</b>
+          {(hosted?.time() ?? Date.now()) >= happywanStartsAt && (
+            <HappywanLine text={copy.offerNew} />
+          )}
           {copy.offerAfter}
         </p>
         <a
@@ -194,5 +200,17 @@ export function BlackFridayTopBanner({
         </svg>
       </Button>
     </aside>
+  );
+}
+
+function HappywanLine({ text }: { text: string }) {
+  const at = text.indexOf(happywanName);
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <b>{happywanName}</b>
+      {text.slice(at + happywanName.length)}
+    </>
   );
 }

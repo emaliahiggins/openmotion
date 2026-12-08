@@ -4,7 +4,7 @@
     "design-projects.ts": 2771,
     "desktop/src/auth-handoff.ts": 1238,
     "desktop/src/capability-registry.ts": 860,
-    "desktop/src/main.ts": 2576,
+    "desktop/src/main.ts": 2564,
     "desktop/src/sentry.ts": 876,
     "desktop/tests/updater.test.mjs": 1565,
     "hyperframes.ts": 829,
