@@ -174,20 +174,18 @@ export function useExploreTemplateShelf(
       return templatesInCollection(catalog, collection).slice(0, limit);
     return page.pages[0]?.items.slice(0, limit) ?? [];
   }, [collection, curated.catalog, locale, limit, page.pages, brandStories]);
-  const shelf = { items, collection, categories, industries };
+  const reloadRequired = rankBrands && brandStories === null;
+  const shelf = { items, collection, categories, industries, reloadRequired };
   if (!collection || isFormatCategory(collection))
     return { ...shelf, loading: page.loading, error: page.error, retry: page.retry };
   // The campaign ships its published references so it can open while the live catalogue is unavailable.
   const requiresCatalog = collection !== "black-friday";
-  const error = requiresCatalog && (curated.failed || (rankBrands && brandStories === null));
+  const error = requiresCatalog && (curated.failed || reloadRequired);
   return {
     ...shelf,
     loading: requiresCatalog && !error && (!curated.catalog || (rankBrands && !brandStories)),
     error,
-    retry: () => {
-      if (brandStories === null) setBrandStories(undefined);
-      curated.retry();
-    },
+    retry: reloadRequired ? () => window.location.reload() : curated.retry,
   };
 }
 

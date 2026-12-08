@@ -1316,7 +1316,7 @@ function ExploreCollection({
                   className="om-button"
                   onClick={shelf.retry}
                 >
-                  {t("Retry")}
+                  {t(shelf.reloadRequired ? "Reload page" : "Retry")}
                 </Button>
               </div>
             ) : !shelf.loading && !shelfItems.length ? (

@@ -1,12 +1,28 @@
-import { Suspense, type ComponentProps } from "react";
-import { lazyWithChunkReload } from "../utils/chunkReload";
+import { lazy, Suspense, type ComponentProps, type ComponentType } from "react";
+import { ErrorNotice } from "../components/ui/ErrorNotice";
 
-const LazyExploreDesignSection = lazyWithChunkReload(() =>
+function ExploreSectionLoadError() {
+  return (
+    <ErrorNotice
+      compact
+      message="Something went wrong"
+      action={{ label: "Reload page", run: () => window.location.reload() }}
+    />
+  );
+}
+
+function lazyExploreSection<Props extends object>(
+  load: () => Promise<{ default: ComponentType<Props> }>,
+) {
+  return lazy(() => load().catch(() => ({ default: ExploreSectionLoadError })));
+}
+
+const LazyExploreDesignSection = lazyExploreSection(() =>
   import("../design/scenes/ExploreDesignSection").then(({ ExploreDesignSection }) => ({
     default: ExploreDesignSection,
   })),
 );
-const LazyScenarioHighlights = lazyWithChunkReload(() =>
+const LazyScenarioHighlights = lazyExploreSection(() =>
   import("./ScenarioHighlights").then(({ ScenarioHighlights }) => ({
     default: ScenarioHighlights,
   })),

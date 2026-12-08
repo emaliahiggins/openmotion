@@ -1799,7 +1799,7 @@ it("opens a collection with its filters and opens individual Explore cards direc
   await pick("Community stories");
   expect(works(shelf)).toEqual(["AI release"]);
   await pick("TOP 100 brands");
-  expect(works(shelf)).toEqual(["First launch", "AI release"]);
+  await vi.waitFor(() => expect(works(shelf)).toEqual(["First launch", "AI release"]));
   await pick("View collection");
   expect(page().templateCollection).toBe("top-100-brands");
   expect(
