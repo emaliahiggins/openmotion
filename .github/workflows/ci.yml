@@ -253,6 +253,7 @@ jobs:
           node --experimental-strip-types --test tests/cloud/*.test.ts
           node --experimental-strip-types --test \
             tests/design-system.test.ts \
+            tests/dev-backend.test.ts \
             tests/mcp-onboarding.test.ts \
             tests/mcp-registry.test.ts \
             tests/public-names.test.ts \

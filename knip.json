@@ -5,7 +5,7 @@
     "src/entrypoints/worker.ts",
     "src/db/migrate.ts",
     "scripts/sync-catalog-cas.ts",
-    "scripts/init-s3.ts",
+    "scripts/{dev-mock-backend,init-s3,lib/dev-backend}.ts",
     "scripts/boundary/{inventory,motion-token-references}.ts",
     "scripts/{build-onboarding-previews,diagnostics,game-glb-inspect,lint-project}.mjs",
     "scripts/{import-motion-component-registry,onboarding-catalog,open-template-library,prepare-local-edit,sync-brand-catalog,verify-preview-bridge}.ts",
