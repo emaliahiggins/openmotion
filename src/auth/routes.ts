@@ -15,6 +15,7 @@ import { isAmrOneTapError, type AmrOneTapAttribution, type AmrOneTapError } from
 import {
   DESKTOP_OIDC_CTX_TTL_SEC,
   DesktopOidcProvenanceStore,
+  desktopHostTokenHash,
   isSafeOpenDesignHandoffUrl,
   mountDesktopHandoffRoutes,
   parseDesktopStartReturnTo,
@@ -36,6 +37,8 @@ import {
   validateAuthorizeRequest,
   type OAuth21Config,
 } from './oauth21.ts';
+import { resolveBrowserAuthHost } from './hosts.ts';
+import { OidcService, oidcConfigFromAppConfig } from './oidc.ts';
 import { createPat, listPats, revokePat } from './pat.ts';
 import {
   DEFAULT_SESSION_TTL_SEC,
@@ -62,7 +65,7 @@ import {
   serializeCookie,
   verifyCsrfOrigin,
 } from './session.ts';
-import { assertSafeReturnTo, randomBase64Url, sha256Hex, timingSafeStringEqual } from './store.ts';
+import { InMemoryAuthCache, assertSafeReturnTo, randomBase64Url, sha256Hex, timingSafeStringEqual } from './store.ts';
 import {
   ATTRIBUTION_KEYS,
   OD_ATTRIBUTION_KEYS,
@@ -524,7 +527,24 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>();
   const oauthCfg = deps.oauth21 ?? buildOAuth21Config(deps.config);
   const oauthLog = createLogger({ bindings: { component: 'oauth' } });
-  const secureCookie = isHttpsOrigin(deps.config.APP_PUBLIC_ORIGIN);
+  const oidcCache = deps.cache ?? new InMemoryAuthCache();
+  const additionalOidc = new Map(
+    (deps.config.OIDC_TRUSTED_HOSTS ?? []).map(host => [
+      host.origin, new OidcService(oidcConfigFromAppConfig(deps.config, host), oidcCache),
+    ]),
+  );
+  app.use('/auth/*', async (c, next) => {
+    const host = resolveBrowserAuthHost(deps.config, c.req.raw);
+    if (!host) return c.json({ code: 'FORBIDDEN', error: 'Untrusted browser host' }, 403);
+    c.set('browserAuthHost', host);
+    await next();
+  });
+  // OAuth resource and issuer metadata remain canonical; alternate hosts are for browser sign-in.
+  app.use('/oauth/authorize', async (c, next) => {
+    const host = resolveBrowserAuthHost(deps.config, c.req.raw);
+    if (!host || host.additional) return c.json({ error: 'access_denied', error_description: 'Use the canonical OAuth origin' }, 403);
+    await next();
+  });
   const authMiddleware = createAuthMiddleware({ ...deps, oauth21: oauthCfg });
   const desktopOidcProvenanceStore = new DesktopOidcProvenanceStore(deps.cache);
   const trackingAttestationSecret = resolveTrackingAttestationSecret(deps.config);
@@ -670,6 +690,9 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
   // -------------------------------------------------------------------------
 
   app.get('/auth/login', async (c) => {
+    const host = c.get('browserAuthHost');
+    const secureCookie = isHttpsOrigin(host.origin);
+    const oidc = host.additional ? additionalOidc.get(host.origin) : deps.oidc;
     const returnTo = assertSafeReturnTo(c.req.query('returnTo'));
     const hookId = sanitizeHookId(c.req.query('hook_id'));
     const entryId = sanitizeEntryId(c.req.query('entry_id'));
@@ -690,13 +713,13 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     if (deps.config.AUTH_MODE === 'dev') {
       return c.redirect(returnTo, 302);
     }
-    if (!deps.oidc) {
+    if (!oidc) {
       return c.json({ code: 'SERVICE_UNAVAILABLE', error: 'OIDC service is not configured' }, 503);
     }
     const oidcAttribution = extractLoginAttributionForOidc(c.req.url, c.req.header('cookie'), {
       silent,
     });
-    const { authorizationUrl, txCookieValue, state } = await deps.oidc.startLogin(returnTo, {
+    const { authorizationUrl, txCookieValue, state } = await oidc.startLogin(returnTo, {
       prompt: switchAccount ? 'login' : prompt,
       ...(silent ? { statePrefix: SILENT_SIGNIN_STATE_PREFIX } : {}),
       ...(Object.keys(oidcAttribution).length > 0 ? { attribution: oidcAttribution } : {}),
@@ -775,10 +798,13 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
   }));
 
   app.get('/auth/callback', async (c) => {
+    const host = c.get('browserAuthHost');
+    const secureCookie = isHttpsOrigin(host.origin);
+    const oidc = host.additional ? additionalOidc.get(host.origin) : deps.oidc;
     if (deps.config.AUTH_MODE === 'dev') {
       return c.redirect('/', 302);
     }
-    if (!deps.oidc) {
+    if (!oidc) {
       return c.json({ code: 'SERVICE_UNAVAILABLE', error: 'OIDC service is not configured' }, 503);
     }
     const code = c.req.query('code') ?? '';
@@ -804,7 +830,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     let failedStage: WebLoginStage | undefined;
     try {
       if (oauthError) {
-        const { returnTo, verified } = await deps.oidc.resolveCancelledCallback({
+        const { returnTo, verified } = await oidc.resolveCancelledCallback({
           state,
           txCookieValue,
           iss,
@@ -849,7 +875,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
         return new Response(null, { status: 302, headers });
       }
 
-      const { membership, isNewUser, returnTo, oneTapVerified, idToken, motionSessionProof } = await deps.oidc.completeCallback(deps.store, {
+      const { membership, isNewUser, returnTo, oneTapVerified, idToken, motionSessionProof } = await oidc.completeCallback(deps.store, {
         code,
         state,
         txCookieValue,
@@ -896,7 +922,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       const desktopTarget = parseDesktopStartReturnTo(returnTo);
       if (desktopTarget) {
         const oidcCtxToken = randomBase64Url(24);
-        await desktopOidcProvenanceStore.save(sha256Hex(oidcCtxToken), {
+        await desktopOidcProvenanceStore.save(desktopHostTokenHash(host, oidcCtxToken), {
           userId: membership.user.id,
           codeChallenge: desktopTarget.codeChallenge,
           redirectUri: desktopTarget.redirectUri,
@@ -941,6 +967,9 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
   });
 
   app.post('/auth/logout', async (c) => {
+    const host = c.get('browserAuthHost');
+    const secureCookie = isHttpsOrigin(host.origin);
+    const oidc = host.additional ? additionalOidc.get(host.origin) : deps.oidc;
     const cookies = parseCookies(c.req.header('cookie'));
     const rawSession = cookies[SESSION_COOKIE_NAME];
     const oneTapCookieEntries = Object.entries(cookies).filter(
@@ -949,7 +978,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     );
 
     if (rawSession || oneTapCookieEntries.length > 0) {
-      if (!verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+      if (!verifyCsrfOrigin(c.req.raw, host.origin)) {
         return c.json({ code: 'FORBIDDEN', error: 'CSRF Origin check failed on logout' }, 403);
       }
     }
@@ -990,8 +1019,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       }
     }
 
-    if (cachedIdToken && deps.config.AUTH_MODE === 'oidc' && deps.oidc) {
-      await deps.oidc.endSession(cachedIdToken);
+    if (cachedIdToken && deps.config.AUTH_MODE === 'oidc' && oidc) {
+      await oidc.endSession(cachedIdToken);
     }
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
   });
@@ -1022,7 +1051,6 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
 
   if (deps.config.AUTH_MODE === 'oidc' && deps.amrIdentity?.isOneTapConfigured()) {
     const amrIdentity = deps.amrIdentity;
-    const expectedOrigin = new URL(deps.config.APP_PUBLIC_ORIGIN).origin;
 
     const oneTapLog = createLogger({ bindings: { component: 'auth-one-tap' } });
     for (const [path, stage] of [
@@ -1045,10 +1073,12 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     }
 
     app.post('/auth/one-tap/challenge', async (c) => {
+      const expectedOrigin = c.get('browserAuthHost').origin;
+      const secureCookie = isHttpsOrigin(expectedOrigin);
       c.header('Cache-Control', 'no-store');
       c.header('Pragma', 'no-cache');
 
-      if (!verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+      if (!verifyCsrfOrigin(c.req.raw, expectedOrigin)) {
         return c.json(
           {
             code: 'ORIGIN_NOT_ALLOWED',
@@ -1152,10 +1182,12 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     });
 
     app.post('/auth/one-tap', async (c) => {
+      const expectedOrigin = c.get('browserAuthHost').origin;
+      const secureCookie = isHttpsOrigin(expectedOrigin);
       c.header('Cache-Control', 'no-store');
       c.header('Pragma', 'no-cache');
 
-      if (!verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+      if (!verifyCsrfOrigin(c.req.raw, expectedOrigin)) {
         return c.json(
           {
             code: 'ORIGIN_NOT_ALLOWED',
