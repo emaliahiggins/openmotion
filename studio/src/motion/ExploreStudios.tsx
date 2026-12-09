@@ -86,6 +86,7 @@ import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
 import "./sceneDiscovery.css";
 
 const LazyFableSpotlight = lazy(async () => (await import("../game")).loadExploreFableSpotlight());
+
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (
   area: ExploreArea,
@@ -97,6 +98,7 @@ const cardArea = (section: string): { area: ExploreArea; collection?: string } =
   section === "feed"
     ? { area: "explore_feed" }
     : { area: "explore_collection", collection: section };
+
 const templateVideoDestination = mediaEditorDestination("text-to-video");
 const discoveryStudios = [
   motionStudio,
@@ -1429,9 +1431,7 @@ export function ExploreStudios(props: ExploreProps) {
       hidden={!props.active}
       role={props.active ? undefined : "none"}
     >
-      {showBlackFridayHero && (
-        <ExploreBlackFridayHero active={props.active} onExpire={expire} />
-      )}
+      {showBlackFridayHero && <ExploreBlackFridayHero active={props.active} onExpire={expire} />}
       <div className="om-discovery-page">
         <header
           className={

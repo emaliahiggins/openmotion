@@ -14,7 +14,9 @@ export async function prepareTemplateAfterSaves(
     await flushEdits();
     ({ prepareTemplateProject: prepare } = await import("./templateHandoff"));
   } catch (error) {
-    throw new TemplatePreparationBlockedError(error instanceof Error ? error.message : fallbackMessage);
+    throw new TemplatePreparationBlockedError(
+      error instanceof Error ? error.message : fallbackMessage,
+    );
   }
   return prepare(template, projectId, requestId);
 }
