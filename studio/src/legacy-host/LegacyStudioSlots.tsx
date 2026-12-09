@@ -2,13 +2,17 @@ import type { ComponentProps, ReactNode } from "react";
 import { StudioConnectionToast } from "../legacy-shell/components/StudioConnectionToast";
 import { StandaloneHeaderActions, StandaloneHeaderBrand } from "../motion/shell/applicationChrome";
 import { useAccountSummary } from "../legacy-shell/settings/AccountSettings";
-import { Magi2LaunchModal } from "../motion/campaign";
+import { campaignComponent } from "../motion/campaign";
+import { campaignPlacement } from "../motion/campaign/hostedCampaign";
+import { Magi2LaunchModal as Modal } from "../motion/campaign/Magi2LaunchModal";
 import { AuthRecoveryNotice } from "../legacy-shell/session/authRecovery";
 import { DesktopUpdatePrompt } from "../legacy-shell/chrome/DesktopUpdatePrompt";
 import { EntitlementModalHost } from "../legacy-shell/billing/EntitlementModalHost";
 import { StandaloneSlotsContext } from "../motion/StandaloneSlotsContext";
 import { lazyPage } from "../motion/router/lazyPages";
 import { WorkspaceGoogleOneTap } from "./WorkspaceGoogleOneTap";
+
+const Magi2LaunchModal = campaignComponent(Modal, campaignPlacement.modal);
 
 export function LegacyMagi2Modal(props: ComponentProps<typeof Magi2LaunchModal>) {
   const { account } = useAccountSummary({ eager: false });

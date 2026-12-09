@@ -1,10 +1,7 @@
-import { createElement, useCallback, useState, type ComponentType } from "react";
+import { createElement, Suspense, useCallback, useState, type ComponentType } from "react";
 import { newCampaignEntryId } from "../campaignAttribution";
 import type { ExploreFilters } from "./campaign.shellBridge";
-import { BlackFridayTopBanner as TopBanner } from "./BlackFridayTopBanner";
-import { ExploreBlackFridayHero as ExploreHero } from "./ExploreBlackFridayHero";
-import { ExploreBlackFridaySpotlight as ExploreSpotlight } from "./ExploreBlackFridaySpotlight";
-import { Magi2LaunchModal as LaunchModal } from "./Magi2LaunchModal";
+import { lazyWithChunkReload } from "../../utils/chunkReload";
 import { ModelHubCampaignLink as HubLink } from "./ModelHubCampaignLink";
 import { campaignPlacement, useHostedCampaign } from "./hostedCampaign";
 import {
@@ -91,25 +88,24 @@ export function useModelHubCampaignEntry() {
   return [entryId, rotateEntryId] as const;
 }
 
-function campaignComponent<Props extends object>(
+export function campaignComponent<Props extends object>(
   Component: ComponentType<Props>,
   placement: Parameters<typeof useHostedCampaign>[0],
 ) {
   return function CampaignComponent(props: Props) {
     const hosted = useHostedCampaign(placement);
     return (hosted === undefined ? campaignsEnabled() : Boolean(hosted))
-      ? createElement(Component, props)
+      ? createElement(Suspense, { fallback: null }, createElement(Component, props))
       : null;
   };
 }
 
-export const BlackFridayTopBanner = campaignComponent(TopBanner, campaignPlacement.banner);
-export const ExploreBlackFridayHero = campaignComponent<
-  NonNullable<Parameters<typeof ExploreHero>[0]>
->(ExploreHero, campaignPlacement.hero);
-export const ExploreBlackFridaySpotlight = campaignComponent(
-  ExploreSpotlight,
-  campaignPlacement.hero,
+const TopBanner = lazyWithChunkReload(() =>
+  import("./BlackFridayTopBanner").then((module) => ({ default: module.BlackFridayTopBanner })),
 );
+const LaunchModal = lazyWithChunkReload(() =>
+  import("./Magi2LaunchModal").then((module) => ({ default: module.Magi2LaunchModal })),
+);
+export const BlackFridayTopBanner = campaignComponent(TopBanner, campaignPlacement.banner);
 export const Magi2LaunchModal = campaignComponent(LaunchModal, campaignPlacement.modal);
 export const ModelHubCampaignLink = campaignComponent(HubLink, campaignPlacement.hub);

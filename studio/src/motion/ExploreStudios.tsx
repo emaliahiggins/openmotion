@@ -68,6 +68,8 @@ import { ClaudeStories, ExploreHighlights, ModelCollection } from "./ExploreStor
 import { gptImageStory, seedanceStory } from "./exploreModelStories";
 import { ExploreSpotlight, featuredSceneIds } from "./ExploreSpotlight";
 import * as campaign from "./campaign";
+import { ExploreBlackFridayHero } from "./campaign/ExploreBlackFridayHero";
+import { ExploreBlackFridaySpotlight } from "./campaign/ExploreBlackFridaySpotlight";
 import { SkillMedia } from "./SkillMedia";
 import { ExploreShelf } from "./ExploreShelf";
 import { TemplateGalleryCard, TopBrandsLabel } from "./TemplateGalleryCard";
@@ -84,7 +86,6 @@ import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
 import "./sceneDiscovery.css";
 
 const LazyFableSpotlight = lazy(async () => (await import("../game")).loadExploreFableSpotlight());
-
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (
   area: ExploreArea,
@@ -96,7 +97,6 @@ const cardArea = (section: string): { area: ExploreArea; collection?: string } =
   section === "feed"
     ? { area: "explore_feed" }
     : { area: "explore_collection", collection: section };
-
 const templateVideoDestination = mediaEditorDestination("text-to-video");
 const discoveryStudios = [
   motionStudio,
@@ -1084,7 +1084,7 @@ function ExploreCollection({
           onChooseStudio={onChooseStudio}
         />
       ) : blackFridayHero ? (
-        <campaign.ExploreBlackFridaySpotlight
+        <ExploreBlackFridaySpotlight
           active={active}
           motionCover={motionStudioCover}
           onOpenBlackFriday={props.onOpenBlackFriday}
@@ -1430,7 +1430,7 @@ export function ExploreStudios(props: ExploreProps) {
       role={props.active ? undefined : "none"}
     >
       {showBlackFridayHero && (
-        <campaign.ExploreBlackFridayHero active={props.active} onExpire={expire} />
+        <ExploreBlackFridayHero active={props.active} onExpire={expire} />
       )}
       <div className="om-discovery-page">
         <header
