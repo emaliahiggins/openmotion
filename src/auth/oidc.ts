@@ -21,6 +21,7 @@ import type { AuthContext, PatScope } from '../contracts/auth.ts';
 import { CloudError } from '../contracts/errors.ts';
 import type { AppConfig } from '../infra/config.ts';
 import type { AmrIdentityClient } from './amr-identity.ts';
+import { additionalBrowserOrigins } from './browser-origin.ts';
 import {
   assertSafeReturnTo,
   intersectScopesWithRole,
@@ -75,6 +76,7 @@ export interface OidcClientConfig {
   clientId: string;
   clientSecret?: string;
   callbackUrl: string;
+  additionalCallbackUrls?: readonly string[];
   scopes: string;
   audience?: string;
   claimSub: string;
@@ -98,6 +100,7 @@ export function oidcConfigFromAppConfig(config: AppConfig): OidcClientConfig {
     clientId: config.OIDC_CLIENT_ID,
     clientSecret: config.OIDC_CLIENT_SECRET,
     callbackUrl: config.OIDC_CALLBACK_URL ?? `${baseOrigin}/auth/callback`,
+    additionalCallbackUrls: additionalBrowserOrigins(config).map(origin => `${origin}/auth/callback`),
     scopes: config.OIDC_SCOPES,
     claimSub: config.OIDC_CLAIM_SUB,
     claimEmail: config.OIDC_CLAIM_EMAIL,
@@ -123,6 +126,7 @@ interface OidcTransactionRecord {
   codeVerifier: string;
   returnTo: string;
   txSecretHash: string;
+  callbackUrl?: string;
   createdAt: number;
 }
 
@@ -263,11 +267,20 @@ export class OidcService {
     throw new Error('Unsupported id_token signing algorithm');
   }
 
+  private selectedCallbackUrl(callbackUrl?: string): string {
+    const selected = callbackUrl ?? this.cfg.callbackUrl;
+    if (selected !== this.cfg.callbackUrl && !this.cfg.additionalCallbackUrls?.includes(selected)) {
+      throw new CloudError('FORBIDDEN', 'OIDC callback origin is not configured', { status: 403 });
+    }
+    return selected;
+  }
+
   async startLogin(
     returnTo?: string | null,
     options: {
       prompt?: string | null;
       statePrefix?: string;
+      callbackUrl?: string;
       attribution?: Record<string, string | undefined> | null;
     } = {},
   ): Promise<{
@@ -275,6 +288,7 @@ export class OidcService {
     state: string;
     txCookieValue: string;
   }> {
+    const callbackUrl = this.selectedCallbackUrl(options.callbackUrl);
     const doc = await this.discover();
     // An optional prefix lets the callback classify the attempt (e.g. silent sign-in) before reading any cookie.
     const state = `${options.statePrefix ?? ''}${randomBase64Url(24)}`;
@@ -287,6 +301,7 @@ export class OidcService {
       codeVerifier,
       returnTo: assertSafeReturnTo(returnTo),
       txSecretHash: sha256Hex(txCookieValue),
+      callbackUrl,
       createdAt: Date.now(),
     };
     await this.cache.set(oidcTxCacheKey(state), JSON.stringify(txRecord), OIDC_TX_TTL_SEC);
@@ -294,7 +309,7 @@ export class OidcService {
     const authUrl = new URL(doc.authorization_endpoint);
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('client_id', this.cfg.clientId);
-    authUrl.searchParams.set('redirect_uri', this.cfg.callbackUrl);
+    authUrl.searchParams.set('redirect_uri', callbackUrl);
     authUrl.searchParams.set('scope', this.cfg.scopes);
     authUrl.searchParams.set('state', state);
     authUrl.searchParams.set('nonce', nonce);
@@ -338,6 +353,7 @@ export class OidcService {
     txCookieValue?: string | null;
     iss?: string | null;
     error: string;
+    callbackUrl?: string;
   }): Promise<{ returnTo: string; verified: boolean }> {
     const key = input.state ? oidcTxCacheKey(input.state) : null;
     const rawTx = key ? await this.cache.get(key) : null;
@@ -373,6 +389,10 @@ export class OidcService {
       return { returnTo: '/', verified: false };
     }
 
+    if ((tx.callbackUrl ?? this.cfg.callbackUrl) !== this.selectedCallbackUrl(input.callbackUrl)) {
+      return { returnTo: '/', verified: false };
+    }
+
     return { returnTo: assertSafeReturnTo(tx.returnTo), verified: true };
   }
 
@@ -384,6 +404,7 @@ export class OidcService {
       txCookieValue?: string | null;
       iss?: string | null;
       error?: string | null;
+      callbackUrl?: string;
       amrIdentity?: AmrIdentityClient;
       onVerifiedStage?: (stage: WebLoginStage) => void;
     },
@@ -430,6 +451,11 @@ export class OidcService {
       throw new CloudError('UNAUTHORIZED', 'OIDC login state binding mismatch', { status: 401 });
     }
 
+    const callbackUrl = this.selectedCallbackUrl(input.callbackUrl);
+    if ((tx.callbackUrl ?? this.cfg.callbackUrl) !== callbackUrl) {
+      throw new CloudError('UNAUTHORIZED', 'OIDC callback origin does not match the login transaction', { status: 401 });
+    }
+
     input.onVerifiedStage?.('provider_discovery');
     const doc = await this.discover();
     if (input.iss && input.iss !== doc.issuer) {
@@ -438,7 +464,7 @@ export class OidcService {
     const form = new URLSearchParams();
     form.set('grant_type', 'authorization_code');
     form.set('code', input.code);
-    form.set('redirect_uri', this.cfg.callbackUrl);
+    form.set('redirect_uri', callbackUrl);
     form.set('client_id', this.cfg.clientId);
     form.set('code_verifier', tx.codeVerifier);
     if (this.cfg.clientSecret) {

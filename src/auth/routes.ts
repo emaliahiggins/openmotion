@@ -6,6 +6,7 @@ import { sanitizeBrowserDeviceId, sanitizeEntryId, sanitizeHookId, type CloudTra
 import type { AppConfig } from '../infra/config.ts';
 import { createLogger } from '../infra/logger.ts';
 import { isUuid } from '../../shared/project-validation.ts';
+import { additionalOidcCallback, resolveBrowserAuthOrigin, verifyBrowserCsrfOrigin } from './browser-origin.ts';
 import { isAmrOneTapError, type AmrOneTapAttribution, type AmrOneTapError } from './amr-identity.ts';
 import {
   DESKTOP_OIDC_CTX_TTL_SEC,
@@ -670,6 +671,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
   // -------------------------------------------------------------------------
 
   app.get('/auth/login', async (c) => {
+    const origin = resolveBrowserAuthOrigin(c.req.raw, deps.config);
+    if (!origin) return c.json({ code: 'FORBIDDEN', error: 'Browser host is not configured' }, 403);
     const returnTo = assertSafeReturnTo(c.req.query('returnTo'));
     const hookId = sanitizeHookId(c.req.query('hook_id'));
     const entryId = sanitizeEntryId(c.req.query('entry_id'));
@@ -698,6 +701,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     });
     const { authorizationUrl, txCookieValue, state } = await deps.oidc.startLogin(returnTo, {
       prompt: switchAccount ? 'login' : prompt,
+      callbackUrl: additionalOidcCallback(deps.config, origin),
       ...(silent ? { statePrefix: SILENT_SIGNIN_STATE_PREFIX } : {}),
       ...(Object.keys(oidcAttribution).length > 0 ? { attribution: oidcAttribution } : {}),
     }).catch(error => {
@@ -781,6 +785,9 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     if (!deps.oidc) {
       return c.json({ code: 'SERVICE_UNAVAILABLE', error: 'OIDC service is not configured' }, 503);
     }
+    const origin = resolveBrowserAuthOrigin(c.req.raw, deps.config);
+    if (!origin) return c.json({ code: 'FORBIDDEN', error: 'Browser host is not configured' }, 403);
+    const callbackUrl = additionalOidcCallback(deps.config, origin);
     const code = c.req.query('code') ?? '';
     const state = c.req.query('state') ?? '';
     const iss = c.req.query('iss') ?? null;
@@ -809,6 +816,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
           txCookieValue,
           iss,
           error: oauthError,
+          callbackUrl,
         });
         if (silentSignIn) {
           // No usable OpenDesign session (or the IdP needs interaction): return quietly so Studio shows its normal
@@ -854,6 +862,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
         txCookieValue,
         iss,
         error: oauthError,
+        callbackUrl,
         amrIdentity: deps.amrIdentity,
         onVerifiedStage: stage => { failedStage = stage; },
       });
@@ -948,7 +957,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     );
 
     if (rawSession || oneTapCookieEntries.length > 0) {
-      if (!verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+      if (!verifyBrowserCsrfOrigin(c.req.raw, deps.config)) {
         return c.json({ code: 'FORBIDDEN', error: 'CSRF Origin check failed on logout' }, 403);
       }
     }
@@ -1021,13 +1030,13 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
 
   if (deps.config.AUTH_MODE === 'oidc' && deps.amrIdentity?.isOneTapConfigured()) {
     const amrIdentity = deps.amrIdentity;
-    const expectedOrigin = new URL(deps.config.APP_PUBLIC_ORIGIN).origin;
 
     app.post('/auth/one-tap/challenge', async (c) => {
       c.header('Cache-Control', 'no-store');
       c.header('Pragma', 'no-cache');
 
-      if (!verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+      const expectedOrigin = resolveBrowserAuthOrigin(c.req.raw, deps.config);
+      if (!expectedOrigin || !verifyCsrfOrigin(c.req.raw, expectedOrigin)) {
         return c.json(
           {
             code: 'ORIGIN_NOT_ALLOWED',
@@ -1129,7 +1138,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       c.header('Cache-Control', 'no-store');
       c.header('Pragma', 'no-cache');
 
-      if (!verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+      const expectedOrigin = resolveBrowserAuthOrigin(c.req.raw, deps.config);
+      if (!expectedOrigin || !verifyCsrfOrigin(c.req.raw, expectedOrigin)) {
         return c.json(
           {
             code: 'ORIGIN_NOT_ALLOWED',
@@ -1905,7 +1915,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     const rawSession = cookies[SESSION_COOKIE_NAME];
     let auth;
     if (rawSession) {
-      if (!verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+      if (!verifyBrowserCsrfOrigin(c.req.raw, deps.config)) {
         return c.json({ error: 'access_denied', error_description: 'CSRF Origin check failed' }, 403);
       }
       const requestedWs =

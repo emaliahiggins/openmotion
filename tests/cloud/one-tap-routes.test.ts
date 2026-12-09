@@ -158,6 +158,55 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
     assert.equal(noAmrRes.status, 404);
   });
 
+  it('binds One Tap challenge and exchange to the selected exact additional host', async () => {
+    const alternate = 'https://apps-test.example.test';
+    const config = makeConfig({ AUTH_ADDITIONAL_PUBLIC_ORIGINS: alternate });
+    const store = new InMemoryAuthStore();
+    const cache = new InMemoryAuthCache();
+    const calls: Array<{ url: string; expectedOrigin: string }> = [];
+    const amrIdentity = new AmrIdentityClient({
+      apiUrl: AMR_API_URL,
+      internalToken: INTERNAL_TOKEN,
+      oneTapApiUrl: AMR_INTERNAL_ONE_TAP_URL,
+      oneTapInternalToken: ONE_TAP_INTERNAL_TOKEN,
+      fetcher: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { expectedOrigin: string };
+        const url = String(input);
+        calls.push({ url, expectedOrigin: body.expectedOrigin });
+        if (url.endsWith('/challenge')) {
+          return Response.json({
+            challengeId: 'alt_host_challenge', nonce: 'fixture-nonce',
+            clientId: 'fixture-client', expiresAt: '2030-01-01T00:00:00.000Z',
+          });
+        }
+        return Response.json({ code: 'CHALLENGE_INVALID', message: 'Fixture exchange rejected' }, { status: 409 });
+      }) as typeof fetch,
+    });
+    const app = new Hono<AuthEnv>();
+    app.route('/', createAuthRoutes({ config, store, cache, amrIdentity }));
+    const challengePath = `${alternate}/auth/one-tap/challenge`;
+    const crossOrigin = await app.request(challengePath, {
+      method: 'POST', headers: { Origin: PUBLIC_ORIGIN, 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(crossOrigin.status, 403);
+    assert.equal(calls.length, 0);
+    const challenge = await app.request(challengePath, {
+      method: 'POST', headers: { Origin: alternate, 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(challenge.status, 200);
+    const cookieName = oneTapChallengeCookieName('alt_host_challenge');
+    const cookie = challenge.headers.getSetCookie().find(header => header.startsWith(`${cookieName}=`))!;
+    assert.match(cookie, /; Secure/i);
+    assert.doesNotMatch(cookie, /; Domain=/i);
+    const exchange = await app.request(`${alternate}/auth/one-tap`, {
+      method: 'POST',
+      headers: { Origin: alternate, Cookie: cookie.split(';')[0], 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challengeId: 'alt_host_challenge', idToken: 'fixture.id.token' }),
+    });
+    assert.equal(exchange.status, 409);
+    assert.deepEqual(calls.map(call => call.expectedOrigin), [alternate, alternate]);
+  });
+
   it('runs full challenge -> exchange -> session projection -> /auth/me & account/summary with appUserId', async () => {
     const config = makeConfig();
     const store = new InMemoryAuthStore();

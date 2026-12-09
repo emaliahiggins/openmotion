@@ -10,6 +10,7 @@ import {
 } from '../contracts/auth.ts';
 import { CloudError, isCloudError } from '../contracts/errors.ts';
 import type { AppConfig } from '../infra/config.ts';
+import { verifyBrowserCsrfOrigin } from './browser-origin.ts';
 import type { AmrIdentityClient } from './amr-identity.ts';
 import { createDevTenantProvisioner, verifyDevPat } from './dev-auth.ts';
 import {
@@ -25,7 +26,6 @@ import {
   isMutatingMethod,
   parseCookies,
   resolveBrowserSession,
-  verifyCsrfOrigin,
 } from './session.ts';
 import type { AuthKeyValueCache, AuthStore } from './store.ts';
 
@@ -244,7 +244,7 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps): MiddlewareHandle
             401,
           );
         }
-        if (isMutatingMethod(c.req.method) && !verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+        if (isMutatingMethod(c.req.method) && !verifyBrowserCsrfOrigin(c.req.raw, deps.config)) {
           return c.json(
             { code: 'FORBIDDEN', error: 'Cross-origin cookie mutation blocked (CSRF Origin check failed)' },
             403,

@@ -62,6 +62,12 @@ spec:
                 configMapKeyRef:
                   name: openmotion-config
                   key: APP_PUBLIC_ORIGIN
+            - name: AUTH_ADDITIONAL_PUBLIC_ORIGINS
+              valueFrom:
+                configMapKeyRef:
+                  name: openmotion-config
+                  key: AUTH_ADDITIONAL_PUBLIC_ORIGINS
+                  optional: true
             - name: PREVIEW_PUBLIC_ORIGIN
               valueFrom:
                 configMapKeyRef:

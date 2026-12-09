@@ -9,6 +9,7 @@ import {
   hasScope,
 } from '../../src/contracts/auth.ts';
 import { parseConfig, type AppConfig } from '../../src/infra/config.ts';
+import { oidcConfigFromAppConfig } from '../../src/auth/oidc.ts';
 import {
   InMemoryAuthCache,
   InMemoryAuthStore,
@@ -927,6 +928,106 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
       ...overrides,
     });
   }
+
+  it('binds the OIDC transaction and token exchange to an explicitly configured browser host', async () => {
+    const primary = 'https://motion.example.test';
+    const alternate = 'https://apps-test.example.test';
+    const config = makeVelaConfig({ AUTH_ADDITIONAL_PUBLIC_ORIGINS: alternate });
+    const store = new InMemoryAuthStore();
+    const cache = new InMemoryAuthCache();
+    let nonce = '';
+    const exchanges: string[] = [];
+    const oidc = new OidcService({
+      ...oidcConfigFromAppConfig(config),
+      discovery: {
+        issuer: VELA_ISSUER,
+        authorization_endpoint: `${VELA_ISSUER}/oauth2/authorize`,
+        token_endpoint: `${VELA_ISSUER}/oauth2/token`,
+        id_token_signing_alg_values_supported: ['HS256'],
+      },
+      fetcher: async (_url, init) => {
+        exchanges.push(new URLSearchParams(String(init?.body)).get('redirect_uri')!);
+        const idToken = await signHs256Jwt({
+          sub: 'multi_origin_user', email: 'multi-origin@example.test', name: 'Multi Origin', nonce,
+        });
+        return Response.json({ id_token: idToken, access_token: 'fixture_access_token', token_type: 'Bearer' });
+      },
+    }, cache);
+    const app = new Hono<AuthEnv>();
+    app.route('/', createAuthRoutes({ config, store, cache, oidc }));
+    app.post('/api/multi-origin-test', createAuthMiddleware({ config, store, cache, oidc }), c => c.json({ ok: true }));
+
+    async function login(origin: string) {
+      const res = await app.request(`${origin}/auth/login?returnTo=/create`);
+      assert.equal(res.status, 302);
+      const authorization = new URL(res.headers.get('location')!);
+      const cookie = res.headers.getSetCookie().find(value => value.startsWith('om_oidc_tx='))!;
+      assert.match(cookie, /; Secure/i);
+      assert.doesNotMatch(cookie, /; Domain=/i);
+      assert.equal(authorization.searchParams.get('redirect_uri'), `${origin}/auth/callback`);
+      nonce = authorization.searchParams.get('nonce')!;
+      return { state: authorization.searchParams.get('state')!, cookie: cookie.split(';')[0] };
+    }
+    async function callback(origin: string, transaction: { state: string; cookie: string }) {
+      return app.request(`${origin}/auth/callback?code=fixture-code&state=${transaction.state}`, {
+        headers: { Cookie: transaction.cookie },
+      });
+    }
+
+    const mismatch = await login(alternate);
+    assert.equal((await callback(primary, mismatch)).status, 401);
+    assert.deepEqual(exchanges, []);
+    const unknown = await app.request('https://unknown.example.test/auth/login', {
+      headers: { 'X-Forwarded-Host': 'apps-test.example.test' },
+    });
+    assert.equal(unknown.status, 403);
+    for (const origin of [alternate, primary]) {
+      const transaction = await login(origin);
+      const response = await callback(origin, transaction);
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get('location'), '/create');
+      const session = response.headers.getSetCookie().find(cookie => cookie.startsWith(`${SESSION_COOKIE_NAME}=`))!;
+      assert.match(session, /; Secure/i);
+      assert.doesNotMatch(session, /; Domain=/i);
+      const cookie = session.split(';')[0];
+      const other = origin === primary ? alternate : primary;
+      const badMutation = await app.request(`${origin}/api/multi-origin-test`, {
+        method: 'POST', headers: { Cookie: cookie, Origin: other },
+      });
+      assert.equal(badMutation.status, 403);
+      const mutation = await app.request(`${origin}/api/multi-origin-test`, {
+        method: 'POST', headers: { Cookie: cookie, Origin: origin },
+      });
+      assert.equal(mutation.status, 200);
+      const wrongOrigin = await app.request(`${origin}/auth/logout`, {
+        method: 'POST', headers: { Cookie: cookie, Origin: other },
+      });
+      assert.equal(wrongOrigin.status, 403);
+      const logout = await app.request(`${origin}/auth/logout`, {
+        method: 'POST', headers: { Cookie: cookie, Origin: origin },
+      });
+      assert.equal(logout.status, 200);
+    }
+    assert.deepEqual(exchanges, [`${alternate}/auth/callback`, `${primary}/auth/callback`]);
+  });
+
+  it('rejects ambiguous additional browser origin configuration', () => {
+    assert.throws(() => makeVelaConfig({
+      AUTH_ADDITIONAL_PUBLIC_ORIGINS: 'https://apps-test.example.test',
+      OIDC_CALLBACK_URL: 'https://apps-test.example.test/auth/callback',
+    }), /AUTH_ADDITIONAL_PUBLIC_ORIGINS/);
+    for (const origin of [
+      'http://apps-test.example.test', 'https://*.example.test', 'https://apps-test.example.test/auth',
+      'https://motion.example.test', 'https://apps-test.example.test:8443', 'https://preview.example.test',
+      'https://old.example.test', 'https://apps-test.example.test,https://apps-test.example.test',
+    ]) {
+      assert.throws(() => makeVelaConfig({
+        AUTH_ADDITIONAL_PUBLIC_ORIGINS: origin,
+        PREVIEW_PUBLIC_ORIGIN: 'https://preview.example.test',
+        APP_REDIRECT_FROM_HOSTS: 'old.example.test',
+      }), /AUTH_ADDITIONAL_PUBLIC_ORIGINS/);
+    }
+  });
 
   it('completes OIDC Auth Code + PKCE using dynamic discovery without jwks_uri and verifies HS256 id_token with RFC 9207 iss', async () => {
     const config = makeVelaConfig();

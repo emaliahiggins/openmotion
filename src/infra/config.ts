@@ -45,6 +45,7 @@ const renderCaptureWorkersEnv = z.preprocess((value) => {
 const rawConfigSchema = z.object({
   // Core service
   APP_PUBLIC_ORIGIN: z.string().url().default('http://127.0.0.1:4173'),
+  AUTH_ADDITIONAL_PUBLIC_ORIGINS: optionalNonEmptyString,
   APP_REDIRECT_FROM_HOSTS: optionalNonEmptyString,
   PREVIEW_PUBLIC_ORIGIN: optionalUrl,
   GAME_PLAY_PUBLIC_ORIGIN: optionalUrl,
@@ -165,6 +166,41 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       parsed.data.OPENDESIGN_CONSOLE_URL ??
       deriveOpenDesignConsoleUrlFromOrigin(parsed.data.APP_PUBLIC_ORIGIN),
   };
+
+  if (config.AUTH_ADDITIONAL_PUBLIC_ORIGINS) {
+    const primary = new URL(config.APP_PUBLIC_ORIGIN);
+    if (config.AUTH_MODE !== 'oidc' || primary.protocol !== 'https:') {
+      throw new Error('INVALID_CONFIG: AUTH_ADDITIONAL_PUBLIC_ORIGINS requires HTTPS OIDC browser auth.');
+    }
+    if (config.OIDC_CALLBACK_URL && config.OIDC_CALLBACK_URL !== `${primary.origin}/auth/callback`) {
+      throw new Error('INVALID_CONFIG: AUTH_ADDITIONAL_PUBLIC_ORIGINS requires the primary OIDC callback on the primary host.');
+    }
+    const occupiedHosts = new Set([
+      primary.hostname,
+      ...[config.PREVIEW_PUBLIC_ORIGIN, config.GAME_PLAY_PUBLIC_ORIGIN]
+        .filter((origin): origin is string => Boolean(origin))
+        .map(origin => new URL(origin).hostname),
+      ...(config.APP_REDIRECT_FROM_HOSTS ?? '').split(',').map(host => host.trim().toLowerCase().replace(/:443$/, '')),
+    ]);
+    const additional: string[] = [];
+    for (const raw of config.AUTH_ADDITIONAL_PUBLIC_ORIGINS.split(',')) {
+      let origin: URL;
+      try {
+        origin = new URL(raw.trim());
+      } catch {
+        throw new Error('INVALID_CONFIG: AUTH_ADDITIONAL_PUBLIC_ORIGINS must contain clean HTTPS origins.');
+      }
+      if (origin.protocol !== 'https:' || origin.username || origin.password || origin.port ||
+          origin.pathname !== '/' || origin.search || origin.hash ||
+          !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin.hostname) ||
+          occupiedHosts.has(origin.hostname)) {
+        throw new Error('INVALID_CONFIG: AUTH_ADDITIONAL_PUBLIC_ORIGINS must contain distinct HTTPS host origins, not preview or redirect hosts.');
+      }
+      occupiedHosts.add(origin.hostname);
+      additional.push(origin.origin);
+    }
+    config.AUTH_ADDITIONAL_PUBLIC_ORIGINS = additional.join(',');
+  }
 
   // Hard production safety latch: never allow dev auth bypass in production unless explicitly overridden.
   if (config.NODE_ENV === 'production' && config.AUTH_MODE === 'dev' && !config.ALLOW_INSECURE_DEV_AUTH) {

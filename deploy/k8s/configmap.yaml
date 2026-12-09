@@ -11,6 +11,7 @@ data:
   # Core service
   NODE_ENV: "production"
   APP_PUBLIC_ORIGIN: "https://motion.example.com"
+  AUTH_ADDITIONAL_PUBLIC_ORIGINS: ""
   APP_REDIRECT_FROM_HOSTS: ""
   PREVIEW_PUBLIC_ORIGIN: "https://preview.openmotion.example.com"
   GAME_PLAY_PUBLIC_ORIGIN: ""

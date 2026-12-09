@@ -10,6 +10,7 @@ import {
 } from '../../shared/desktop-auth-handoff.ts';
 import { isCloudError } from '../contracts/errors.ts';
 import type { AppConfig } from '../infra/config.ts';
+import { verifyBrowserCsrfOrigin } from './browser-origin.ts';
 import type { AuthEnv, AuthMiddlewareDeps } from './middleware.ts';
 import {
   DEFAULT_SESSION_TTL_SEC,
@@ -23,7 +24,6 @@ import {
   parseCookies,
   resolveBrowserSession,
   serializeCookie,
-  verifyCsrfOrigin,
 } from './session.ts';
 import {
   assertSafeReturnTo,
@@ -589,7 +589,7 @@ export function mountDesktopHandoffRoutes(
     const hasCrossSiteSignal =
       originHeader !== null ||
       (secFetchSite !== undefined && secFetchSite !== '' && secFetchSite !== 'none');
-    if (hasCrossSiteSignal && !verifyCsrfOrigin(c.req.raw, deps.config.APP_PUBLIC_ORIGIN)) {
+    if (hasCrossSiteSignal && !verifyBrowserCsrfOrigin(c.req.raw, deps.config)) {
       return c.json(
         { code: 'CSRF_FORBIDDEN', error: 'Cross-site requests are not allowed on desktop handoff exchange' },
         403,
