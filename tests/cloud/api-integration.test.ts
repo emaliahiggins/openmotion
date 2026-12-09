@@ -3562,6 +3562,30 @@ describe('Cloud API Entrypoint — Unified Config & Cookie-less Preview Subdomai
     assert.throws(() => makeConfig({ HISTORY_COALESCE_WINDOW_MS: '-1' }), /INVALID_CONFIG/);
   });
 
+  it('allows only explicitly configured browser parents on the isolated preview host', async () => {
+    const primary = 'https://motion.example.test';
+    const alternate = 'https://apps-test.example.test';
+    const { app } = createApiFixture({
+      config: {
+        AUTH_MODE: 'oidc',
+        APP_PUBLIC_ORIGIN: primary,
+        AUTH_ADDITIONAL_PUBLIC_ORIGINS: alternate,
+        PREVIEW_PUBLIC_ORIGIN: 'https://preview.openmotion.test',
+      },
+    });
+    for (const origin of [primary, alternate, 'https://unconfigured.example.test']) {
+      const response = await app.request('/auth/me', {
+        headers: { Host: 'preview.openmotion.test', Origin: origin },
+      });
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.get('content-security-policy'),
+        `frame-ancestors 'self' ${primary} ${alternate};`);
+      assert.equal(response.headers.get('access-control-allow-origin'),
+        origin === primary || origin === alternate ? origin : null);
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+  });
+
   it('enforces strict preview host isolation (403 PREVIEW_ORIGIN_ISOLATED), ignores cookies, and validates scoped preview tokens', async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
     const fixture = createApiFixture({

@@ -228,6 +228,10 @@ export const PREVIEW_BRIDGE_SCRIPT = scopedScript(`
     post('timeline-state',timeline(true));
     return true;
   }
+  function isStudioOrigin(origin){
+    return (settings.studioOrigin && settings.studioOrigin===origin) ||
+      (Array.isArray(settings.additionalStudioOrigins) && settings.additionalStudioOrigins.includes(origin));
+  }
   window.addEventListener('message',function(event){
     if(event.source!==parentWindow) return;
     var message=event.data;
@@ -235,24 +239,24 @@ export const PREVIEW_BRIDGE_SCRIPT = scopedScript(`
     var requestId=message.requestId;
     try {
       if(message.type==='mounted-file-version'){
-        if (!settings.studioOrigin || settings.studioOrigin !== event.origin) return;
+        if (!isStudioOrigin(event.origin)) return;
         const mounted = styleDocumentId && message.documentId === styleDocumentId && typeof message.path === 'string' &&
           Object.hasOwn(sourceVersions, message.path) && sourceIdentity(sourceVersions[message.path]).fileVersion;
         respond(requestId,mounted || null); return;
       }
       if(message.type==='peer-timing' || message.type==='peer-presentation'){
-        if (!settings.studioOrigin || settings.studioOrigin !== event.origin) return;
+        if (!isStudioOrigin(event.origin)) return;
         const applied=applyPeerTiming(message), target=message.selectionTarget;
         const selected=target && !drag && typeof target.sourceFile==='string' && inspectorElement(target);
         respond(requestId,selected?{applied,...canvasFrameBounds(selected)}:applied); return;
       }
       if(message.type==='refresh-parked-scene'){
-        if (!settings.studioOrigin || settings.studioOrigin !== event.origin) return;
+        if (!isStudioOrigin(event.origin)) return;
         refreshParkedScene(message).then(value => respond(requestId,value), () => respond(requestId,false));
         return;
       }
       if(message.type==='timeline-controls'){
-        if(settings.studioOrigin && settings.studioOrigin === event.origin) previewTimelineControls(message);
+        if(isStudioOrigin(event.origin)) previewTimelineControls(message);
         return;
       }
       if(message.type==='handshake'){
@@ -279,8 +283,8 @@ export const PREVIEW_BRIDGE_SCRIPT = scopedScript(`
         return;
       }
       if(message.type==='browser-export-start'){
-        if(!settings.studioOrigin || settings.studioOrigin !== event.origin) return;
-        var exportTargetOrigin=settings.studioOrigin;
+        if(!isStudioOrigin(event.origin)) return;
+        var exportTargetOrigin=event.origin;
         startBridgeBrowserExport(message,function(update){
           post('browser-export-progress',update,requestId,undefined,exportTargetOrigin);
         }).then(function(result){
@@ -291,8 +295,8 @@ export const PREVIEW_BRIDGE_SCRIPT = scopedScript(`
         return;
       }
       if(message.type==='browser-export-cancel'){
-        if(!settings.studioOrigin || settings.studioOrigin !== event.origin) return;
-        respond(requestId,{cancelled:cancelBridgeBrowserExport(message)},null,undefined,settings.studioOrigin);
+        if(!isStudioOrigin(event.origin)) return;
+        respond(requestId,{cancelled:cancelBridgeBrowserExport(message)},null,undefined,event.origin);
         return;
       }
       if(message.type==='playback-control'){
@@ -323,7 +327,7 @@ export const PREVIEW_BRIDGE_SCRIPT = scopedScript(`
       if(message.type==='canvas-framing'){
         var canvas=document.querySelector('[data-composition-id]');
         if(message.draft){
-          if(settings.studioOrigin!==event.origin || message.path!==compositionPath) return;
+          if(!isStudioOrigin(event.origin) || message.path!==compositionPath) return;
           var size=paintCanvasFraming(document,message.draft,canvasFrameTransform);
           if(size) post('canvas-framing',size);
           return;
@@ -332,7 +336,7 @@ export const PREVIEW_BRIDGE_SCRIPT = scopedScript(`
       }
       if(message.type==='inspect-element'){ respond(requestId,inspectPreviewElement(message)); return; }
       if(message.type==='inspector-styles'){
-        if(settings.studioOrigin && settings.studioOrigin === event.origin) previewInspectorStyles(message);
+        if(isStudioOrigin(event.origin)) previewInspectorStyles(message);
         return;
       }
       if(message.type==='layer-tree'){ previewLayerTree(message); return; }
@@ -446,11 +450,11 @@ function htmlAttribute(value: string): string {
 }
 
 export function bridgeDocumentTags(origin: string, projectId: string, compositionPath: string, sourceVersions: Record<string, string>, options: {
-  studioOrigin?: string; canRebindTiming?: boolean; htmlSources?: string[]; liveEdits?: PreviewLiveEdits; smallMountedSources?: string[]; independentSceneFiles?: string[];
+  studioOrigin?: string; additionalStudioOrigins?: readonly string[]; canRebindTiming?: boolean; htmlSources?: string[]; liveEdits?: PreviewLiveEdits; smallMountedSources?: string[]; independentSceneFiles?: string[];
 } = {}) {
-  const { studioOrigin, canRebindTiming, htmlSources, liveEdits, smallMountedSources, independentSceneFiles } = options;
+  const { studioOrigin, additionalStudioOrigins, canRebindTiming, htmlSources, liveEdits, smallMountedSources, independentSceneFiles } = options;
   const src = new URL(PREVIEW_BRIDGE_ASSET, origin);
-  const settings = htmlAttribute(JSON.stringify({ projectId, compositionPath, sourceVersions, studioOrigin, htmlSources, liveEdits, smallMountedSources, independentSceneFiles, ...(canRebindTiming && { canRebindTiming }) }));
+  const settings = htmlAttribute(JSON.stringify({ projectId, compositionPath, sourceVersions, studioOrigin, additionalStudioOrigins, htmlSources, liveEdits, smallMountedSources, independentSceneFiles, ...(canRebindTiming && { canRebindTiming }) }));
   // A pod from before this route existed may still serve an asset request
   // during rollout. Reuse the player's bounded preview retry if loading fails.
   const retry = htmlAttribute(previewBuildBusyScript(projectId, 1));

@@ -108,6 +108,7 @@ export interface BundlePreviewOptions {
   /** Origin serving Studio's static bridge, only for a token-enabled document. */
   readonly bridgeOrigin?: string;
   readonly studioOrigin?: string;
+  readonly additionalStudioOrigins?: readonly string[];
   /** Serve large project scripts through the authorized, versioned asset base. */
   readonly cacheProjectScripts?: boolean;
   readonly runtimeUrl?: string;
@@ -691,7 +692,7 @@ async function applyStudioPreviewAugmentations(
   html: string,
   project: VirtualProjectReader,
   activeCompositionPath: string,
-  options: { capture: boolean; gsapBaseUrl: string; sceneManifest?: boolean; bridgeOrigin?: string; studioOrigin?: string; canRebindTiming?: boolean; declarativePlacement?: boolean; smallMountedSources?: string[]; independentSceneFiles?: () => string[] | undefined; htmlSources?: string[]; variables?: Record<string, unknown> | null },
+  options: { capture: boolean; gsapBaseUrl: string; sceneManifest?: boolean; bridgeOrigin?: string; studioOrigin?: string; additionalStudioOrigins?: readonly string[]; canRebindTiming?: boolean; declarativePlacement?: boolean; smallMountedSources?: string[]; independentSceneFiles?: () => string[] | undefined; htmlSources?: string[]; variables?: Record<string, unknown> | null },
 ): Promise<string> {
   let out = repairCodeExtrudeMaterial(html);
   let bridgeScript: string | undefined;
@@ -724,7 +725,8 @@ async function applyStudioPreviewAugmentations(
       if (reviewed?.position || (options.htmlSources && options.declarativePlacement)) independentSceneFiles = options.independentSceneFiles?.();
     }
     const tags = bridgeDocumentTags(options.bridgeOrigin, project.projectId, activeCompositionPath, versions(), {
-      studioOrigin: options.studioOrigin, canRebindTiming: options.canRebindTiming, htmlSources: options.htmlSources, liveEdits,
+      studioOrigin: options.studioOrigin,
+      additionalStudioOrigins: options.additionalStudioOrigins, canRebindTiming: options.canRebindTiming, htmlSources: options.htmlSources, liveEdits,
       smallMountedSources: authoredLayout ? options.smallMountedSources : undefined,
       independentSceneFiles,
     });
@@ -1064,6 +1066,7 @@ export async function bundlePreviewInMemory(
     variables: options.variables,
     bridgeOrigin: options.bridgeOrigin,
     studioOrigin: options.studioOrigin,
+    additionalStudioOrigins: options.additionalStudioOrigins,
     canRebindTiming,
     declarativePlacement,
     smallMountedSources: [...smallMountedSources],
@@ -1188,6 +1191,7 @@ export async function buildSubCompositionHtmlInMemory(
     variables: options.variables,
     bridgeOrigin: options.bridgeOrigin,
     studioOrigin: options.studioOrigin,
+    additionalStudioOrigins: options.additionalStudioOrigins,
     htmlSources,
   });
   return html;

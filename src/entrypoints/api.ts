@@ -83,6 +83,7 @@ import {
   type AuthMiddlewareDeps,
   type AuthStore,
 } from '../auth/index.ts';
+import { additionalBrowserOrigins } from '../auth/browser-origin.ts';
 import { resolveOptionalTrackingAuth } from '../auth/middleware.ts';
 import {
   PREVIEW_TOKEN_QUERY_PARAM,
@@ -274,12 +275,12 @@ function normalizeHostForOrigin(rawHost: string, expectedOrigin: URL): string {
 
 function applyIsolatedPreviewHeaders(
   response: Response,
-  appOrigin: string,
+  frameAncestors: string,
   allowedCorsOrigins: ReadonlySet<string>,
   requestOrigin: string | null,
 ): Response {
   const apply = (headers: Headers): void => {
-    headers.set('Content-Security-Policy', `frame-ancestors 'self' ${appOrigin};`);
+    headers.set('Content-Security-Policy', `frame-ancestors 'self' ${frameAncestors};`);
     headers.set('Referrer-Policy', 'no-referrer');
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('Origin-Agent-Cluster', '?1');
@@ -2522,7 +2523,9 @@ export function createApiApp(deps: CreateApiAppDeps): {
     gamePlayOriginUrl && gamePlayOriginUrl.host.toLowerCase() !== appOriginUrl.host.toLowerCase(),
   );
   const corsAllowedOrigins = resolveApiCorsAllowedOrigins(config);
-  const corsAllowedOriginSet = new Set(corsAllowedOrigins);
+  const additionalStudioOrigins = additionalBrowserOrigins(config);
+  const previewFrameAncestors = [appOriginUrl.origin, ...additionalStudioOrigins].join(' ');
+  const corsAllowedOriginSet = new Set([...corsAllowedOrigins, ...additionalStudioOrigins]);
   const previewTokenSecret = resolvePreviewTokenSecret(config);
   const previewHostRequests = new WeakSet<Request>();
   const isolatedGamePlayRequests = new WeakSet<Request>();
@@ -2672,7 +2675,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     const rejectIsolated = (message: string) =>
       applyIsolatedPreviewHeaders(
         c.json({ code: 'PREVIEW_ORIGIN_ISOLATED', error: message, applied: false }, 403),
-        appOriginUrl.origin,
+        previewFrameAncestors,
         corsAllowedOriginSet,
         requestOrigin,
       );
@@ -2700,7 +2703,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
               'Access-Control-Max-Age': '600',
             },
           }),
-          appOriginUrl.origin,
+          previewFrameAncestors,
           corsAllowedOriginSet,
           requestOrigin,
         );
@@ -2710,7 +2713,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
         previewHostRequests.add(c.req.raw);
       }
       await next();
-      c.res = applyIsolatedPreviewHeaders(c.res, appOriginUrl.origin, corsAllowedOriginSet, requestOrigin);
+      c.res = applyIsolatedPreviewHeaders(c.res, previewFrameAncestors, corsAllowedOriginSet, requestOrigin);
       return;
     }
 
@@ -2738,7 +2741,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
             'Access-Control-Max-Age': '600',
           },
         }),
-        appOriginUrl.origin,
+        previewFrameAncestors,
         corsAllowedOriginSet,
         requestOrigin,
       );
@@ -2754,7 +2757,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       } catch {
         return applyIsolatedPreviewHeaders(
           c.json({ code: 'INVALID_PATH', error: 'Malformed projectId in preview path.', applied: false }, 400),
-          appOriginUrl.origin,
+          previewFrameAncestors,
           corsAllowedOriginSet,
           requestOrigin,
         );
@@ -2776,7 +2779,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
             },
             401,
           ),
-          appOriginUrl.origin,
+          previewFrameAncestors,
           corsAllowedOriginSet,
           requestOrigin,
         );
@@ -2800,7 +2803,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     }
 
     await next();
-    c.res = applyIsolatedPreviewHeaders(c.res, appOriginUrl.origin, corsAllowedOriginSet, requestOrigin);
+    c.res = applyIsolatedPreviewHeaders(c.res, previewFrameAncestors, corsAllowedOriginSet, requestOrigin);
   });
 
   // -------------------------------------------------------------------------
@@ -3607,6 +3610,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     studioVersion: VERSION,
     previewOrigin: previewHostIsolationEnabled && previewOriginUrl ? previewOriginUrl.origin : null,
     studioOrigin: appOriginUrl.origin,
+    additionalStudioOrigins: additionalStudioOrigins.length ? additionalStudioOrigins : undefined,
   };
   const studioApp = createDisklessStudioApp(studioDeps);
   app.route('/', studioApp);

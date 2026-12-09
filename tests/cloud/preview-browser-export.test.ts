@@ -157,6 +157,7 @@ describe('preview-browser-export embedded bridge helper', () => {
               compositionPath: 'index.html',
               sourceVersions: {},
               studioOrigin: 'https://studio.example.test',
+              additionalStudioOrigins: ['https://apps-test.example.test'],
             }),
         },
         addEventListener: () => {},
@@ -209,6 +210,20 @@ describe('preview-browser-export embedded bridge helper', () => {
     assert.equal(response!.targetOrigin, 'https://studio.example.test');
     assert.equal(response!.transfer?.length, 1);
     assert.equal(response!.transfer?.[0], outBuf);
+
+    dispatchMessage({
+      source: parentWindow,
+      origin: 'https://apps-test.example.test',
+      data: {
+        source: 'openmotion-studio', version: 1, type: 'browser-export-start',
+        projectId: 'p1', token: 'tok-1', requestId: 'req-alt', exportId: 'exp-alt', payload: {},
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    const alternateResponse = posted.find(entry => entry.message.requestId === 'req-alt' && entry.message.type === 'response');
+    assert.ok(alternateResponse, 'expected response for configured additional parent');
+    assert.equal(alternateResponse.targetOrigin, 'https://apps-test.example.test');
+    assert.ok(alternateResponse.transfer?.includes(outBuf));
   });
 
   it('fails closed when studioOrigin is missing on browser-export-start and browser-export-cancel', async () => {

@@ -268,7 +268,7 @@ export function createStudioPreviewRoutes(deps: DisklessStudioDeps): Hono<{ Vari
           : localBase;
         const options = {
           runtimeUrl: '/api/runtime.js', baseHref: templateBase, gsapBaseUrl, capture, variables,
-          bridgeOrigin: origin || undefined, studioOrigin: deps.studioOrigin,
+          bridgeOrigin: origin || undefined, studioOrigin: deps.studioOrigin, additionalStudioOrigins: deps.additionalStudioOrigins,
           // Standalone clips already reference external project scripts, including thumbnail captures.
           cacheProjectScripts: !capture || compPath !== undefined,
           fontCssCache: deps.hotTextCache?.getFontCss && deps.hotTextCache.setFontCss ? {

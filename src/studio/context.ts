@@ -67,6 +67,7 @@ export interface DisklessStudioDeps {
   readonly fontsDir?: string;
   readonly runtimeRoot?: string;
   readonly studioOrigin?: string;
+  readonly additionalStudioOrigins?: readonly string[];
   readonly resolveAuth?: (c: Context<{ Variables: StudioVariables }>) => AuthContext | Promise<AuthContext>;
   readonly skipDeterministicFonts?: boolean;
   readonly fetchImpl?: typeof fetch;
