@@ -15,7 +15,27 @@ export function HubVideoPreview({ video }: { video: HubVideo }) {
     if (!element) return;
     const controller = new AbortController();
     let objectUrl: string | undefined;
-    setReady(false);
+    let frameRequest: number | undefined;
+    const hide = () => {
+      if (frameRequest !== undefined) element.cancelVideoFrameCallback?.(frameRequest);
+      frameRequest = undefined;
+      setReady(false);
+    };
+    const revealOnPlaying = () => {
+      if (element.requestVideoFrameCallback) {
+        if (frameRequest !== undefined) return;
+        const request = element.requestVideoFrameCallback(() => {
+          if (controller.signal.aborted || frameRequest !== request) return;
+          frameRequest = undefined;
+          setReady(true);
+        });
+        frameRequest = request;
+      } else if (element.readyState >= 2) setReady(true);
+    };
+    hide();
+    element.addEventListener('playing', revealOnPlaying);
+    element.addEventListener('error', hide);
+    element.addEventListener('emptied', hide);
     // Native video requests cannot set a per-element referrer policy. X rejects
     // localhost referrers; fetch explicitly without one, then play the same bytes.
     void (async () => {
@@ -29,11 +49,15 @@ export function HubVideoPreview({ video }: { video: HubVideo }) {
         element.muted = true;
         await element.play();
       } catch {
-        if (!controller.signal.aborted) setReady(false);
+        if (!controller.signal.aborted) hide();
       }
     })();
     return () => {
       controller.abort();
+      element.removeEventListener('playing', revealOnPlaying);
+      element.removeEventListener('error', hide);
+      element.removeEventListener('emptied', hide);
+      if (frameRequest !== undefined) element.cancelVideoFrameCallback?.(frameRequest);
       element.pause();
       element.removeAttribute('src');
       element.load();
@@ -41,11 +65,5 @@ export function HubVideoPreview({ video }: { video: HubVideo }) {
     };
   }, [video.video]);
   return <video ref={player} className="om-gallery-animation" style={{ opacity: ready ? 1 : 0 }}
-    muted loop playsInline autoPlay preload="auto" aria-hidden="true"
-    onPlaying={() => {
-      const element = player.current;
-      if (!element) return;
-      if (element.requestVideoFrameCallback) element.requestVideoFrameCallback(() => setReady(true));
-      else if (element.readyState >= 2) setReady(true);
-    }} onError={() => setReady(false)} onEmptied={() => setReady(false)} />;
+    muted loop playsInline autoPlay preload="auto" aria-hidden="true" />;
 }
