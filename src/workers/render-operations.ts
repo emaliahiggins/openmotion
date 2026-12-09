@@ -467,4 +467,3 @@ export async function defaultRenderCompositionThumbnail(params: {
     .toBuffer();
   await writeFile(params.outputPngPath, resized, { mode: 0o600 });
 }
-
