@@ -315,8 +315,32 @@ it.each([
       expect(restored.loading).toBe("eager");
       expect(restored.style.opacity).toBe(scenario === "pinned" ? "1" : "0");
       expect(restored.style.transition).toBe(scenario === "pinned" ? "none" : "");
+      if (scenario === "pinned") {
+        container.style.visibility = "hidden";
+        vi.spyOn(restored, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 100));
+      }
       await act(async () => restored.dispatchEvent(new Event("load")));
       expect(restored.style.opacity).toBe("1");
+      if (scenario === "pinned") {
+        await act(async () => {
+          await new Promise(requestAnimationFrame);
+        });
+        container.style.visibility = "";
+        await act(async () => {
+          history.pushState({ key: "settings-again", idx: 1 }, "", "/settings/general");
+          await handle?.unmount();
+        });
+        history.replaceState(originalState, "", path);
+        await act(async () => {
+          handle = mount(container, host.context());
+          await handle.ready;
+        });
+        const again = container.querySelector<HTMLImageElement>(
+          `img[src="${template.posterUrl}"]`,
+        )!;
+        expect(again.style.opacity).toBe("1");
+        expect(again.style.transition).toBe("none");
+      }
     }
   } finally {
     await act(async () => handle?.unmount());

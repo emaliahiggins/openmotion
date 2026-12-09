@@ -35,7 +35,7 @@ function visiblePosters(root: HTMLElement) {
     const box = img.getBoundingClientRect();
     if (
       !(box.width && box.height) ||
-      getComputedStyle(img).visibility === "hidden" ||
+      img.closest('.om-feature-slide[aria-hidden="true"]') !== null ||
       box.bottom <= 0 ||
       box.top >= innerHeight ||
       box.right <= 0 ||
