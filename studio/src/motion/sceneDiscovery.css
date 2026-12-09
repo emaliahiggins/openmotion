@@ -1,3 +1,4 @@
+@import "./exploreFableLayout.css";
 .om-explore-host {
   display: flex;
   flex: 1;
@@ -1323,7 +1324,6 @@
     display: none;
   }
 }
-
 .om-highlights {
   container-type: inline-size;
   --highlight-width: clamp(min(78cqi, 16rem), 27cqi, 26rem);

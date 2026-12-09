@@ -80,10 +80,10 @@ import type { DesignTabId } from "../design/scenes/DesignSceneTabs";
 import { scenarioDefinitions, type ScenarioId } from "../../../shared/scenarios";
 import { ScenarioHighlights } from "./ScenarioHighlights";
 import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
-import { ExploreFableSlot } from "./ExploreFableSlot";
+import { ExploreFableSlot, loadFableSpotlight } from "./ExploreFableSlot";
 import "./sceneDiscovery.css";
 
-const LazyFableSpotlight = lazy(async () => (await import("../game")).loadExploreFableSpotlight());
+const LazyFableSpotlight = lazy(loadFableSpotlight);
 
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (

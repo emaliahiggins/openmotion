@@ -8,7 +8,6 @@ import { TemplatePoster } from "./TemplateGalleryCard";
 import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
 import { Skeleton } from "../components/ui/Skeleton";
 import { FABLE_5_2_HUB_ID } from "./modelHubMeta";
-import "./exploreFableLayout.css";
 import type { ModelStory } from "./exploreModelStories";
 import { supportsScene, type StudioDestination } from "./creativeStudios";
 

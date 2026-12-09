@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { warmModule } from '../motion/runtime/chunkLoadRecovery';
+import { loadOptionalModule, warmModule } from '../motion/runtime/chunkLoadRecovery';
 import { describe, expect, it, vi } from 'vitest';
 import { attemptChunkReload, bindVitePreloadErrorReload, isChunkLoadError } from './chunkReload';
 
@@ -61,6 +61,26 @@ describe('chunkReload', () => {
       await warmModule(async () => { raise(new Error('failed required download')); });
       await vi.runAllTimersAsync();
       expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects an optional visible module to its local boundary without refreshing the document', async () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    const target = new EventTarget();
+    const dispose = bindVitePreloadErrorReload(target, { storage: memoryStorage(), reload });
+    const error = new Error('failed optional Fable download');
+    try {
+      await expect(loadOptionalModule(async () => {
+        target.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: error }));
+        throw error;
+      })).rejects.toBe(error);
+      await vi.runAllTimersAsync();
+      expect(reload).not.toHaveBeenCalled();
+      expect(await loadOptionalModule(async () => 'loaded')).toBe('loaded');
     } finally {
       dispose();
       vi.useRealTimers();

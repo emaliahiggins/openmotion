@@ -48,7 +48,9 @@ it("reserves the slot while Fable loads and keeps an actionable error state if l
     expect(slot().querySelector("button")?.textContent).toContain("Reload page");
     expect(slot().querySelector("button")?.disabled).toBe(false);
     expect(container.querySelector("#highlights")).toBe(highlights);
-    expect(captureError).toHaveBeenCalledWith(error, expect.anything(), "FableSlotBoundary");
+    await vi.waitFor(() =>
+      expect(captureError).toHaveBeenCalledWith(error, expect.anything(), "FableSlotBoundary"),
+    );
   } finally {
     await act(async () => root.unmount());
     container.remove();
