@@ -1280,7 +1280,7 @@ it('opens the Gemini 4 hub from the third Explore slide and returns with browser
   const wall = () => [...container.querySelectorAll<HTMLButtonElement>('.om-hub-video .om-gallery-cover')];
   expect(wall()).toHaveLength(gemini4Videos.length);
   await act(async () => wall()[0].click());
-  const detail = () => document.querySelector<HTMLDialogElement>('dialog.om-hub-video-detail')!;
+  const detail = () => document.querySelector<HTMLDialogElement>('dialog[data-hub-video-detail]')!;
   const count = () => detail().textContent?.match(/(\d+) \/ \d+/)?.[1];
   expect(count()).toBe('1');
   expect(detail().querySelector<HTMLAnchorElement>('a[aria-label="Source"]')?.href).toMatch(/^https:\/\/x\.com\//);
@@ -1290,7 +1290,7 @@ it('opens the Gemini 4 hub from the third Explore slide and returns with browser
   expect(detail().querySelector('.om-media-detail-title')?.textContent).not.toBe(firstTitle);
   expect(detail().querySelector('button[aria-label="Copy contribution brief"]')).toBeTruthy();
   await act(async () => detail().querySelector<HTMLButtonElement>('button[aria-label="Close template preview"]')!.click());
-  expect(document.querySelector('dialog.om-hub-video-detail')).toBeNull();
+  expect(document.querySelector('dialog[data-hub-video-detail]')).toBeNull();
   expect(page().modelHub).toBe('gemini-4');
   const tab = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('.om-hub-videos nav button')].find(node => node.textContent === label)!;
   expect(tab('Made in code')).toBeUndefined();
@@ -1674,7 +1674,7 @@ it('lists each primary destination once in order, with the Image mega menu and t
   await mount();
   const nav = container.querySelector('.om-app-header nav.om-creative-navigation')!;
   const destinations = [...nav.querySelectorAll('button:not([aria-expanded]),a')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
-  expect(destinations).toEqual(['Explore', 'Workflows', 'Image', 'Video', 'Audio', 'MCP', 'Super Agent', 'Game Studio', 'Motion Studio', 'Design Studio', 'Cinema Studio', 'Sound Studio', 'Shorts Studio', 'Marketing Studio', 'Explainer Studio', '3D Studio']);
+  expect(destinations).toEqual(['Explore', 'Workflows', 'Image', 'Video', 'Audio', 'MCP', 'Nano Banana 3', 'HappyWan', 'Super Agent', 'Game Studio', 'Motion Studio', 'Design Studio', 'Cinema Studio', 'Sound Studio', 'Shorts Studio', 'Marketing Studio', 'Explainer Studio', '3D Studio']);
   const badges = [...nav.querySelectorAll('button[aria-describedby]')].map(node =>
     [node.getAttribute('aria-label'), document.getElementById(node.getAttribute('aria-describedby')!)?.textContent]);
   expect(badges).toEqual([['Workflows', 'New'], ['Game Studio', 'Hot'], ['Motion Studio', 'Top'], ['Design Studio', 'New'], ['Cinema Studio', 'Hot']]);
@@ -1746,7 +1746,7 @@ it('localizes every top navigation Studio label in Chinese while keeping English
   await act(async () => root.render(<I18nProvider initialLocale="zh-CN"><MotionApp /></I18nProvider>));
   const nav = container.querySelector('.om-app-header nav.om-creative-navigation')!;
   const destinations = [...nav.querySelectorAll('button:not([aria-expanded]),a')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
-  expect(destinations).toEqual(['探索', '工作流', '图片', '视频', '音频', 'MCP', 'Super Agent', '游戏工作室', 'Motion 工作室', '设计工作室', '影视工作室', '音频工作室', '短视频工作室', '营销工作室', '讲解视频工作室', '3D 工作室']);
+  expect(destinations).toEqual(['探索', '工作流', '图片', '视频', '音频', 'MCP', 'Nano Banana 3', 'HappyWan', 'Super Agent', '游戏工作室', 'Motion 工作室', '设计工作室', '影视工作室', '音频工作室', '短视频工作室', '营销工作室', '讲解视频工作室', '3D 工作室']);
   const badges = [...nav.querySelectorAll('button[aria-describedby]')].map(node => {
     const badge = document.getElementById(node.getAttribute('aria-describedby')!);
     return [node.getAttribute('aria-label'), badge?.textContent, badge?.getAttribute('lang')];
