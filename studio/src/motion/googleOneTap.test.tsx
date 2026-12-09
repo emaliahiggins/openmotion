@@ -1096,7 +1096,9 @@ it.each([false, true])('refreshes an expired live prompt without exchanging the 
     await vi.advanceTimersByTimeAsync(0);
   });
   expect(fetchSpy.mock.calls.map(call => call[0])).toEqual(['/auth/one-tap/challenge', '/auth/one-tap/challenge', '/auth/one-tap']);
-  expect(tracked.filter(row => row.event === 'onetap_credential_received')).toHaveLength(1);
+  // A credential callback from the still-current (but expired) prompt is a real user
+  // interaction. A callback from an already-invalidated prompt is ignored entirely.
+  expect(tracked.filter(row => row.event === 'onetap_credential_received')).toHaveLength(suspendedTimer ? 2 : 1);
   expect(tracked.filter(row => row.event === 'onetap_login_failed')).toHaveLength(0);
 });
 

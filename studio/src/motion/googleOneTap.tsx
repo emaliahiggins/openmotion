@@ -1090,18 +1090,21 @@ export function useMotionGoogleOneTap({
           if (isStale() || exchangeStarted) return;
           const idToken = credentialResponse.credential?.trim();
           if (!idToken) return;
+          // Record a credential delivered to the still-current attempt even if its
+          // challenge has just expired. The expiry outcome is observable without
+          // submitting the credential or hiding real user interaction from the funnel.
+          void trackMotion('onetap_credential_received', {
+            surface: 'motion_web',
+            attempt_id: attemptId,
+            select_by: sanitizeTelemetryCode(credentialResponse.select_by) ?? 'unknown',
+          });
+
           if (isExpired()) {
             renewExpiredChallenge();
             return;
           }
           exchangeStarted = true;
           clearPromptExpiry();
-
-          void trackMotion('onetap_credential_received', {
-            surface: 'motion_web',
-            attempt_id: attemptId,
-            select_by: sanitizeTelemetryCode(credentialResponse.select_by) ?? 'unknown',
-          });
 
           void (async () => {
             const { attribution, referralCode, utmSource, utmMedium, utmCampaign, utmContent, utmTerm } =
