@@ -225,6 +225,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
     const link = EXTERNAL_PRODUCT_LINKS[index - externalStart];
     const href = externalProductHref(link, locale);
     const title = t('Open {product} in a new tab', { product: link.label });
+    const hintId = `${navId}-ext-${link.id}${inPanel ? '-more' : ''}`;
     const handleActivate = (event: MouseEvent<HTMLAnchorElement>) => {
       if (event.type === 'auxclick' && event.button !== 1) return;
       track('open_external', { navTarget: link.id, inOverflow: inPanel });
@@ -242,6 +243,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
       target="_blank"
       rel="noopener noreferrer"
       aria-label={link.label}
+      aria-describedby={hintId}
       title={title}
       onClick={handleActivate}
       onAuxClick={handleActivate}
@@ -250,6 +252,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
         {link.id === 'nano3' ? <NanoBananaMark /> : <HappyWanMark />}
       </span>
       <span>{link.label}</span>
+      <span className="sr-only" id={hintId}>{title}</span>
       <span className="om-nav-external-arrow" aria-hidden="true">
         <RemixIcon name="arrow-right-up-line" size={12} />
       </span>

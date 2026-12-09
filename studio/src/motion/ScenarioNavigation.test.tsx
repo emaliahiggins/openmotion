@@ -318,11 +318,34 @@ it('renders Nano Banana 3 and HappyWan after MCP with locale-specific URLs, over
   const hwZh = container.querySelector<HTMLAnchorElement>('a[data-external-product="happywan"]')!;
   expect(hwZh.getAttribute('href')).toBe('https://happywan4.live/zh');
   expect(hwZh.title).toBe('在新标签页打开 HappyWan');
+  const hintId = hwZh.getAttribute('aria-describedby')!;
+  expect(document.getElementById(hintId)?.textContent).toBe('在新标签页打开 HappyWan');
 
-  // Desktop app routes click via openExternalUrl instead of navigation
+  // Desktop app routes click and middle-click auxclick via openExternalUrl; right-click auxclick is ignored
   desktopSpy.mockReturnValue(true);
   await act(async () => hwZh.click());
   expect(openExternalSpy).toHaveBeenCalledWith('https://happywan4.live/zh');
+
+  sent.length = 0;
+  openExternalSpy.mockClear();
+  await act(async () => {
+    hwZh.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+  });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    event: 'ui_click',
+    properties: { page_name: 'explore', area: 'creative_nav', element: 'open_external', nav_target: 'happywan', in_overflow: false, nav_layout: 'top' },
+  });
+  expect(openExternalSpy).toHaveBeenCalledTimes(1);
+  expect(openExternalSpy).toHaveBeenCalledWith('https://happywan4.live/zh');
+
+  sent.length = 0;
+  openExternalSpy.mockClear();
+  await act(async () => {
+    hwZh.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 2 }));
+  });
+  expect(sent).toHaveLength(0);
+  expect(openExternalSpy).not.toHaveBeenCalled();
 
   // Narrow viewport stows external links into More Studio overflow tools and tracks in_overflow=true
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {

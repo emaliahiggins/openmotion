@@ -1,6 +1,6 @@
 import { useId, type SVGProps } from 'react';
 
-/** Official Nano Banana 3 mark adapted for Studio navigation using design-system tokens. */
+/** Official Nano Banana 3 mark adapted for Studio navigation using design-system tokens. See ../external-product-marks-NOTICE.md for provenance. */
 export function NanoBananaMark(props: SVGProps<SVGSVGElement>) {
   return (
     <svg width={16} height={16} viewBox="0 0 64 64" fill="none" aria-hidden="true" {...props}>
@@ -18,7 +18,7 @@ export function NanoBananaMark(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** Official HappyWan mark adapted for Studio navigation using design-system tokens. */
+/** Official HappyWan mark adapted for Studio navigation using design-system tokens. See ../external-product-marks-NOTICE.md for provenance. */
 export function HappyWanMark(props: SVGProps<SVGSVGElement>) {
   const rimId = useId();
   return (
