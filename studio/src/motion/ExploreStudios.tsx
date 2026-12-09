@@ -7,7 +7,6 @@ import { templateContributionUrl } from "./templateContribution";
 import { MotionIcon } from "./icons";
 import {
   lazy,
-  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -81,6 +80,7 @@ import type { DesignTabId } from "../design/scenes/DesignSceneTabs";
 import { scenarioDefinitions, type ScenarioId } from "../../../shared/scenarios";
 import { ScenarioHighlights } from "./ScenarioHighlights";
 import { useCloudFeatureEnabled } from "./runtime/cloudFeatures";
+import { ExploreFableSlot } from "./ExploreFableSlot";
 import "./sceneDiscovery.css";
 
 const LazyFableSpotlight = lazy(async () => (await import("../game")).loadExploreFableSpotlight());
@@ -1126,9 +1126,9 @@ function ExploreCollection({
               onOpenHub={props.onOpenScenarioHub}
             />
           )}
-          <Suspense fallback={null}>
+          <ExploreFableSlot>
             <LazyFableSpotlight active={active} onModelHub={props.onModelHub} />
-          </Suspense>
+          </ExploreFableSlot>
           <ExploreHighlights
             onChooseStudio={onChooseStudio}
             onOpenBlackFriday={props.onOpenBlackFriday}

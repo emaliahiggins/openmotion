@@ -1,0 +1,90 @@
+.om-explore-sections[data-explore-home="true"] > section.om-fable-explore {
+  content-visibility: visible;
+  contain-intrinsic-block-size: none;
+}
+/* Both the pending and loaded cards use these rows; text wrapping cannot resize the feed. */
+.om-fable-explore {
+  --fable-label-height: calc(var(--motion-text-sm) * var(--motion-leading-body));
+  --fable-title-height: calc(var(--motion-text-heading) * var(--motion-leading-body) * 2);
+  --fable-description-height: calc(var(--motion-text-sm) * var(--motion-leading-body));
+  --fable-credit-height: calc(var(--motion-text-xs) * var(--motion-leading-body) * 2);
+}
+.om-fable-explore > .om-story-item {
+  display: grid;
+  grid-template-rows: auto calc(var(--fable-credit-height) + var(--motion-space-4));
+  align-content: start;
+}
+.om-fable-explore .om-story-card {
+  grid-template-rows: auto var(--fable-label-height) var(--fable-title-height) var(
+      --fable-description-height
+    );
+}
+.om-fable-explore .om-story-card > .om-feed-card-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-height: var(--motion-leading-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.om-fable-explore .om-story-card > strong {
+  align-items: start;
+  overflow: hidden;
+}
+.om-fable-explore .om-story-card > strong > span {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.om-fable-explore .om-story-credit {
+  line-height: var(--motion-leading-body);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.om-fable-card-placeholder {
+  cursor: default;
+}
+.om-fable-card-placeholder > :not(.om-scene-tile-art) {
+  align-self: start;
+  margin-inline: var(--motion-space-4);
+  height: var(--motion-text-sm);
+  width: 65%;
+}
+.om-fable-card-placeholder > :nth-child(3) {
+  width: 85%;
+}
+.om-fable-unavailable {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--motion-muted);
+  font-size: var(--motion-text-sm);
+}
+@container discovery (min-width: 1200px) {
+  .om-fable-explore {
+    --fable-title-height: calc(var(--motion-text-heading) * var(--motion-leading-body));
+    --fable-credit-height: calc(var(--motion-text-xs) * var(--motion-leading-body));
+  }
+  .om-fable-explore .om-story-card > strong > span,
+  .om-fable-explore .om-story-credit {
+    -webkit-line-clamp: 1;
+  }
+}
+@container discovery (max-width: 360px) {
+  .om-fable-explore {
+    --fable-label-height: calc(var(--motion-text-sm) * var(--motion-leading-body) * 2);
+    --fable-title-height: calc(var(--motion-text-heading) * var(--motion-leading-body) * 3);
+  }
+  .om-fable-explore .om-story-card > .om-feed-card-label {
+    -webkit-line-clamp: 2;
+  }
+  .om-fable-explore .om-story-card > strong > span {
+    -webkit-line-clamp: 3;
+  }
+}

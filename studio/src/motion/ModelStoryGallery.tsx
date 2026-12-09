@@ -1,10 +1,14 @@
-import { useEffect, useState, type MouseEventHandler } from "react";
+import { useEffect, useState, type MouseEventHandler, type ReactNode } from "react";
 import { Button } from "open-design-ui/button";
 import type { Model } from "../../../shared/gateway";
 import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
 import { useNearViewport } from "../hooks/useNearViewport";
 import { TemplatePoster } from "./TemplateGalleryCard";
+import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
+import { Skeleton } from "../components/ui/Skeleton";
+import { FABLE_5_2_HUB_ID } from "./modelHubMeta";
+import "./exploreFableLayout.css";
 import type { ModelStory } from "./exploreModelStories";
 import { supportsScene, type StudioDestination } from "./creativeStudios";
 
@@ -59,7 +63,7 @@ export function StoryCard({
         </span>
         {label && <span className="om-feed-card-label">{label}</span>}
         <strong>
-          {t(title)}
+          <span>{t(title)}</span>
           <RemixIcon name="arrow-right-up-line" size={16} />
         </strong>
         {description && <span className="om-feed-card-description">{t(description)}</span>}
@@ -125,5 +129,81 @@ export function ModelStoryGallery({
         );
       })}
     </div>
+  );
+}
+
+export function ExploreFableLayout({
+  cards = [],
+  onOpen,
+  status = "ready",
+}: {
+  cards?: ReactNode[];
+  onOpen?: () => void;
+  status?: "loading" | "ready" | "empty" | "error";
+}) {
+  const { t } = useI18n();
+  return (
+    <section
+      className="om-card om-claude-stories om-fable-explore"
+      data-variant="explore"
+      data-collection={FABLE_5_2_HUB_ID}
+      data-fable-status={status}
+      aria-labelledby="fable-spotlight-heading-explore"
+      aria-busy={status === "loading"}
+    >
+      <div className="om-claude-intro">
+        <span className="om-feed-card-label">
+          <RemixIcon name="sparkling-line" size={16} />
+          {t("New model showcase")} · Claude Fable 5.2
+        </span>
+        <div className="om-discovery-heading">
+          <h2 id="fable-spotlight-heading-explore" tabIndex={-1}>
+            {t("Fable 5.2 Game Showcase")}
+          </h2>
+        </div>
+        <p className="om-muted">
+          {t("Turn one prompt into a playable 3D or web game — play live or remix in one click.")}
+        </p>
+        <Button
+          type="button"
+          variant="primary"
+          className="om-button om-fable-spotlight-cta"
+          data-primary
+          disabled={!onOpen && status !== "error"}
+          onClick={status === "error" ? () => window.location.reload() : onOpen}
+        >
+          {t(status === "error" ? "Reload page" : "Explore collection")}
+          <RemixIcon name={status === "error" ? "refresh-line" : "arrow-right-line"} size={16} />
+        </Button>
+      </div>
+      {[0, 1].map(
+        (index) =>
+          cards[index] ?? (
+            <article key={index} className="om-story-item">
+              <div className="om-scene-tile om-story-card om-fable-card-placeholder">
+                <span className="om-scene-tile-art">
+                  {status === "loading" ? (
+                    <CoverPlaceholder fill />
+                  ) : (
+                    <span
+                      className="om-fable-unavailable"
+                      role={index === 0 ? "status" : undefined}
+                    >
+                      {t("Unavailable")}
+                    </span>
+                  )}
+                </span>
+                {status === "loading" && (
+                  <>
+                    <Skeleton animated={false} />
+                    <Skeleton animated={false} />
+                    <Skeleton animated={false} />
+                  </>
+                )}
+              </div>
+            </article>
+          ),
+      )}
+    </section>
   );
 }

@@ -4,7 +4,7 @@ import { Button } from "open-design-ui/button";
 import { memo, useEffect, useMemo } from "react";
 import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
-import { StoryCard } from "../motion/ModelStoryGallery";
+import { ExploreFableLayout, StoryCard } from "../motion/ModelStoryGallery";
 import {
   genreLabels,
   localizedGameDescription,
@@ -56,44 +56,12 @@ export const FableCollectionSpotlight = memo(function FableCollectionSpotlight({
     onImpression();
   }, [active, games.length, impressionKey, onImpression]);
 
-  if (!games.length) return null;
-
   if (variant === "explore") {
-    const featured = spotlightCovers.slice(0, 2);
     return (
-      <section
-        className="om-card om-claude-stories"
-        data-variant="explore"
-        data-collection={FABLE_5_2_HUB_ID}
-        aria-labelledby="fable-spotlight-heading-explore"
-      >
-        <div className="om-claude-intro">
-          <span className="om-feed-card-label">
-            <RemixIcon name="sparkling-line" size={16} />
-            {t("New model showcase")} · Claude Fable 5.2
-          </span>
-          <div className="om-discovery-heading">
-            <h2 id="fable-spotlight-heading-explore" tabIndex={-1}>
-              {t("Fable 5.2 Game Showcase")}
-            </h2>
-          </div>
-          <p className="om-muted">
-            {t("Turn one prompt into a playable 3D or web game — play live or remix in one click.")}
-          </p>
-          <div className="om-story-intro-actions">
-            <Button
-              type="button"
-              variant="primary"
-              className="om-button om-fable-spotlight-cta"
-              data-primary
-              onClick={onOpen}
-            >
-              {t("Explore collection")}
-              <RemixIcon name="arrow-right-line" size={16} />
-            </Button>
-          </div>
-        </div>
-        {featured.map(({ game, cover }) => (
+      <ExploreFableLayout
+        status={games.length ? "ready" : "empty"}
+        onOpen={games.length ? onOpen : undefined}
+        cards={spotlightCovers.slice(0, 2).map(({ game, cover }) => (
           <StoryCard
             key={game.id}
             title={localizedGameTitle(game, locale)}
@@ -112,9 +80,11 @@ export const FableCollectionSpotlight = memo(function FableCollectionSpotlight({
             onClick={onOpen}
           />
         ))}
-      </section>
+      />
     );
   }
+
+  if (!games.length) return null;
 
   return (
     <div className="om-fable-spotlight-host">
