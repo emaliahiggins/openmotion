@@ -1078,10 +1078,14 @@ describe('Diskless Studio HTTP Routes (ETag, HEAD direct, 302 headers, DOM & GSA
     let fail = true;
     const fetcher = t.mock.method(globalThis, 'fetch', async () => fail
       ? new Response(null, { status: 502 }) : new Response('<div style="background: #000;">Hello</div>'));
-    const add = (version: string, requestId = randomUUID()) => env.studioApp.request(`/api/projects/${projectId}/text-edits`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
-      body: JSON.stringify({ installComponent: 'blur-in', files: [{ path: host, baseVersion: version, content: mounted }], label: 'Add Blur In' }),
-    });
+    const add = (version: string, requestId = randomUUID()) => {
+      const input = { installComponent: 'blur-in', files: [{ path: host, baseVersion: version, content: mounted }], label: 'Add Blur In' };
+      assertContractRequest('POST', '/api/projects/{id}/text-edits', input);
+      return env.studioApp.request(`/api/projects/${projectId}/text-edits`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
+        body: JSON.stringify(input),
+      });
+    };
     assert.equal((await add(prior.version)).status, 502);
     assert.equal((await read(host))?.version, prior.version);
     assert.equal(await read(effect), null);
@@ -1920,10 +1924,12 @@ describe('Diskless Studio HTTP Routes (ETag, HEAD direct, 302 headers, DOM & GSA
     });
     assert.equal(failedRender.status, 500);
     // Subsequent render on healthy studio must succeed (NOT 409 EXPORT_BUSY!).
+    const renderBody = { format: 'mp4', composition: 'index.html', variables: { theme: 'dark' } };
+    assertContractRequest('POST', '/api/projects/{id}/render', renderBody);
     const retryRender = await env.studioApp.request(`/api/projects/${created.projectId}/render`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ format: 'mp4', composition: 'index.html', variables: { theme: 'dark' } }),
+      body: JSON.stringify(renderBody),
     });
     assert.equal(retryRender.status, 200);
     await assertContractResponse('POST', '/api/projects/{id}/render', retryRender);

@@ -1,4 +1,4 @@
-import { assertContractResponse } from './openapi-assertions.ts';
+import { assertContractResponse, assertContractRequest } from './openapi-assertions.ts';
 import { applyProjectEdit } from '../../packages/edit-core/commands.ts';
 import { TEXT_PATCH_BASE_HEADER } from '../../shared/text-patch.ts';
 import assert from 'node:assert/strict';
@@ -3112,10 +3112,12 @@ describe('Cloud API Entrypoint — Studio UI Wiring Parity (/preview/open, Works
     assert.equal(openProjBody.exportJob, null);
 
     // 4. PATCH /motion-api/projects/:id returns full ProjectCatalog alongside mutation fields
+    const renameBody = { title: 'Renamed Studio Film' };
+    assertContractRequest('PATCH', '/motion-api/projects/{id}', renameBody);
     const renameProjRes = await app.request(`/motion-api/projects/${createdProj.projectId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'Renamed Studio Film' }),
+      body: JSON.stringify(renameBody),
     });
     assert.equal(renameProjRes.status, 200);
     await assertContractResponse('PATCH', '/motion-api/projects/{id}', renameProjRes);

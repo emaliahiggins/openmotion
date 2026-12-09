@@ -38,8 +38,8 @@ const ticketInputs = {
     licenseFilename: filename, licenseBytes: { anyOf: [int({ minimum: 1, maximum: 131072 }), string] },
   }),
   anyOf: [
-    { required: ['sizeBytes'], properties: { sizeBytes: coercedBytes } },
-    { required: ['bytes'], properties: { sizeBytes: { type: 'null' } } },
+    { type: 'object', required: ['sizeBytes'], properties: { sizeBytes: coercedBytes } },
+    { type: 'object', required: ['bytes'], properties: { bytes: coercedBytes, sizeBytes: { type: 'null' } } },
   ],
   dependentRequired: { licenseFilename: ['licenseBytes'], licenseBytes: ['licenseFilename'] },
 };

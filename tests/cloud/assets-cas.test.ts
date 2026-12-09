@@ -444,7 +444,30 @@ describe('AssetLibraryService: Presigned Tickets, Confirm Ownership, URL Import 
       licenseBytes: 4096,
       requestId: 'req-font-1',
     };
+    const assertTicket = (input: unknown) => assertContractRequest('POST', '/motion-api/assets/uploads/tickets', input);
+    assertTicket(ticketBody);
+    assertTicket({ ...ticketBody, sizeBytes: null });
+    assertTicket({ ...ticketBody, bytes: '42000' });
+    const { bytes: _bytes, licenseFilename: _license, licenseBytes: _licenseBytes, ...basicTicket } = ticketBody;
+    assertTicket({ ...basicTicket, sizeBytes: 42_000 });
+    assert.throws(() => assertTicket(basicTicket), 'A size alias must be present');
+    assert.throws(() => assertTicket({ ...basicTicket, sizeBytes: null }), 'Null without bytes is not a size');
+    assert.throws(() => assertTicket({ ...ticketBody, sizeBytes: 0 }), 'sizeBytes takes precedence over bytes');
+    assert.throws(() => assertTicket({ ...basicTicket, sizeBytes: 42_000, licenseFilename: 'OFL.txt' }));
+    assert.throws(() => assertTicket({ ...basicTicket, sizeBytes: 42_000, licenseBytes: 4096 }));
     const ticketApp = createAssetRoutes({ assetService: service, getAuth: () => authFor() });
+    for (const invalid of [
+      basicTicket,
+      { ...ticketBody, sizeBytes: 0 },
+      { ...basicTicket, sizeBytes: 42_000, licenseFilename: 'OFL.txt' },
+      { ...basicTicket, sizeBytes: 42_000, licenseBytes: 4096 },
+    ]) {
+      const rejected = await ticketApp.request('/uploads/tickets', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(invalid),
+      });
+      assert.equal(rejected.status, 400);
+      await assertContractResponse('POST', '/motion-api/assets/uploads/tickets', rejected);
+    }
     const ticketResponse = await ticketApp.request('/uploads/tickets', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ticketBody),
     });
@@ -1285,6 +1308,7 @@ describe('Asset & Export Hono Routes: Direct HEAD Metadata, 302 Presigned GET, E
       expectedSha256: SHA_A,
       allowInstantCommit: true,
     };
+    assertContractRequest('POST', '/motion-api/assets/uploads/tickets', instantTicketBody);
     const instantTicketApp = createAssetRoutes({ assetService: instantSvc, getAuth: () => authFor() });
     const instantTicketResponse = await instantTicketApp.request('/uploads/tickets', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(instantTicketBody),
@@ -1342,6 +1366,7 @@ describe('Asset & Export Hono Routes: Direct HEAD Metadata, 302 Presigned GET, E
       sizeBytes: mpSize,
       multipart: true,
     };
+    assertContractRequest('POST', '/motion-api/assets/uploads/tickets', mpTicketBody);
     const mpTicketApp = createAssetRoutes({ assetService: mpSvc, getAuth: () => authFor() });
     const mpTicketResponse = await mpTicketApp.request('/uploads/tickets', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mpTicketBody),

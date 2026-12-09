@@ -19,7 +19,20 @@ function inlineRefs(value: unknown): unknown {
 }
 
 function validate(schema: Schema, value: unknown, description: string) {
-  const result = z.fromJSONSchema(inlineRefs(schema) as Parameters<typeof z.fromJSONSchema>[0]).safeParse(value);
+  // Zod's JSON Schema importer does not implement dependentRequired. Preserve
+  // the 2020-12 wire schema and evaluate that top-level keyword in the test
+  // before importing the remaining supported schema.
+  const { dependentRequired, ...wire } = schema;
+  if (dependentRequired && value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [present, dependencies] of Object.entries(dependentRequired as Record<string, string[]>)) {
+      if (Object.hasOwn(value, present)) {
+        for (const required of dependencies) {
+          assert.ok(Object.hasOwn(value, required), description + ': ' + present + ' requires ' + required);
+        }
+      }
+    }
+  }
+  const result = z.fromJSONSchema(inlineRefs(wire) as Parameters<typeof z.fromJSONSchema>[0]).safeParse(value);
   assert.ok(result.success, description + ': ' + (result.success ? '' : JSON.stringify(result.error.issues)));
 }
 

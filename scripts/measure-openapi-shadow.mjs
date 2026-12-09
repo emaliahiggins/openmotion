@@ -20,8 +20,12 @@ const cases = [
     schema.required = schema.required.filter(x => x !== 'projectDir');
   }],
   ['B03', 'breaking', 'Require previously optional upload expectedSha256', s => ticketBody(s).required.push('expectedSha256')],
-  ['B04', 'breaking', 'Make previously optional limit query required', s => { field(assetList(s), 'limit').required = true; }],
-  ['B05', 'breaking', 'Narrow asset page limit from 100 to 10', s => { field(assetList(s), 'limit').schema.maximum = 10; }],
+  ['B04', 'breaking', 'Make previously optional limit query required', s => {
+    const limit = field(assetList(s), 'limit'); limit.required = true; delete limit.schema.default;
+  }],
+  ['B05', 'breaking', 'Narrow asset page limit from 100 to 10', s => {
+    const limit = field(assetList(s), 'limit'); limit.schema.maximum = 10; delete limit.schema.default;
+  }],
   ['B06', 'breaking', 'Change upload ticket issued HTTP status from 201 to 202', s => {
     ticket(s).responses['202'] = ticket(s).responses['201']; delete ticket(s).responses['201'];
   }],
