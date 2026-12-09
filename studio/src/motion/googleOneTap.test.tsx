@@ -135,7 +135,12 @@ it.each([
         : Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
     if (url === '/auth/one-tap/challenge') {
-      return Response.json({ challengeId: 'otc_fixture', nonce: 'nonce_fixture', clientId: 'gid-fixture' });
+      return Response.json({
+        challengeId: 'otc_fixture',
+        nonce: 'nonce_fixture',
+        clientId: 'gid-fixture',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      });
     }
     throw new Error(`Unexpected fetch: ${url}`);
   });
