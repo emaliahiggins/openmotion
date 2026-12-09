@@ -167,13 +167,13 @@ export function GameStudio({
     consumeRequestedGameRef.current?.();
   }, [requestedGameId]);
 
-  const [scrolledUp, setScrolledUp] = useState(false);
   const [heroVisible, setHeroVisible] = useState(true);
   const hero = useRef<HTMLElement>(null);
   const [toggled, setToggled] = useState<boolean | null>(null);
   const [focused, setFocused] = useState(false);
   const root = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
-  const expanded = toggled ?? (scrolledUp || focused);
+  const dockInput = useRef<HTMLTextAreaElement>(null);
+  const expanded = toggled ?? focused;
   const notify = (message: string, tone: 'info' | 'error') => toast.showToast(message, tone);
 
   const statuses = useRef(new Map<string, GameCard['status']>());
@@ -258,14 +258,14 @@ export function GameStudio({
     const onScroll = () => {
       const top = scroller.scrollTop;
       if (performance.now() - settledAt < 250) { last = top; return; }
-      if (top < last - 24) { setScrolledUp(true); settledAt = performance.now(); }
-      else if (top > last + 24) { setScrolledUp(false); settledAt = performance.now(); }
-      else return;
-      if (Math.abs(top - last) > 6) setToggled(null);
+      if (Math.abs(top - last) <= 24) return;
+      // Downward browsing still releases a manual expansion; scrolling back up never opens the dock.
+      if (top > last) setToggled(null);
+      settledAt = performance.now();
       last = top;
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
-    const observer = new IntersectionObserver(([entry]) => { setHeroVisible(entry.isIntersecting); if (entry.isIntersecting) { setScrolledUp(false); setToggled(null); } }, { root: scroller, threshold: 0.15 });
+    const observer = new IntersectionObserver(([entry]) => { setHeroVisible(entry.isIntersecting); if (entry.isIntersecting) { setFocused(false); setToggled(null); } }, { root: scroller, threshold: 0.15 });
     if (hero.current) observer.observe(hero.current);
     return () => { scroller.removeEventListener('scroll', onScroll); observer.disconnect(); };
   }, []);
@@ -687,10 +687,14 @@ export function GameStudio({
   };
 
   const renderComposer = (mode: 'hero' | 'dock') =>
-    <div className="om-game-composer" data-mode={mode} onFocus={() => mode === 'dock' && setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
+    <div className="om-game-composer" data-mode={mode} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
       {mode === 'dock' && <IconButton variant="ghost" className="motion-icon-button om-game-dock-toggle" aria-expanded={expanded} aria-label={expanded ? t('Collapse') : t('Expand')}
-        onClick={() => { setToggled(!expanded); if (expanded) { setFocused(false); setOpenMenu(null); input.current?.blur(); } }} icon={<RemixIcon name="arrow-down-s-line" className={expanded ? undefined : 'rotate-180'} size={18} />} />}
-      <div className="om-game-input">
+        onClick={() => { setToggled(!expanded); if (expanded) { setFocused(false); setOpenMenu(null); dockInput.current?.blur(); } }} icon={<RemixIcon name="arrow-down-s-line" className={expanded ? undefined : 'rotate-180'} size={18} />} />}
+      <div className="om-game-input" onFocus={() => {
+        if (mode !== 'dock') return;
+        setFocused(true);
+        setToggled(current => current === false ? null : current);
+      }}>
         <div className="om-sa-composer-top-bar" role="group" aria-label={t('Game studio options')} data-collapsed={mode === 'dock' && !expanded}>
           {renderArtPicker(mode, { menuKey: 'game-genre', fallbackIcon: 'gamepad-line', label: 'Genre', clearLabel: 'Any genre', selectedId: genre, items: gameGenres, labels: genreLabels, covers: genreFigures, onSelect: id => setGenre(id as GameGenre | null) })}
           {renderArtPicker(mode, { menuKey: 'game-style', fallbackIcon: 'brush-line', label: 'Art style', clearLabel: 'Any style', selectedId: style, items: gameStyles, labels: styleLabels, covers: styleCovers, onSelect: id => setStyle(id as GameStyle | null) })}
@@ -700,7 +704,7 @@ export function GameStudio({
           {mode === 'dock' && orientation === 'portrait' && <label className="om-sa-composer-top-pill om-game-switch" data-active={adBuild || undefined}><input type="checkbox" role="switch" checked={playableAd} onChange={event => { setPlayableAd(event.target.checked); if (event.target.checked) setMultiplayer(false); }} /><span aria-hidden="true" />{t('Playable ad', undefined, 'game mode')}</label>}
           {cloudHostedGames && <label className="om-sa-composer-top-pill om-game-switch" data-active={(multiplayer && !adBuild) || undefined}><input type="checkbox" role="switch" checked={multiplayer && !adBuild} onChange={event => { setMultiplayer(event.target.checked); if (event.target.checked) setPlayableAd(false); }} /><span aria-hidden="true" />{t('Multiplayer')}</label>}
         </div>
-        <textarea ref={mode === 'hero' ? input : undefined} rows={3} maxLength={5000} value={prompt} placeholder={t(genrePlaceholders[genre ?? 'none'])} aria-label={t('Describe your game')}
+        <textarea ref={mode === 'hero' ? input : dockInput} rows={3} maxLength={5000} value={prompt} placeholder={t(genrePlaceholders[genre ?? 'none'])} aria-label={t('Describe your game')}
           onChange={event => setPrompt(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit(); } }} />
         <div className="om-game-input-bar">
           <IconButton variant="ghost" className="om-game-send" aria-label={t('Start building')} disabled={!brief || submitting} onClick={() => void submit()}

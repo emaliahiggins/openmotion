@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { isDesktopApp } from '../utils/platformHost';
 import { deriveOpenDesignPricingOrigin } from '../../../shared/opendesign-urls';
 import { resolveDefaultPricingOrigin } from './accountOffer';
+import { appendWebAttributionParams, getWebAttribution } from './webAttribution';
 import type { ExploreFilters } from './workspacePageRouting';
 
 /**
@@ -176,6 +177,10 @@ export function campaignPricingHref(
   }
   for (const [key, value] of parsedDirect.searchParams.entries()) {
     params.set(key, value);
+  }
+  const webAttr = getWebAttribution();
+  if (webAttr) {
+    appendWebAttributionParams(params, { attribution: webAttr });
   }
   const relative = `/auth/upgrade-handoff?${params.toString()}`;
   const baseOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';

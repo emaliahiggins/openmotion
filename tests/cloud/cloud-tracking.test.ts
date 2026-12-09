@@ -1139,16 +1139,22 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
           modality: 'video',
           gate_reason: 'plan_locked',
         }),
+        makePacket('onetap_request_result', {
+          surface: 'motion_web', attempt_id: 'attempt-1', stage: 'challenge',
+          elapsed_ms: 5000, outcome: 'failure', error_code: 'AUTH_UNAVAILABLE',
+          failure_reason: 'upstream_timeout', http_status: 503,
+        }),
         makePacket('surface_view', { page_name: 'explore', area: 'template_card', element: 'card' }),
         makePacket('playback', { action: 'play' }),
         makePacket('sdk_resolver_shadow', { mismatchCount: 0 }),
       ],
     });
-    assert.equal(accepted, 3);
+    assert.equal(accepted, 4);
     // Budget raised from 45 for the three OpenGame Stage 1 action events (PRD S10),
     // to 48 for the two OpenGame Leaderboards events, to 50 for the two #supply alignment events
-    // (game_search_result, game_action_result), and to 51 for webmcp_tool_finished.
-    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 51);
+    // (game_search_result, game_action_result), to 51 for webmcp_tool_finished, and to 52 for the bounded One Tap request timings.
+    assert.ok(CLOUD_ALLOWED_STUDIO_EVENTS.size <= 52);
+    assert.equal(CLOUD_ALLOWED_STUDIO_EVENTS.has('onetap_request_result'), true);
     assert.equal(CLOUD_ALLOWED_STUDIO_EVENTS.has('webmcp_tool_finished'), true);
     assert.equal(CLOUD_BLOCKED_SURFACE_AREAS.has('template_card'), true);
   });
@@ -1350,6 +1356,38 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     assert.equal(failed.properties.failure_stage, 'provider_generate');
     assert.equal(failed.properties.duration_ms, 4120);
     assert.equal(failed.properties.model_id, 'flux-pro');
+  });
+
+  it('preserves landing attribution while attributing only bridge-marked Electron batches to desktop/electron', async () => {
+    const sent: Array<{ batch: Array<{ properties: Record<string, unknown> }> }> = [];
+    const tracker = createCloudTracking('0.0.1-test', {
+      OPENMOTION_TRACKING_ENABLED: '1',
+      OPENMOTION_POSTHOG_TOKEN: 'phc_test_token_1234567890',
+      OPENMOTION_POSTHOG_HOST: 'https://us.i.posthog.com',
+      OPENMOTION_TRACKING_ENV: 'test',
+    }, {
+      posthogFetch: async (_url, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return Response.json({ status: 1 });
+      },
+    });
+    const electron = parseBrowserClientHeaders('Mozilla/5.0 Chrome/128.0 Electron/39.1.0 Safari/537.36', 'en-US');
+    const browser = parseBrowserClientHeaders('Mozilla/5.0 Chrome/128.0 Safari/537.36', 'en-US');
+    for (const [client, actor] of [['desktop', electron], ['desktop', browser], ['web', electron]] as const) {
+      assert.equal(tracker.acceptBrowserBatch({
+        client_type: client,
+        attribution: { utm_source: 'desktop_campaign' },
+        events: [makePacket('page_view', { page_name: 'explore', view_id: crypto.randomUUID(), embedded: false, has_project: false })],
+      }, { ...actor, siteHost: 'apps.open-design.ai' }), 1);
+    }
+    await tracker.flush({ timeoutMs: 2000 });
+    await tracker.shutdown({ timeoutMs: 1000 });
+    assert.deepEqual(sent.flatMap(({ batch }) => batch.map(({ properties }) =>
+      [properties.client_type, properties.runtime, properties.utm_source, properties.site_host])), [
+      ['desktop', 'electron', 'desktop_campaign', 'apps.open-design.ai'],
+      ['web', 'browser', 'desktop_campaign', 'apps.open-design.ai'],
+      ['web', 'browser', 'desktop_campaign', 'apps.open-design.ai'],
+    ]);
   });
 
   it('preserves browser OS/locale on acceptBrowserBatch and admits OpenGame #supply events', async () => {

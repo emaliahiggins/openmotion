@@ -1,3 +1,4 @@
+import { motionHttpPaths as httpPaths } from '../openapi/paths.ts';
 import { projectSourceReadUrl } from '../../shared/project-source-url.ts';
 import { formatFileVersion } from '../studio/etag.ts';
 import { readMcpProjectFile, type ProjectFileQuery } from '../mcp/project-file-read.ts';
@@ -2859,7 +2860,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     return c.json({ ok: true, status: 'live', service: 'api', version: VERSION, ts: Date.now() }, 200);
   });
 
-  app.get('/api/health/ready', async (c) => {
+  app.get(httpPaths.ready, async (c) => {
     const report = await checkReadiness();
     return c.json(report, report.ok ? 200 : 503);
   });
@@ -3166,9 +3167,16 @@ export function createApiApp(deps: CreateApiAppDeps): {
       c.req.header('user-agent'),
       c.req.header('accept-language'),
     );
+    const rawAttribution =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as { attribution?: unknown }).attribution
+        : undefined;
+    const rawSiteHost = resolveIncomingRequestHost(c.req.raw, config.TRUST_PROXY_HOPS);
     const acceptedCount = cloudTracking.acceptBrowserBatch(body, {
       userId: optionalAuth ? (optionalAuth.appUserId ?? optionalAuth.userId) : null,
       deviceId: typeof rawDeviceId === 'string' ? rawDeviceId : null,
+      attribution: rawAttribution,
+      siteHost: rawSiteHost,
       ...browserClient,
     });
     return c.json({ ok: true, accepted: acceptedCount > 0, acceptedCount }, 202);
@@ -3357,7 +3365,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
   );
   app.route('/', createSessionsRouter({ workspace, catalog, exports: exportsService, cloudTracking }));
   app.route('/', createArchivesRouter({ archives }));
-  app.route('/motion-api/assets', createAssetRoutes({ assetService: assets }));
+  app.route(httpPaths.assetsMount, createAssetRoutes({ assetService: assets }));
   app.route('/motion-api', createExportRoutes({ exportService: exportsService }));
   app.route(
     '/motion-api/models',

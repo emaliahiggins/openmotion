@@ -1,3 +1,4 @@
+import { hasDesktopHostBridge } from '../utils/desktopHostBridge';
 import type {
   CaptureOptions,
   ConsentState,
@@ -89,15 +90,8 @@ function browserDntEnabled(): boolean {
   }
 }
 
-function detectClientType(): 'desktop' | 'web' {
-  try {
-    if (typeof window !== 'undefined' && '__OPENMOTION_DESKTOP__' in window) {
-      return 'desktop';
-    }
-  } catch {
-    // Ignore restricted global access.
-  }
-  return 'web';
+export function detectClientType(): 'desktop' | 'web' {
+  return hasDesktopHostBridge() ? 'desktop' : 'web';
 }
 
 function safeTrim(value: unknown, maxLen: number): string | undefined {
@@ -143,11 +137,12 @@ function buildRuntimeContext(config: BrowserTracertConfig): Record<string, strin
     // Ignore restricted Intl implementations.
   }
 
+  const clientType = detectClientType();
   return sanitizeTracertProperties({
     product: 'openmotion',
     entrypoint: 'studio',
-    runtime: 'browser',
-    client_type: detectClientType(),
+    runtime: clientType === 'desktop' ? 'electron' : 'browser',
+    client_type: clientType,
     capture_source: 'explicit',
     event_schema_version: 1,
     env: config.environment,

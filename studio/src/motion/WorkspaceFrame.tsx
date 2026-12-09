@@ -42,6 +42,7 @@ import { setObservabilityContext } from '@openmotion/observability/browser';
 import { trackMotion } from './tracking';
 import { ApplicationHeader, WorkspaceUtilityActions } from './ApplicationChrome';
 import { MotionGoogleOneTap, type RegisteredLoginErrorCode } from './googleOneTap';
+import { useOdSilentSignInOneTapAllowed } from './odSilentSignIn';
 import { BlackFridayTopBanner } from './BlackFridayTopBanner';
 import { DesktopUpdatePrompt } from './DesktopUpdatePrompt';
 import { dismissBannerToday, shouldShowBlackFridayBanner, useExploreCampaign, useMinuteCondition } from './campaignAttribution';
@@ -905,6 +906,7 @@ export function WorkspaceGoogleOneTap({
 }) {
   const { locale, t } = useI18n();
   const { account, error, refresh } = useAccountSummary();
+  const allowAutomaticPrompt = useOdSilentSignInOneTapAllowed();
   const oneTapErrorToastIdRef = useRef<number | null>(null);
   const handleOneTapError = useCallback(
     (_errorMessage: string, errorCode?: RegisteredLoginErrorCode) => {
@@ -952,6 +954,7 @@ export function WorkspaceGoogleOneTap({
     <MotionGoogleOneTap
       account={account}
       accountError={error}
+      allowAutomaticPrompt={allowAutomaticPrompt}
       bfBannerVisible={bfBannerVisible}
       hostChrome={hostChrome}
       refreshAccount={() => refresh(false)}
