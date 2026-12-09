@@ -728,9 +728,9 @@ export function createCloudTracking(
         if (status === 'queued') {
           if (identityOverride && typeof record.event_id === 'string') {
             // Native events may be delivered after a new sign-in or on the next launch.
-            // Do not attribute an earlier shell lifecycle event to the current account.
+            // Do not attribute an earlier shell lifecycle event to the current account or landing campaign.
             if (native) {
-              const { user_id: _userId, distinct_id: _distinctId, ...anonymous } = identityOverride;
+              const { user_id: _userId, distinct_id: _distinctId, attribution: _attribution, ...anonymous } = identityOverride;
               rememberEventIdentity(record.event_id, {
                 ...anonymous, ...(safeDeviceId ? { distinct_id: safeDeviceId } : {}),
               });

@@ -124,7 +124,8 @@ it('keeps the desktop preference authoritative and never overwrites it with depl
 
 it('does not let the desktop switch override an environment opt-out', async () => {
   const invoke = vi.fn(async () => hostOk({ enabled: false, locked: true }));
-  window.__OPENMOTION_HOST__ = { invoke } as unknown as UniversalHostBridge;
+  window.__OPENMOTION_HOST__ = { invoke, info: async () => ({}), capabilities: async () => [],
+    subscribe: () => () => {} } as unknown as UniversalHostBridge;
   const fetcher = vi.fn();
   vi.stubGlobal('fetch', fetcher);
   const toggle = await open();

@@ -6,6 +6,8 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => {
   vi.clearAllTimers(); vi.useRealTimers(); Reflect.deleteProperty(navigator, 'doNotTrack');
   Reflect.deleteProperty(window, '__OPENMOTION_HOST__');
+  window.sessionStorage.clear(); window.localStorage.clear();
+  window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.resetModules();
 });
 
@@ -30,6 +32,7 @@ it('keeps the project token out of browser packets and sends only explicitly inv
 });
 
 it('marks desktop bridge batches without sending arbitrary host metadata', async () => {
+  window.history.replaceState(null, '', '/?utm_source=desktop_campaign');
   Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
       info: async () => ({}), capabilities: async () => [],
       invoke: async () => ({ ok: true, data: { enabled: true } }), subscribe: () => () => {},
@@ -40,14 +43,16 @@ it('marks desktop bridge batches without sending arbitrary host metadata', async
     const tracking = await import('./tracking');
     expect(await tracking.trackMotion('ui_click', click)).toBe('queued');
     await tracking.flushMotionTracking();
-    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({ client_type: 'desktop' });
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({ client_type: 'desktop', attribution: { utm_source: 'desktop_campaign' } });
   } finally {
     Reflect.deleteProperty(window, '__OPENMOTION_HOST__');
   }
 });
 
 it.each([false, true])('renders zero tracking traffic when desktop consent=%s and browser DNT applies', async enabled => {
+  window.history.replaceState(null, '', '/?utm_source=blocked_campaign');
   Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
+    info: async () => ({}), subscribe: () => () => {},
     invoke: vi.fn(async () => ({ ok: true, data: { enabled } })),
     capabilities: vi.fn(async () => []),
   } });
@@ -69,6 +74,8 @@ it.each([false, true])('renders zero tracking traffic when desktop consent=%s an
   await vi.advanceTimersByTimeAsync(10_000);
   expect(fetcher).not.toHaveBeenCalled();
   expect(sdkLoader).not.toHaveBeenCalled();
+  expect(window.sessionStorage.getItem('om_web_attribution_v1')).toBeNull();
+  expect(window.localStorage.getItem('om_web_attribution_persist_v1')).toBeNull();
   tag.remove();
 });
 
@@ -84,6 +91,7 @@ it('relays and acknowledges native packets only after the existing same-origin P
     return { ok: true, data: method === 'getSummary' ? { enabled: true } : method === 'getAnalytics' ? [packet] : {} };
   });
   Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
+    info: async () => ({}), subscribe: () => () => {},
     invoke,
     capabilities: async () => [{ name: 'telemetry', status: 'available', methods: ['getAnalytics', 'acknowledgeAnalytics'] }],
   } });
@@ -128,6 +136,7 @@ it('discards a pre-opt-out IPC reply even after collection is re-enabled', async
     return { ok: true, data: [] };
   });
   Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
+    info: async () => ({}), subscribe: () => () => {},
     invoke,
     capabilities: async () => [{ name: 'telemetry', status: 'available', methods: ['getAnalytics', 'acknowledgeAnalytics'] }],
   } });
@@ -156,6 +165,7 @@ it.each([true, false])('handles older desktop telemetry capabilities without byp
   const invoke = vi.fn(async () => readable
     ? { ok: true, data: { enabled: true } } : { ok: false });
   Object.defineProperty(window, '__OPENMOTION_HOST__', { configurable: true, value: {
+    info: async () => ({}), subscribe: () => () => {},
     invoke, capabilities: async () => [{ name: 'telemetry', status: 'available', methods: ['getSummary'] }],
   } });
   const fetcher = vi.fn(async () => Response.json({ enabled: true }));

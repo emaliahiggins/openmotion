@@ -1374,7 +1374,7 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     const packet = makePacket('desktop_launch_result', {
       shell_version: '0.2.2-test.17', release_channel: 'test', outcome: 'ok', duration_ms: 42,
     });
-    const payload = { client_type: 'desktop', events: [packet] };
+    const payload = { client_type: 'desktop', attribution: { utm_source: 'new_campaign', gclid: 'new_click' }, events: [packet] };
     assert.equal(CLOUD_ALLOWED_STUDIO_EVENTS.has(packet.event), false);
     assert.equal(tracker.acceptBrowserBatch(payload), 0);
     assert.equal(tracker.acceptBrowserBatch({ ...payload, events: [
@@ -1395,6 +1395,8 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     assert.equal(event.runtime, 'electron');
     assert.equal(event.distinct_id, deviceId);
     assert.equal(event.user_id, undefined);
+    assert.notEqual(event.utm_source, 'new_campaign');
+    assert.equal(event.gclid, undefined);
     assert.equal(event.release_channel, 'test');
   });
 

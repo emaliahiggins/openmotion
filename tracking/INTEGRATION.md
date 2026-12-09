@@ -98,7 +98,7 @@ the renderer forwards them using the existing rate-limited, same-origin
 PostHog route. Acknowledgements confirm each native UUID accepted (including replay duplicates)
 by the API queue, not PostHog indexing.
 Native packets use anonymous browser-device attribution rather than the account
-that happens to be signed in at replay time. No direct main-process collector
+or landing campaign that happens to be active at replay time. No direct main-process collector
 URL or embedded capture key is needed. Delivery requires a reachable compatible
 Studio; ordinary unsent packets expire after the browser event freshness window.
 Sentry remains the independent crash diagnostic path.

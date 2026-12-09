@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setDesktopTrackingConsent } from './desktopTrackingConsent';
 import {
   captureTracertEvent,
   configureTracert,
@@ -83,6 +84,7 @@ describe('tracertClient adapter', () => {
       info: async () => ({}), capabilities: async () => [],
       invoke: async () => ({ ok: true, data: { enabled: true } }), subscribe: () => () => {},
     } });
+    setDesktopTrackingConsent(true);
     try {
       const { calls, mod } = createFakeTracertModule();
       setTracertSdkLoaderForTests(async () => mod);
@@ -91,6 +93,7 @@ describe('tracertClient adapter', () => {
       expect(calls.setContext[0]?.props).toMatchObject({ client_type: 'desktop', runtime: 'electron' });
     } finally {
       Reflect.deleteProperty(window, '__OPENMOTION_HOST__');
+      setDesktopTrackingConsent(undefined);
     }
   });
 
