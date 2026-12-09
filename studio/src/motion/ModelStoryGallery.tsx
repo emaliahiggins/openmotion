@@ -4,6 +4,7 @@ import type { Model } from "../../../shared/gateway";
 import { useI18n } from "@/shell/i18n";
 import { RemixIcon } from "../icons/RemixIcons";
 import { useNearViewport } from "../hooks/useNearViewport";
+import { useExplorePosterSeen } from "./exploreReturn";
 import { TemplatePoster } from "./TemplateGalleryCard";
 import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
 import { Skeleton } from "../components/ui/Skeleton";
@@ -38,7 +39,8 @@ export function StoryCard({
 }) {
   const { t } = useI18n();
   const [tile, setTile] = useState<HTMLElement | null>(null);
-  const [posterRequested, setPosterRequested] = useState(false);
+  const seen = useExplorePosterSeen(poster);
+  const [posterRequested, setPosterRequested] = useState(seen);
   const inView = useNearViewport(tile, deferPoster && !posterRequested, { rootMargin: "0px" });
   useEffect(() => {
     if (inView) setPosterRequested(true);

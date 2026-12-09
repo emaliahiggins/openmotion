@@ -1,4 +1,5 @@
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
+import { useExplorePoster } from "./exploreReturn";
 import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
 
 export function ExploreCoverImage({
@@ -14,26 +15,26 @@ export function ExploreCoverImage({
   elementTiming?: string;
   onSettled?: () => void;
 }) {
-  const [loadedSrc, setLoadedSrc] = useState<string>();
-  const loaded = Boolean(src && loadedSrc === src);
+  const { loaded, warm, ref, load, error } = useExplorePoster(src);
   return (
     <>
       {!loaded && <CoverPlaceholder fill />}
       {src && (
         <img
           {...(elementTiming && { elementtiming: elementTiming })}
+          ref={ref}
           src={src}
           style={{ objectPosition: position, opacity: loaded ? undefined : 0 }}
-          loading={eager ? "eager" : "lazy"}
+          loading={eager || warm ? "eager" : "lazy"}
           fetchPriority={eager ? "high" : undefined}
-          decoding={eager ? "sync" : "async"}
+          decoding={eager || warm ? "sync" : "async"}
           alt=""
           onLoad={() => {
-            setLoadedSrc(src);
+            load();
             onSettled?.();
           }}
           onError={() => {
-            setLoadedSrc(undefined);
+            error();
             onSettled?.();
           }}
         />

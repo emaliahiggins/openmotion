@@ -64,7 +64,7 @@ function createSessionBinding(
       };
     },
     load() {
-      if (snapshot.account || pending) return;
+      if (snapshot.account || pending) return pending;
       const requested = revision;
       pending = sdk.session.getAccount().then((result) => {
         pending = undefined;
@@ -72,6 +72,7 @@ function createSessionBinding(
         if (result.ok) publish(result.data);
         else publish(null, true);
       });
+      return pending;
     },
     dispose() {
       disposed = true;
@@ -95,12 +96,21 @@ export function connectMotionSession(
   const binding = createSessionBinding(bridge, standalone, diskless);
   bindings.add(binding);
   notify();
-  return () => {
-    bindings.delete(binding);
-    binding.dispose();
-    invalidateGatewayCache();
-    notify();
-  };
+  return Object.assign(
+    () => {
+      bindings.delete(binding);
+      binding.dispose();
+      invalidateGatewayCache();
+      notify();
+    },
+    {
+      async verifyAnonymous() {
+        await binding.load();
+        return binding.snapshot().account?.state === "signed-out";
+      },
+      isAnonymous: () => binding.snapshot().account?.state === "signed-out",
+    },
+  );
 }
 
 function currentBinding() {

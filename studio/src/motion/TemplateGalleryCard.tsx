@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { isEditableTemplate, type GalleryTemplate } from "../../../shared/catalog";
 import { useI18n } from "@/shell/i18n";
 import { Skeleton } from "../components/ui/Skeleton";
+import { useExplorePoster } from "./exploreReturn";
 import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
 import { MotionIcon } from "./icons";
 import { BrandArtworkImage } from "./BrandArtworkImage";
@@ -134,8 +135,8 @@ export function TemplatePoster({
   coverUrl?: string;
   brandedFallback?: boolean;
 }) {
-  const [loaded, setLoaded] = useState(false),
-    [failed, setFailed] = useState(false);
+  const { loaded, warm, ref, load, error } = useExplorePoster(template.posterUrl);
+  const [failed, setFailed] = useState(false);
   const [loadedCover, setLoadedCover] = useState<string>(),
     [failedCover, setFailedCover] = useState<string>();
   const usingCover = Boolean(coverUrl && coverUrl !== failedCover);
@@ -158,12 +159,16 @@ export function TemplatePoster({
       )}
       {!usingCover && template.posterUrl && !failed && (
         <img
+          ref={ref}
           src={template.posterUrl}
           alt=""
-          loading={eager ? "eager" : "lazy"}
-          decoding="async"
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
+          loading={eager || warm ? "eager" : "lazy"}
+          decoding={warm ? "sync" : "async"}
+          onLoad={load}
+          onError={() => {
+            error();
+            setFailed(true);
+          }}
           style={{ opacity: loaded ? 1 : 0 }}
         />
       )}

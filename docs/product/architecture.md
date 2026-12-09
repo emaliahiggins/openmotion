@@ -58,7 +58,7 @@ flowchart LR
   CS --> S3
 ```
 
-The private [Motion package](../routing.md#motion-product-mount) builds from the same Studio sources and exposes a mount entry and manifest for host composition at build time. The standalone SPA supplies its header, Settings center, 404 and account notices to Motion at mount. External hosts provide shell actions through `chrome@1`. Hosted Motion keeps its revalidation cache in memory for the lifetime of the mount. The standalone SPA can also restore that cache from browser storage.
+The private [Motion package](../routing.md#motion-product-mount) builds from the same Studio sources and exposes a mount entry and manifest for host composition at build time. The standalone SPA supplies its header, Settings center, 404 and account notices to Motion at mount. External hosts provide shell actions through `chrome@1`. Hosted Motion keeps its revalidation cache in memory for the lifetime of the mount. The standalone SPA can also restore that cache from browser storage. Hosted Motion can restore a short-lived public Explore snapshot for the same history entry and locale after verifying that the visitor is still anonymous. The shell retains scroll restoration ownership; no mounted product or private cache survives departure.
 
 ### Process Roles
 

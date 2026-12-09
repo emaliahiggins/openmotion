@@ -24,6 +24,7 @@ import { startMotionStorage } from "./storage";
 import { connectSwrCache } from "./swrCache";
 import { createStudioPendingEdits } from "../utils/studioPendingEdits";
 import { createWorkspaceHistory } from "./runtime/workspaceHistory";
+import { ExploreReturnContext, startExploreReturn } from "./exploreReturn";
 import { createMagi2ModalSignal } from "./campaign/magi2LaunchModalConfig";
 
 function MotionNotFound() {
@@ -72,6 +73,8 @@ export function mount(
   standalone?: StandaloneMountOptions,
 ): MountHandle & { ready: Promise<void> } {
   let rendered: MountHandle | undefined;
+  let disconnectSession: ReturnType<typeof connectMotionSession> | undefined;
+  let exploreReturn: ReturnType<typeof startExploreReturn> | undefined;
   let unmounting: Promise<void> | undefined;
   const storage = startMotionStorage(ctx.bridge, standalone?.watchStorage);
   const disconnectSwrCache = connectSwrCache(Boolean(standalone));
@@ -79,8 +82,10 @@ export function mount(
   function unmount() {
     return (unmounting ??= (async () => {
       try {
+        exploreReturn?.release(disconnectSession?.isAnonymous() === true);
         rendered?.unmount();
       } finally {
+        disconnectSession?.();
         disconnectRuntime();
         disconnectSwrCache();
         await storage.unmount();
@@ -98,11 +103,19 @@ export function mount(
     ensureLocaleLoaded(locale).catch(() => {
       // fail-open: The language provider can render English when its dictionary cannot load.
     });
+  if (!standalone) exploreReturn = startExploreReturn(ctx.basePath, locale);
   const ready = Promise.all([storage.ready, localeReady])
-    .then(() => {
+    .then(async () => {
+      if (unmounting || !storage.isCurrent()) return;
+      disconnectSession = connectMotionSession(
+        ctx.bridge,
+        Boolean(standalone),
+        ctx.env.features.diskless,
+      );
+      if (exploreReturn?.prepare) await exploreReturn.prepare(disconnectSession.verifyAnonymous);
       if (unmounting || !storage.isCurrent()) return;
       standalone?.beforeRender?.();
-      rendered = renderMotion(el, ctx, standalone);
+      rendered = renderMotion(el, ctx, standalone, exploreReturn);
     })
     .catch(async (error: unknown) => {
       await unmount();
@@ -115,6 +128,7 @@ function renderMotion(
   el: HTMLElement,
   ctx: MountContext,
   standalone?: StandaloneMountOptions,
+  exploreReturn?: ReturnType<typeof startExploreReturn>,
 ): MountHandle {
   const product = !standalone;
   setCampaignsEnabled(!product);
@@ -149,7 +163,6 @@ function renderMotion(
   };
   let disconnect = () => router.dispose();
   let disconnectTracker: (() => void) | undefined;
-  let disconnectSession: (() => void) | undefined;
   let root: Root | undefined;
   function unmount() {
     try {
@@ -157,7 +170,6 @@ function renderMotion(
     } finally {
       scope.edits.dispose();
       unbindMountRoot?.();
-      disconnectSession?.();
       disconnectTracker?.();
       disconnect();
     }
@@ -170,7 +182,6 @@ function renderMotion(
       scope.history,
     );
     disconnectTracker = tracker.connect(ctx);
-    disconnectSession = connectMotionSession(ctx.bridge, !product, ctx.env.features.diskless);
     if (standalone) {
       root = createRoot(el, standalone.rootOptions);
       root.render(
@@ -201,7 +212,9 @@ function renderMotion(
               <MotionDomScope hosted>
                 <MotionAppShell languageRoot={mountRoot}>
                   <HostedCampaignProvider>
-                    <RouterProvider router={router} />
+                    <ExploreReturnContext.Provider value={exploreReturn}>
+                      <RouterProvider router={router} />
+                    </ExploreReturnContext.Provider>
                   </HostedCampaignProvider>
                 </MotionAppShell>
               </MotionDomScope>

@@ -1,4 +1,5 @@
 import { Button } from "open-design-ui/button";
+import { useExplorePosterSeen } from "./exploreReturn";
 import { ExploreCoverImage } from "./ExploreCoverImage";
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useI18n } from "@/shell/i18n";
@@ -191,7 +192,8 @@ export function ExploreSpotlight({
   const [index, setIndex] = useState(0);
   const activeIndex = index % visibleSlides.length;
   const [posterSettled, setPosterSettled] = useState(!visibleSlides[0]?.poster);
-  const [firstPosterPainted, setFirstPosterPainted] = useState(false);
+  const seen = useExplorePosterSeen(visibleSlides[0]?.poster);
+  const [firstPosterPainted, setFirstPosterPainted] = useState(seen);
   const [paused, setPaused] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );

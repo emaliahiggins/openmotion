@@ -35,6 +35,7 @@ import { motionLocalStorage, usesShellStorage } from "./storage";
 import { readSwrCache, setSwrCacheEnabledForTests, writeSwrCache } from "./swrCache";
 import { HOME_DRAFT_STORAGE_KEY } from "./storageKeys";
 import { motionApi } from "./useWorkspace";
+import { finishExplorePosterPaint } from "./workspacePageTestHelpers";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -179,6 +180,83 @@ it("keeps hosted SWR snapshots in mount memory and preserves standalone persiste
     setSwrCacheEnabledForTests(null);
   }
 });
+
+it.each(["return", "different-entry", "different-locale", "signed-in", "expired"] as const)(
+  "restores only a recent anonymous Explore history entry (%s)",
+  async (scenario) => {
+    const path = "/motion/explore";
+    history.replaceState({ key: "explore-entry-" + scenario, idx: 0 }, "", path);
+    const originalState = history.state;
+    const container = document.body.appendChild(document.createElement("div"));
+    const host = createFakeHost({ product: "motion", state: { account: { state: "signed-out" } } });
+    const template = {
+      id: "warm-template",
+      title: "Warm template",
+      posterUrl: "/assets/warm-template.webp",
+    };
+    let returning = false;
+    const waiting = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/template-catalog")) {
+          return returning ? waiting.promise : Response.json({ items: [template], next: null });
+        }
+        return Response.json({}, { status: 401 });
+      }),
+    );
+    let handle: ReturnType<typeof mount> | undefined;
+    try {
+      await act(async () => {
+        handle = mount(container, host.context());
+      });
+      expect(container.querySelector(".om-fable-explore")).toBeNull();
+      await finishExplorePosterPaint();
+      expect(container.querySelector(".om-fable-explore")).not.toBeNull();
+      const poster = container.querySelector<HTMLImageElement>(`img[src="${template.posterUrl}"]`)!;
+      expect(poster).not.toBeNull();
+      await act(async () => poster.dispatchEvent(new Event("load")));
+      expect(poster.style.opacity).toBe("1");
+      await act(async () => {
+        history.pushState({ key: "settings-entry", idx: 1 }, "", "/settings/general");
+        await handle?.unmount();
+      });
+      expect(container.childElementCount).toBe(0);
+      if (scenario === "expired") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6 * 60_000);
+      if (scenario === "signed-in")
+        host.state.account = { state: "signed-in", user: { id: "other" } };
+      history.replaceState(
+        scenario === "different-entry" ? { key: "new-explore" } : originalState,
+        "",
+        path,
+      );
+      returning = true;
+      await act(async () => {
+        handle = mount(container, {
+          ...host.context(),
+          locale: scenario === "different-locale" ? "de" : "en",
+        });
+        await handle.ready;
+      });
+      const cached = scenario === "return";
+      expect(Boolean(container.querySelector(".om-fable-explore"))).toBe(cached);
+      expect(Boolean(container.querySelector(`img[src="${template.posterUrl}"]`))).toBe(cached);
+      if (cached) {
+        const restored = container.querySelector<HTMLImageElement>(
+          `img[src="${template.posterUrl}"]`,
+        )!;
+        expect(restored.loading).toBe("eager");
+        expect(restored.style.opacity).toBe("0");
+        await act(async () => restored.dispatchEvent(new Event("load")));
+        expect(restored.style.opacity).toBe("1");
+      }
+    } finally {
+      await act(async () => handle?.unmount());
+      waiting.resolve(Response.json({ items: [], next: null }));
+      container.remove();
+    }
+  },
+);
 
 it("leaves standalone SWR data intact when a hosted request fails after unmount", async () => {
   history.replaceState(null, "", "/motion");

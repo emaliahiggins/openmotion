@@ -12,7 +12,7 @@ import {
   type TemplateCollection,
 } from "./templateCollections";
 import { aiTechnologyIndustry, purposeOrder } from "./templateDiscoveryTaxonomy";
-import { useCoveredTemplates } from "./useCoveredTemplates";
+import { isColdTemplatePage, useCoveredTemplates } from "./useCoveredTemplates";
 import { useEffect, useMemo, useState } from "react";
 import type { GalleryTemplate, TemplatePage } from "../../../shared/catalog";
 import { useI18n } from "@/shell/i18n";
@@ -67,7 +67,7 @@ export function useExploreTemplates(
       .then((page) => {
         if (!Array.isArray(page.items)) throw new Error("Invalid template page");
         if (controller.signal.aborted) return;
-        if (offset === 0) firstPages?.set(cacheKey, page);
+        if (offset === 0 && !isColdTemplatePage(page)) firstPages?.set(cacheKey, page);
         setPages((existing) => {
           const previous = offset === 0 ? [] : existing;
           const seen = new Set(previous.flatMap((group) => group.items.map((item) => item.id)));
@@ -80,7 +80,7 @@ export function useExploreTemplates(
         });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError(true);
+        if (!controller.signal.aborted && !firstPages?.has(cacheKey)) setError(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
