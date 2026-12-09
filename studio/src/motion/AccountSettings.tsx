@@ -21,10 +21,9 @@ import { markAuthenticatedSession } from './authRecoveryStore';
 import { isOdSilentSignInOptedOut, markOdSilentSignInResolved, optOutOfOdSilentSignIn, resetOdSilentSignInAfterSignIn, startOdSilentSignInIfEligible } from './odSilentSignIn';
 import { activeAccountOffer, buildSubscriptionUrl, MULTIMODAL_CAPABILITIES, resolveDefaultConsoleUrl, subscriptionEntryId } from './accountOffer';
 import { isDisplayablePlan, planLabel } from './BalanceEntry';
-import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive, useBlackFridayActive } from './campaignAttribution';
+import { BLACK_FRIDAY_CAMPAIGN, blackFridayActive } from './campaignAttribution';
 import { suppressOneTapAfterConfirmedLogout } from './googleOneTap';
-import { ModelAvatar, SettingsError, SettingsLoading } from './settingsPrimitives';
-import offerStyles from './GenerationOffer.module.css';
+import { SettingsError, SettingsLoading } from './settingsPrimitives';
 import { useShownStudioTheme } from '../utils/studioTheme';
 // Same watercolor as the OpenDesign console plan card (AMR seats-plan-background), so both surfaces match.
 import planCardBackground from './scene-art/plan-card-background.webp';
@@ -403,13 +402,6 @@ function formatUsd(value: string | null | undefined): string {
   return Number.isFinite(amount) ? '$' + amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
 }
 
-const subscriptionImageModels = [
-  { id: 'gpt-image-2', name: 'GPT Image 2.0' },
-  { id: 'nano-banana-2', name: 'Nano Banana 2' },
-  { id: 'seedream-5.0', name: 'Seedream 5.0' },
-  { id: 'seedream-5.5', name: 'Seedream 5.5' },
-] as const;
-
 type SubscriptionLinkElement = 'manage_subscription' | 'view_plans' | 'open_console' | 'recharge';
 type SubscriptionLinkBuilder = (source: string, element: SubscriptionLinkElement) => {
   href: string;
@@ -419,60 +411,6 @@ type SubscriptionLinkBuilder = (source: string, element: SubscriptionLinkElement
   onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
   onAuxClick: (event: MouseEvent<HTMLAnchorElement>) => void;
 };
-
-function SubscriptionGuide({ kind, children }: { kind: 'sign-in' | 'upgrade'; children: ReactNode }) {
-  const { t } = useI18n();
-  const headingId = useId();
-  const signedOut = kind === 'sign-in';
-  const offerKind = signedOut ? 'sign_in' : 'upgrade';
-  const title = signedOut ? t('Sign in for {offer} on select models') : t('{offer} on select models');
-  const [before, after] = title.split('{offer}');
-  return (
-    <section
-      data-generation-offer={offerKind}
-      className={offerStyles.subscriptionCard}
-      data-guide={kind}
-      aria-labelledby={headingId}
-    >
-      <div className={offerStyles.subscriptionHeading}>
-        <h2 id={headingId}>
-          {before}
-          <span className={offerStyles.unlimitedText}>{t('7 days of unlimited use')}</span>
-          {after}
-        </h2>
-        <span className={offerStyles.dealTag}>
-          {t('Annual Pro & Max')}
-        </span>
-      </div>
-      <div className={offerStyles.benefits}>
-        <p className={offerStyles.modelSummary}>
-          {subscriptionImageModels.map(({ id, name }, index) => (
-            <span className={offerStyles.modelItem} key={id}>
-              <ModelAvatar modelId={id} name={name} />
-              {name}
-              {index < subscriptionImageModels.length - 1 && (
-                <span className={offerStyles.modelSeparator} aria-hidden="true">｜</span>
-              )}
-            </span>
-          ))}
-        </p>
-        {kind === 'upgrade' && (
-          <ul className={offerStyles.dealTags} aria-label={t('Subscription offers')}>
-            <li className={offerStyles.dealTag}>
-              {t('Go Max annual from')} <strong>{t('$100/mo')}</strong>
-            </li>
-            <li className={offerStyles.dealTag}>
-              Claude / GPT <strong>{t('up to 20% off')}</strong>
-            </li>
-          </ul>
-        )}
-      </div>
-      <div className={`om-settings-actions ${offerStyles.upgradeAction}`}>
-        {children}
-      </div>
-    </section>
-  );
-}
 
 /** Plan card and pay-as-you-go credits, laid out like the OpenDesign console dashboard. */
 function PlanUsagePanel({
@@ -732,13 +670,11 @@ export function AccountSettings({
   );
 
   const signedOutGuide = !signedIn;
-  const campaign = useBlackFridayActive();
   const plan = signedIn && !account?.billingUnavailable ? account?.plan?.trim().toLowerCase() : undefined;
   const freeOrGoPlan = plan === 'free' || plan === 'go';
   const mediaIncluded = signedIn && !account?.billingUnavailable && account?.mediaEntitlement === 'included';
   const noAvailableModels = signedIn && !isDevMode && account?.modelGateway?.availableModelCount === 0;
   const upgradeGuide = freeOrGoPlan || (noAvailableModels && !mediaIncluded);
-  const showBlackFridayUpgradeCard = campaign && freeOrGoPlan;
   const desktopBillingHint = isDesktopApp() && (
     <p className="om-muted" data-desktop-billing-hint="true">
       {account?.user?.email
@@ -800,59 +736,41 @@ export function AccountSettings({
           )}
 
           {signedOutGuide && (
-            campaign ? (
-              <SubscriptionGuide kind="sign-in">
-                <Button variant="plain" title={t('Sign in with OpenDesign')} disabled={busy} onClick={signInWithOidc}>
-                  {t('Sign in now')}
-                  <RemixIcon name="arrow-right-up-line" size={14} />
-                </Button>
-              </SubscriptionGuide>
-            ) : (
-              <section className="om-card om-plan-guide" data-guide="sign-in">
-                <div className="om-plan-guide-head">
-                  <h2 className="om-title">{t('Sign in to start multimodal generation')}</h2>
-                  <span className="om-badge" data-active="true">{t('Plus and above')}</span>
-                </div>
-                <p className="om-muted">{t('Sign in with OpenDesign to access your cloud workspace, personal access tokens, and unified image, video, speech and music generation.')}</p>
-                {capabilities}
-                {offerNote}
-                <div className="om-settings-actions">{signIn}</div>
-              </section>
-            )
+            <section className="om-card om-plan-guide" data-guide="sign-in">
+              <div className="om-plan-guide-head">
+                <h2 className="om-title">{t('Sign in to start multimodal generation')}</h2>
+                <span className="om-badge" data-active="true">{t('Plus and above')}</span>
+              </div>
+              <p className="om-muted">{t('Sign in with OpenDesign to access your cloud workspace, personal access tokens, and unified image, video, speech and music generation.')}</p>
+              {capabilities}
+              {offerNote}
+              <div className="om-settings-actions">{signIn}</div>
+            </section>
           )}
 
           {upgradeGuide && (
-            showBlackFridayUpgradeCard ? (
-              <SubscriptionGuide kind="upgrade">
-                <a {...subscriptionLink('openmotion_manage_subscription', 'view_plans')}>
-                  {t('Upgrade to Plus', undefined, 'subscription offer')}
-                  <RemixIcon name="arrow-right-up-line" size={14} />
+            <section className="om-card om-plan-guide" data-guide="upgrade">
+              <div className="om-plan-guide-head">
+                <h2 className={freeOrGoPlan ? 'om-title om-plan-name' : 'om-title'}>
+                  {plan === 'free' ? t('Free plan') : plan === 'go' ? 'Go' : t('No media models available yet')}
+                </h2>
+                <span className="om-badge" data-active={!freeOrGoPlan ? 'true' : undefined}>
+                  {freeOrGoPlan ? t('Current plan') : t('Plus and above')}
+                </span>
+              </div>
+              <p className="om-muted">{t('Upgrade to Plus to generate images, video, voiceovers and music. Pro and Max include them too.')}</p>
+              {capabilities}
+              {offerNote}
+              <div className="om-settings-actions">
+                <a className="om-button" data-primary {...subscriptionLink('openmotion_manage_subscription', 'view_plans')}>
+                  <RemixIcon name="sparkling-line" size={16} />{t('Upgrade to Plus')}<RemixIcon name="external-link-line" size={15} />
                 </a>
-              </SubscriptionGuide>
-            ) : (
-              <section className="om-card om-plan-guide" data-guide="upgrade">
-                <div className="om-plan-guide-head">
-                  <h2 className={freeOrGoPlan ? 'om-title om-plan-name' : 'om-title'}>
-                    {plan === 'free' ? t('Free plan') : plan === 'go' ? 'Go' : t('No media models available yet')}
-                  </h2>
-                  <span className="om-badge" data-active={!freeOrGoPlan ? 'true' : undefined}>
-                    {freeOrGoPlan ? t('Current plan') : t('Plus and above')}
-                  </span>
-                </div>
-                <p className="om-muted">{t('Upgrade to Plus to generate images, video, voiceovers and music. Pro and Max include them too.')}</p>
-                {capabilities}
-                {offerNote}
-                <div className="om-settings-actions">
-                  <a className="om-button" data-primary {...subscriptionLink('openmotion_manage_subscription', 'view_plans')}>
-                    <RemixIcon name="sparkling-line" size={16} />{t('Upgrade to Plus')}<RemixIcon name="external-link-line" size={15} />
-                  </a>
-                  <a className="om-button" {...subscriptionLink('openmotion_manage_subscription', 'manage_subscription')}>
-                    {t('Manage subscription')}<RemixIcon name="external-link-line" size={15} />
-                  </a>
-                </div>
-                {desktopBillingHint}
-              </section>
-            )
+                <a className="om-button" {...subscriptionLink('openmotion_manage_subscription', 'manage_subscription')}>
+                  {t('Manage subscription')}<RemixIcon name="external-link-line" size={15} />
+                </a>
+              </div>
+              {desktopBillingHint}
+            </section>
           )}
 
           {subscription ? (
@@ -914,7 +832,7 @@ export function AccountSettings({
                   {t('Manage subscription')}<RemixIcon name="external-link-line" size={15} />
                 </a>
               )}
-              {signedIn && (!upgradeGuide || showBlackFridayUpgradeCard) && desktopBillingHint}
+              {signedIn && !upgradeGuide && desktopBillingHint}
             </section>
           ) : (
             <>

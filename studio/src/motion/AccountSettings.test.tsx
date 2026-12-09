@@ -361,30 +361,25 @@ it.each(['account', 'subscription'] as const)('shows the evergreen sign-in benef
   expect(page.querySelector('[data-guide="upgrade"]')).toBeNull();
 });
 
-it.each(['account', 'subscription'] as const)('shows the Black Friday sign-in and upgrade conversion cards during the campaign window on the %s page', async section => {
+it.each(['account', 'subscription'] as const)('keeps the standard sign-in and upgrade cards without Black Friday conversion offers on the %s page', async section => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(BLACK_FRIDAY_STARTS_AT + 60_000);
   const signedOutPage = await open({ state: 'signed-out' }, 'zh-CN', section);
-  const signInCard = signedOutPage.querySelector('[data-generation-offer="sign_in"][data-guide="sign-in"]');
+  expect(signedOutPage.querySelector('[data-generation-offer]')).toBeNull();
+  const signInCard = signedOutPage.querySelector('[data-guide="sign-in"]');
   expect(signInCard).not.toBeNull();
-  expect(signInCard?.textContent).toContain('7天无限用');
-  expect(signInCard?.textContent).toContain('年度 Pro / Max 专享');
-  expect(signInCard?.textContent).toContain('GPT Image 2.0');
-  expect(signInCard?.textContent).toContain('Seedream 5.5');
-  expect(signInCard?.textContent).toContain('立即登录');
+  expect(signInCard?.textContent).not.toContain('7天无限用');
+  expect(signInCard?.textContent).toContain('使用 OpenDesign 登录');
 
   act(() => root!.unmount());
   document.body.innerHTML = '';
 
   const freePage = await open({ state: 'signed-in', user: { email: 'ada@example.test' }, plan: 'free', balance: '0.20' }, 'zh-CN', section);
-  const upgradeCard = freePage.querySelector('[data-generation-offer="upgrade"][data-guide="upgrade"]');
+  expect(freePage.querySelector('[data-generation-offer]')).toBeNull();
+  const upgradeCard = freePage.querySelector('[data-guide="upgrade"]');
   expect(upgradeCard).not.toBeNull();
-  expect(upgradeCard?.textContent).toContain('7天无限用');
-  expect(upgradeCard?.textContent).toContain('年度 Pro / Max 专享');
-  expect(upgradeCard?.textContent).toContain('$100/月');
-  expect(upgradeCard?.textContent).toContain('8 折');
-  const upgradeLink = upgradeCard?.querySelector<HTMLAnchorElement>('a')!;
-  expect(upgradeLink.textContent).toContain('立即升级');
+  expect(upgradeCard?.textContent).not.toContain('7天无限用');
+  const upgradeLink = upgradeCard?.querySelector<HTMLAnchorElement>('a[data-primary]')!;
   expect(new URL(upgradeLink.href).searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
 
   const usageCard = freePage.querySelector('.om-plan-usage');

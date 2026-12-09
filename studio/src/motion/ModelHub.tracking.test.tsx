@@ -124,24 +124,8 @@ it('reports showcase card impressions, promo pill attribution, category filter, 
     });
     expect(of('surface_view')).toHaveLength(1);
 
-    // 2. Promo pill click carries bf_hub, utm_medium=model_hub, od_entry_source, and marks checkout pending
-    const promoPill = container.querySelector<HTMLAnchorElement>('.om-hub-promo-pill')!;
-    promoPill.addEventListener('click', event => event.preventDefault());
-    const pillUrl = new URL(promoPill.href);
-    const pillEntryId = pillUrl.searchParams.get('od_entry_id');
-    expect(pillUrl.searchParams.get('od_entry_source')).toBe('openmotion_manage_subscription');
-    expect(pillUrl.searchParams.get('utm_medium')).toBe('model_hub');
-    await act(async () => { promoPill.click(); });
-    expect(clicks().at(-1)).toMatchObject({
-      page_name: 'model_hub',
-      area: 'hub_hero',
-      element: 'claim_offer',
-      hub_id: 'seedance-2-5',
-      campaign_id: 'black_friday_2026',
-      hook_id: 'bf_hub',
-      entry_id: pillEntryId,
-    });
-    expect(consumeExternalCheckoutPending()).toEqual({ hookId: 'bf_hub', entryId: pillEntryId });
+    // 2. Retired Black Friday promo pill is no longer rendered on model hubs
+    expect(container.querySelector('.om-hub-promo-pill')).toBeNull();
 
     // 3. Top-right Start Creating stays hub_hero / open_in_studio without template_id
     await act(async () => container.querySelector<HTMLButtonElement>('.om-hub-editorial-cta')!.click());
