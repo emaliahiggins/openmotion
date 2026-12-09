@@ -112,11 +112,19 @@ describe("Motion storage snapshot", () => {
     const previous = Promise.withResolvers<ReturnType<typeof hostOk<{ value: string | null }>>>();
     const first = createFakeHost({
       product: "motion",
-      handlers: { "storage@1": { get: ({ key }) => key === GAME_SIDEBAR_KEY ? previous.promise : hostOk({ value: null }) } },
+      handlers: {
+        "storage@1": {
+          get: ({ key }) => (key === GAME_SIDEBAR_KEY ? previous.promise : hostOk({ value: null })),
+        },
+      },
     });
     const second = createFakeHost({
       product: "motion",
-      handlers: { "storage@1": { get: ({ key }) => hostOk({ value: key === GAME_SIDEBAR_KEY ? "open" : null }) } },
+      handlers: {
+        "storage@1": {
+          get: ({ key }) => hostOk({ value: key === GAME_SIDEBAR_KEY ? "open" : null }),
+        },
+      },
     });
     const mounting = startMotionStorage(first.context().bridge, undefined, true);
     await mounting.ready;

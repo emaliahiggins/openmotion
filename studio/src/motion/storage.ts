@@ -163,7 +163,10 @@ const routeStorageKeys = {
     "openmotion.export-upsell.dismissed",
   ],
   game: [GAME_SIDEBAR_KEY, GAME_INSTRUCTIONS_KEY],
-} as const satisfies Record<string, readonly (typeof MOTION_STORAGE_MIGRATION_KEYS.local.static)[number][]>;
+} as const satisfies Record<
+  string,
+  readonly (typeof MOTION_STORAGE_MIGRATION_KEYS.local.static)[number][]
+>;
 type StorageRoute = keyof typeof routeStorageKeys;
 const routeKeys = new Set<string>(Object.values(routeStorageKeys).flat());
 
@@ -293,5 +296,8 @@ export async function prehydrateMotionRoute(projectId?: string | null, sessionId
       session.load(sessionErrorKey(sessionId)),
     );
   }
-  await Promise.all([...reads, projectId || sessionId ? motionRouteStorageReady("editor") : undefined]);
+  await Promise.all([
+    ...reads,
+    projectId || sessionId ? motionRouteStorageReady("editor") : undefined,
+  ]);
 }

@@ -98,8 +98,12 @@ it("renders Explore independently of Game and editor storage, then waits only fo
     product: "motion",
     handlers: {
       "storage@1": {
-        get: ({ key }) => key === GAME_SIDEBAR_KEY ? game.promise :
-          key === "hf-studio-render-settings" ? editor.promise : hostOk({ value: null }),
+        get: ({ key }) =>
+          key === GAME_SIDEBAR_KEY
+            ? game.promise
+            : key === "hf-studio-render-settings"
+              ? editor.promise
+              : hostOk({ value: null }),
       },
     },
   });
@@ -108,17 +112,32 @@ it("renders Explore independently of Game and editor storage, then waits only fo
     await act(async () => {});
     expect(container.querySelector(".om-feature-camera img")).not.toBeNull();
     let editorReady = false;
-    const prehydration = prehydrateMotionRoute("project").then(() => { editorReady = true; });
-    await act(async () => { await navigateWorkspaceHistory("/motion/studios/game"); });
+    const prehydration = prehydrateMotionRoute("project").then(() => {
+      editorReady = true;
+    });
+    await act(async () => {
+      await navigateWorkspaceHistory("/motion/studios/game");
+    });
     expect(container.querySelector('[aria-label="Game market"]')).toBeNull();
-    await act(async () => { game.resolve(hostOk({ value: "collapsed" })); });
-    await vi.waitFor(() => expect(container.querySelector('[aria-label="Game market"]')).not.toBeNull());
+    await act(async () => {
+      game.resolve(hostOk({ value: "collapsed" }));
+    });
+    await vi.waitFor(() =>
+      expect(container.querySelector('[aria-label="Game market"]')).not.toBeNull(),
+    );
     expect(motionLocalStorage.getItem(GAME_SIDEBAR_KEY)).toBe("collapsed");
     expect(editorReady).toBe(false);
-    await act(async () => { editor.resolve(hostOk({ value: "{}" })); await prehydration; });
+    await act(async () => {
+      editor.resolve(hostOk({ value: "{}" }));
+      await prehydration;
+    });
     expect(editorReady).toBe(true);
-    await act(async () => { await navigateWorkspaceHistory("/motion/explore"); });
-    expect(container.querySelector(".om-explore:not([hidden]) .om-feature-camera img")).not.toBeNull();
+    await act(async () => {
+      await navigateWorkspaceHistory("/motion/explore");
+    });
+    expect(
+      container.querySelector(".om-explore:not([hidden]) .om-feature-camera img"),
+    ).not.toBeNull();
   } finally {
     game.resolve(hostOk({ value: null }));
     editor.resolve(hostOk({ value: null }));
