@@ -6,7 +6,10 @@ import { I18nProvider } from "@/shell/i18n";
 import { ExploreFableSlot } from "./ExploreFableSlot";
 
 const captureError = vi.hoisted(() => vi.fn());
-vi.mock("@openmotion/observability/browser", () => ({ captureReactBoundaryError: captureError }));
+vi.mock("./runtime/diagnostics", async (original) => ({
+  ...(await original<typeof import("./runtime/diagnostics")>()),
+  recordBrowserDiagnostic: captureError,
+}));
 
 it("reserves the slot while Fable loads and keeps an actionable error state if loading fails", async () => {
   let reject!: (error: Error) => void;
@@ -44,13 +47,11 @@ it("reserves the slot while Fable loads and keeps an actionable error state if l
     expect(slot().getAttribute("aria-busy")).toBe("false");
     expect(slot().querySelectorAll(".om-story-item")).toHaveLength(2);
     expect(slot().querySelectorAll(".om-cover-placeholder")).toHaveLength(0);
-    expect(slot().querySelector("[role=status]")?.textContent).toBe("Unavailable");
-    expect(slot().querySelector("button")?.textContent).toContain("Reload page");
-    expect(slot().querySelector("button")?.disabled).toBe(false);
+    expect(slot().querySelector("[role=status]")?.textContent).toContain("Unavailable");
+    expect(slot().querySelector("[role=status]")?.textContent).toContain("Reload");
+    expect(slot().querySelector("button")?.disabled).toBe(true);
     expect(container.querySelector("#highlights")).toBe(highlights);
-    await vi.waitFor(() =>
-      expect(captureError).toHaveBeenCalledWith(error, expect.anything(), "FableSlotBoundary"),
-    );
+    expect(captureError).toHaveBeenCalledWith("fable_error", error.message, expect.any(String));
   } finally {
     await act(async () => root.unmount());
     container.remove();

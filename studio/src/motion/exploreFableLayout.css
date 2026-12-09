@@ -20,6 +20,7 @@
     );
 }
 .om-fable-explore .om-story-card > .om-feed-card-label {
+  grid-row: 2;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
@@ -28,6 +29,7 @@
   text-overflow: ellipsis;
 }
 .om-fable-explore .om-story-card > strong {
+  grid-row: 3;
   align-items: start;
   overflow: hidden;
 }
@@ -39,6 +41,9 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.om-fable-explore .om-story-card > .om-feed-card-description {
+  grid-row: 4;
+}
 .om-fable-explore .om-story-credit {
   line-height: var(--motion-leading-body);
   overflow: hidden;
@@ -47,7 +52,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.om-fable-card-placeholder {
+.om-fable-explore .om-fable-card-placeholder {
   cursor: default;
 }
 .om-fable-card-placeholder > :not(.om-scene-tile-art) {
@@ -62,7 +67,10 @@
 .om-fable-unavailable {
   display: grid;
   height: 100%;
-  place-items: center;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  padding-inline: var(--motion-space-4);
   color: var(--motion-muted);
   font-size: var(--motion-text-sm);
 }

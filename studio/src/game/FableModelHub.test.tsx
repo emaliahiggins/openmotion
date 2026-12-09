@@ -133,7 +133,9 @@ describe("FableCollectionSpotlight banner", () => {
     );
     expect(onImpression).toHaveBeenCalledTimes(1);
 
-    const cta = container.querySelector<HTMLButtonElement>(".om-fable-spotlight-cta")!;
+    const cta = container.querySelector<HTMLButtonElement>(
+      ".om-fable-explore button[data-primary]",
+    )!;
     await act(async () => cta.click());
     expect(onOpen).toHaveBeenCalledTimes(1);
   });

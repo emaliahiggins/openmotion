@@ -166,19 +166,23 @@ export function ExploreFableLayout({
         <Button
           type="button"
           variant="primary"
-          className="om-button om-fable-spotlight-cta"
+          className="om-button h-auto shrink-0"
           data-primary
-          disabled={!onOpen && status !== "error"}
-          onClick={status === "error" ? () => window.location.reload() : onOpen}
+          disabled={!onOpen}
+          onClick={onOpen}
         >
-          {t(status === "error" ? "Reload page" : "Explore collection")}
-          <RemixIcon name={status === "error" ? "refresh-line" : "arrow-right-line"} size={16} />
+          <span>{t("Explore collection")}</span>
+          <RemixIcon name="arrow-right-line" size={16} className="shrink-0" />
         </Button>
       </div>
       {[0, 1].map(
         (index) =>
           cards[index] ?? (
-            <article key={index} className="om-story-item">
+            <article
+              key={index}
+              className="om-story-item"
+              aria-hidden={status === "loading" || undefined}
+            >
               <div className="om-scene-tile om-story-card om-fable-card-placeholder">
                 <span className="om-scene-tile-art">
                   {status === "loading" ? (
@@ -186,9 +190,11 @@ export function ExploreFableLayout({
                   ) : (
                     <span
                       className="om-fable-unavailable"
-                      role={index === 0 ? "status" : undefined}
+                      role={index === cards.length ? "status" : undefined}
                     >
-                      {t("Unavailable")}
+                      {status === "error"
+                        ? t("Unavailable") + " · " + t("Reload")
+                        : t("Unavailable")}
                     </span>
                   )}
                 </span>
