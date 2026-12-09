@@ -1300,7 +1300,7 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     assert.equal(failed.properties.model_id, 'flux-pro');
   });
 
-  it('attributes only bridge-marked Electron browser batches to desktop/electron', async () => {
+  it('preserves landing attribution while attributing only bridge-marked Electron batches to desktop/electron', async () => {
     const sent: Array<{ batch: Array<{ properties: Record<string, unknown> }> }> = [];
     const tracker = createCloudTracking('0.0.1-test', {
       OPENMOTION_TRACKING_ENABLED: '1',
@@ -1318,14 +1318,17 @@ describe('cloud tracking allowlist (shared PostHog & Tracert strict filtering)',
     for (const [client, actor] of [['desktop', electron], ['desktop', browser], ['web', electron]] as const) {
       assert.equal(tracker.acceptBrowserBatch({
         client_type: client,
+        attribution: { utm_source: 'desktop_campaign' },
         events: [makePacket('page_view', { page_name: 'explore', view_id: crypto.randomUUID(), embedded: false, has_project: false })],
-      }, actor), 1);
+      }, { ...actor, siteHost: 'apps.open-design.ai' }), 1);
     }
     await tracker.flush({ timeoutMs: 2000 });
     await tracker.shutdown({ timeoutMs: 1000 });
     assert.deepEqual(sent.flatMap(({ batch }) => batch.map(({ properties }) =>
-      [properties.client_type, properties.runtime])), [
-      ['desktop', 'electron'], ['web', 'browser'], ['web', 'browser'],
+      [properties.client_type, properties.runtime, properties.utm_source, properties.site_host])), [
+      ['desktop', 'electron', 'desktop_campaign', 'apps.open-design.ai'],
+      ['web', 'browser', 'desktop_campaign', 'apps.open-design.ai'],
+      ['web', 'browser', 'desktop_campaign', 'apps.open-design.ai'],
     ]);
   });
 
