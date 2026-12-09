@@ -224,7 +224,7 @@ export function CreativeNavigation({ specialty, onChooseStudio, destination, sou
   function externalItem(index: number, inPanel: boolean) {
     const link = EXTERNAL_PRODUCT_LINKS[index - externalStart];
     const href = externalProductHref(link, locale);
-    const title = t('Open {product} in a new tab', { product: link.label });
+    const title = t('Open {value0} in a new tab', { value0: link.label });
     const hintId = `${navId}-ext-${link.id}${inPanel ? '-more' : ''}`;
     const handleActivate = (event: MouseEvent<HTMLAnchorElement>) => {
       if (event.type === 'auxclick' && event.button !== 1) return;

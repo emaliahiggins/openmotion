@@ -342,8 +342,7 @@
     "Use selected ({count})": "使用所选（{count}）",
     "{count} / {max} selected": "已选 {count} / {max}",
     "Select up to {count} images.": "最多可选择 {count} 张图片。",
-    "Already attached": "已添加",
-    "Open {product} in a new tab": "在新标签页打开 {product}"
+    "Already attached": "已添加"
   },
   "ja": {
     "Open Motion Editor": "Motion エディターを開く",
@@ -688,8 +687,7 @@
     "Use selected ({count})": "選択を使用（{count}）",
     "{count} / {max} selected": "{count} / {max} 件選択中",
     "Select up to {count} images.": "最大 {count} 枚の画像を選択できます。",
-    "Already attached": "添付済み",
-    "Open {product} in a new tab": "新しいタブで {product} を開く"
+    "Already attached": "添付済み"
   },
   "ko": {
     "Open Motion Editor": "Motion 편집기 열기",
@@ -1034,8 +1032,7 @@
     "Use selected ({count})": "선택 항목 사용 ({count})",
     "{count} / {max} selected": "{count} / {max}개 선택됨",
     "Select up to {count} images.": "최대 {count}장의 이미지를 선택하세요.",
-    "Already attached": "이미 첨부됨",
-    "Open {product} in a new tab": "새 탭에서 {product} 열기"
+    "Already attached": "이미 첨부됨"
   },
   "de": {
     "Open Motion Editor": "Motion-Editor öffnen",
@@ -1380,8 +1377,7 @@
     "Use selected ({count})": "Auswahl verwenden ({count})",
     "{count} / {max} selected": "{count} / {max} ausgewählt",
     "Select up to {count} images.": "Bis zu {count} Bilder auswählen.",
-    "Already attached": "Bereits angehängt",
-    "Open {product} in a new tab": "{product} in einem neuen Tab öffnen"
+    "Already attached": "Bereits angehängt"
   },
   "fr": {
     "Open Motion Editor": "Ouvrir l’éditeur Motion",
@@ -1726,8 +1722,7 @@
     "Use selected ({count})": "Utiliser la sélection ({count})",
     "{count} / {max} selected": "{count} / {max} sélectionnées",
     "Select up to {count} images.": "Sélectionnez jusqu’à {count} images.",
-    "Already attached": "Déjà jointe",
-    "Open {product} in a new tab": "Ouvrir {product} dans un nouvel onglet"
+    "Already attached": "Déjà jointe"
   },
   "ru": {
     "Open Motion Editor": "Открыть редактор Motion",
@@ -2072,8 +2067,7 @@
     "Use selected ({count})": "Использовать выбранные ({count})",
     "{count} / {max} selected": "Выбрано {count} из {max}",
     "Select up to {count} images.": "Выберите до {count} изображений.",
-    "Already attached": "Уже прикреплено",
-    "Open {product} in a new tab": "Открыть {product} в новой вкладке"
+    "Already attached": "Уже прикреплено"
   },
   "es": {
     "Open Motion Editor": "Abrir el editor de Motion",
@@ -2418,8 +2412,7 @@
     "Use selected ({count})": "Usar selección ({count})",
     "{count} / {max} selected": "{count} / {max} seleccionadas",
     "Select up to {count} images.": "Selecciona hasta {count} imágenes.",
-    "Already attached": "Ya adjuntada",
-    "Open {product} in a new tab": "Abrir {product} en una nueva pestaña"
+    "Already attached": "Ya adjuntada"
   },
   "pt-BR": {
     "Open Motion Editor": "Abrir o editor do Motion",
@@ -2764,8 +2757,7 @@
     "Use selected ({count})": "Usar selecionadas ({count})",
     "{count} / {max} selected": "{count} / {max} selecionadas",
     "Select up to {count} images.": "Selecione até {count} imagens.",
-    "Already attached": "Já anexada",
-    "Open {product} in a new tab": "Abrir {product} em uma nova aba"
+    "Already attached": "Já anexada"
   },
   "it": {
     "Open Motion Editor": "Apri l’editor di Motion",
@@ -3110,8 +3102,7 @@
     "Use selected ({count})": "Usa selezionate ({count})",
     "{count} / {max} selected": "{count} / {max} selezionate",
     "Select up to {count} images.": "Seleziona fino a {count} immagini.",
-    "Already attached": "Già allegata",
-    "Open {product} in a new tab": "Apri {product} in una nuova scheda"
+    "Already attached": "Già allegata"
   },
   "tr": {
     "Open Motion Editor": "Motion düzenleyicisini aç",
@@ -3456,7 +3447,6 @@
     "Use selected ({count})": "Seçilenleri kullan ({count})",
     "{count} / {max} selected": "{count} / {max} seçildi",
     "Select up to {count} images.": "En fazla {count} görsel seçin.",
-    "Already attached": "Zaten eklendi",
-    "Open {product} in a new tab": "{product} ürününü yeni sekmede aç"
+    "Already attached": "Zaten eklendi"
   }
 }
