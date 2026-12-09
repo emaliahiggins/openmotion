@@ -977,6 +977,17 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
     const mismatch = await login(alternate);
     assert.equal((await callback(primary, mismatch)).status, 401);
     assert.deepEqual(exchanges, []);
+    const cancelled = await login(alternate);
+    const cancelResponse = await app.request(`${primary}/auth/callback?error=access_denied&state=${cancelled.state}`, {
+      headers: { Cookie: cancelled.cookie },
+    });
+    assert.equal(cancelResponse.status, 302);
+    assert.equal(new URL(cancelResponse.headers.get('location')!, primary).pathname, '/');
+    const explicitPort = await app.request(`${alternate}/auth/login`, {
+      headers: { Host: 'apps-test.example.test:443' },
+    });
+    assert.equal(explicitPort.status, 302);
+    assert.equal(new URL(explicitPort.headers.get('location')!).searchParams.get('redirect_uri'), `${alternate}/auth/callback`);
     const unknown = await app.request('https://unknown.example.test/auth/login', {
       headers: { 'X-Forwarded-Host': 'apps-test.example.test' },
     });
@@ -1015,6 +1026,10 @@ describe('AUTH_MODE=oidc HS256 ID Token Interop (OpenDesign / Vela Better Auth) 
     assert.throws(() => makeVelaConfig({
       AUTH_ADDITIONAL_PUBLIC_ORIGINS: 'https://apps-test.example.test',
       OIDC_CALLBACK_URL: 'https://apps-test.example.test/auth/callback',
+    }), /AUTH_ADDITIONAL_PUBLIC_ORIGINS/);
+    assert.throws(() => makeVelaConfig({
+      AUTH_ADDITIONAL_PUBLIC_ORIGINS: 'https://apps-test.example.test',
+      GAME_PLAY_PUBLIC_ORIGIN: 'https://play.apps-test.example.test',
     }), /AUTH_ADDITIONAL_PUBLIC_ORIGINS/);
     for (const origin of [
       'http://apps-test.example.test', 'https://*.example.test', 'https://apps-test.example.test/auth',

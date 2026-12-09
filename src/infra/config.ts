@@ -169,7 +169,8 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   if (config.AUTH_ADDITIONAL_PUBLIC_ORIGINS) {
     const primary = new URL(config.APP_PUBLIC_ORIGIN);
-    if (config.AUTH_MODE !== 'oidc' || primary.protocol !== 'https:') {
+    if (config.AUTH_MODE !== 'oidc' || primary.protocol !== 'https:' || primary.username || primary.password ||
+        primary.pathname !== '/' || primary.search || primary.hash) {
       throw new Error('INVALID_CONFIG: AUTH_ADDITIONAL_PUBLIC_ORIGINS requires HTTPS OIDC browser auth.');
     }
     if (config.OIDC_CALLBACK_URL && config.OIDC_CALLBACK_URL !== `${primary.origin}/auth/callback`) {
@@ -195,6 +196,13 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin.hostname) ||
           occupiedHosts.has(origin.hostname)) {
         throw new Error('INVALID_CONFIG: AUTH_ADDITIONAL_PUBLIC_ORIGINS must contain distinct HTTPS host origins, not preview or redirect hosts.');
+      }
+      if (config.GAME_PLAY_PUBLIC_ORIGIN) {
+        try {
+          assertDistinctCookielessPlayOrigin(config.GAME_PLAY_PUBLIC_ORIGIN, origin.origin);
+        } catch {
+          throw new Error('INVALID_CONFIG: AUTH_ADDITIONAL_PUBLIC_ORIGINS must remain distinct from the cookieless game origin.');
+        }
       }
       occupiedHosts.add(origin.hostname);
       additional.push(origin.origin);

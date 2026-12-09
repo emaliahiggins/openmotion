@@ -4,7 +4,7 @@ import { verifyCsrfOrigin } from './session.ts';
 type OriginConfig = Pick<AppConfig, 'APP_PUBLIC_ORIGIN' | 'AUTH_ADDITIONAL_PUBLIC_ORIGINS'>;
 
 export function additionalBrowserOrigins(config: OriginConfig): string[] {
-  return config.AUTH_ADDITIONAL_PUBLIC_ORIGINS?.split(',') ?? [];
+  return config.AUTH_ADDITIONAL_PUBLIC_ORIGINS?.split(',').filter(Boolean) ?? [];
 }
 
 /**
