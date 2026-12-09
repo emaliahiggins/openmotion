@@ -73,19 +73,23 @@ export function mount(
   standalone?: StandaloneMountOptions,
 ): MountHandle & { ready: Promise<void> } {
   let rendered: MountHandle | undefined;
-  let disconnectSession: ReturnType<typeof connectMotionSession> | undefined;
-  let exploreReturn: ReturnType<typeof startExploreReturn> | undefined;
   let unmounting: Promise<void> | undefined;
   const storage = startMotionStorage(ctx.bridge, standalone?.watchStorage);
   const disconnectSwrCache = connectSwrCache(Boolean(standalone));
   const disconnectRuntime = connectHostRuntime(ctx.env, !standalone, ctx.basePath);
+  const session = connectMotionSession(
+    ctx.bridge,
+    Boolean(standalone),
+    ctx.env.features.diskless,
+    true,
+  );
   function unmount() {
     return (unmounting ??= (async () => {
       try {
-        exploreReturn?.release(disconnectSession?.isAnonymous() === true);
+        exploreReturn?.release(session.isAnonymous());
         rendered?.unmount();
       } finally {
-        disconnectSession?.();
+        session();
         disconnectRuntime();
         disconnectSwrCache();
         await storage.unmount();
@@ -103,17 +107,18 @@ export function mount(
     ensureLocaleLoaded(locale).catch(() => {
       // fail-open: The language provider can render English when its dictionary cannot load.
     });
-  if (!standalone) exploreReturn = startExploreReturn(ctx.basePath, locale);
-  const ready = Promise.all([storage.ready, localeReady])
-    .then(async () => {
-      if (unmounting || !storage.isCurrent()) return;
-      disconnectSession = connectMotionSession(
-        ctx.bridge,
-        Boolean(standalone),
-        ctx.env.features.diskless,
-      );
-      if (exploreReturn?.prepare) await exploreReturn.prepare(disconnectSession.verifyAnonymous);
-      if (unmounting || !storage.isCurrent()) return;
+  const exploreReturn = !standalone ? startExploreReturn(ctx.basePath, el, locale) : undefined;
+  const ready = Promise.all([
+    storage.ready,
+    localeReady,
+    exploreReturn?.prepare?.(session.verifyAnonymous),
+  ])
+    .then(() => {
+      if (unmounting || !storage.isCurrent()) {
+        session();
+        return;
+      }
+      session.connect();
       standalone?.beforeRender?.();
       rendered = renderMotion(el, ctx, standalone, exploreReturn);
     })

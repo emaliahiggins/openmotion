@@ -135,7 +135,7 @@ export function TemplatePoster({
   coverUrl?: string;
   brandedFallback?: boolean;
 }) {
-  const { loaded, warm, ref, load, error } = useExplorePoster(template.posterUrl);
+  const { loaded, warm, cacheable, load, error } = useExplorePoster(template.posterUrl);
   const [failed, setFailed] = useState(false);
   const [loadedCover, setLoadedCover] = useState<string>(),
     [failedCover, setFailedCover] = useState<string>();
@@ -159,7 +159,7 @@ export function TemplatePoster({
       )}
       {!usingCover && template.posterUrl && !failed && (
         <img
-          ref={ref}
+          data-explore-poster={cacheable}
           src={template.posterUrl}
           alt=""
           loading={eager || warm ? "eager" : "lazy"}
@@ -169,7 +169,7 @@ export function TemplatePoster({
             error();
             setFailed(true);
           }}
-          style={{ opacity: loaded ? 1 : 0 }}
+          style={{ opacity: loaded ? 1 : 0, transition: warm ? "none" : undefined }}
         />
       )}
       {usingCover && coverUrl && (

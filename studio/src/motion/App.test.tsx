@@ -181,82 +181,138 @@ it("keeps hosted SWR snapshots in mount memory and preserves standalone persiste
   }
 });
 
-it.each(["return", "different-entry", "different-locale", "signed-in", "expired"] as const)(
-  "restores only a recent anonymous Explore history entry (%s)",
-  async (scenario) => {
-    const path = "/motion/explore";
-    history.replaceState({ key: "explore-entry-" + scenario, idx: 0 }, "", path);
-    const originalState = history.state;
-    const container = document.body.appendChild(document.createElement("div"));
-    const host = createFakeHost({ product: "motion", state: { account: { state: "signed-out" } } });
-    const template = {
-      id: "warm-template",
-      title: "Warm template",
-      posterUrl: "/assets/warm-template.webp",
-    };
-    let returning = false;
-    const waiting = Promise.withResolvers<Response>();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (url.includes("/template-catalog")) {
-          return returning ? waiting.promise : Response.json({ items: [template], next: null });
-        }
-        return Response.json({}, { status: 401 });
-      }),
+it.each([
+  "return",
+  "pinned",
+  "pin-miss",
+  "nonhome",
+  "different-entry",
+  "different-locale",
+  "signed-in",
+  "account-race",
+  "expired",
+  "overlap",
+] as const)("restores only a recent anonymous Explore history entry (%s)", async (scenario) => {
+  const path = "/motion/explore";
+  history.replaceState({ key: "explore-entry-" + scenario, idx: 0 }, "", path);
+  const originalState = history.state;
+  const container = document.body.appendChild(document.createElement("div"));
+  const host = createFakeHost({ product: "motion", state: { account: { state: "signed-out" } } });
+  const template = {
+    id: "warm-template",
+    title: "Warm template",
+    posterUrl: "/assets/warm-template.webp",
+  };
+  let returning = false;
+  const waiting = Promise.withResolvers<Response>();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.includes("/template-catalog")) {
+        return returning ? waiting.promise : Response.json({ items: [template], next: null });
+      }
+      return Response.json({}, { status: 401 });
+    }),
+  );
+  let handle: ReturnType<typeof mount> | undefined;
+  let other: ReturnType<typeof mount> | undefined;
+  try {
+    await act(async () => {
+      handle = mount(container, host.context());
+    });
+    expect(container.querySelector(".om-fable-explore")).toBeNull();
+    await finishExplorePosterPaint();
+    expect(container.querySelector(".om-fable-explore")).not.toBeNull();
+    const poster = container.querySelector<HTMLImageElement>(`img[src="${template.posterUrl}"]`)!;
+    expect(poster).not.toBeNull();
+    if (scenario === "pinned") {
+      vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+      vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(100);
+      const decode = vi.spyOn(HTMLImageElement.prototype, "decode");
+      if (scenario === "pin-miss") decode.mockRejectedValue(new Error("Evicted poster"));
+      else decode.mockResolvedValue();
+      vi.spyOn(poster, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 100));
+    }
+    await act(async () => poster.dispatchEvent(new Event("load")));
+    await act(async () => {
+      await new Promise(requestAnimationFrame);
+    });
+    expect(poster.style.opacity).toBe("1");
+    await act(async () => {
+      history.pushState({ key: "settings-entry", idx: 1 }, "", "/settings/general");
+      await handle?.unmount();
+    });
+    expect(container.childElementCount).toBe(0);
+    if (scenario === "expired") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6 * 60_000);
+    if (scenario === "signed-in")
+      host.state.account = { state: "signed-in", user: { id: "other" } };
+    history.replaceState(
+      scenario === "different-entry" ? { key: "new-explore" } : originalState,
+      "",
+      path,
     );
-    let handle: ReturnType<typeof mount> | undefined;
-    try {
-      await act(async () => {
-        handle = mount(container, host.context());
+    returning = true;
+    if (scenario === "overlap") {
+      const delayed = Promise.withResolvers<ReturnType<typeof hostOk<{ state: "signed-out" }>>>();
+      const pendingHost = createFakeHost({
+        product: "motion",
+        handlers: {
+          "session@1": { getAccount: () => delayed.promise },
+        },
       });
-      expect(container.querySelector(".om-fable-explore")).toBeNull();
-      await finishExplorePosterPaint();
-      expect(container.querySelector(".om-fable-explore")).not.toBeNull();
-      const poster = container.querySelector<HTMLImageElement>(`img[src="${template.posterUrl}"]`)!;
-      expect(poster).not.toBeNull();
-      await act(async () => poster.dispatchEvent(new Event("load")));
-      expect(poster.style.opacity).toBe("1");
       await act(async () => {
-        history.pushState({ key: "settings-entry", idx: 1 }, "", "/settings/general");
-        await handle?.unmount();
+        handle = mount(container, pendingHost.context());
       });
       expect(container.childElementCount).toBe(0);
-      if (scenario === "expired") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6 * 60_000);
-      if (scenario === "signed-in")
-        host.state.account = { state: "signed-in", user: { id: "other" } };
-      history.replaceState(
-        scenario === "different-entry" ? { key: "new-explore" } : originalState,
-        "",
-        path,
-      );
-      returning = true;
-      await act(async () => {
-        handle = mount(container, {
-          ...host.context(),
-          locale: scenario === "different-locale" ? "de" : "en",
+      history.replaceState({ key: "other-entry" }, "", "/motion/mcp-setup/claude");
+      const next = document.body.appendChild(document.createElement("div"));
+      try {
+        await act(async () => {
+          other = mount(next, host.context());
+          await other.ready;
         });
-        await handle.ready;
-      });
-      const cached = scenario === "return";
-      expect(Boolean(container.querySelector(".om-fable-explore"))).toBe(cached);
-      expect(Boolean(container.querySelector(`img[src="${template.posterUrl}"]`))).toBe(cached);
-      if (cached) {
-        const restored = container.querySelector<HTMLImageElement>(
-          `img[src="${template.posterUrl}"]`,
-        )!;
-        expect(restored.loading).toBe("eager");
-        expect(restored.style.opacity).toBe("0");
-        await act(async () => restored.dispatchEvent(new Event("load")));
-        expect(restored.style.opacity).toBe("1");
+        expect(next.querySelector(".om-mcp-entitlement-cta")).not.toBeNull();
+        await act(async () => {
+          delayed.resolve(hostOk({ state: "signed-out" }));
+          await handle?.ready;
+        });
+        expect(next.querySelector(".om-mcp-entitlement-cta")).not.toBeNull();
+        expect(container.childElementCount).toBe(0);
+      } finally {
+        delayed.resolve(hostOk({ state: "signed-out" }));
+        await act(async () => other?.unmount());
+        next.remove();
       }
-    } finally {
-      await act(async () => handle?.unmount());
-      waiting.resolve(Response.json({ items: [], next: null }));
-      container.remove();
+      return;
     }
-  },
-);
+    await act(async () => {
+      handle = mount(container, {
+        ...host.context(),
+        locale: scenario === "different-locale" ? "de" : "en",
+      });
+      await handle.ready;
+      if (scenario === "account-race")
+        host.emit("session@1", "accountChanged", { state: "signed-in", user: { id: "other" } });
+    });
+    const cached = ["return", "pinned", "pin-miss", "nonhome"].includes(scenario);
+    expect(Boolean(container.querySelector(".om-fable-explore"))).toBe(cached);
+    expect(Boolean(container.querySelector(`img[src="${template.posterUrl}"]`))).toBe(cached);
+    if (cached) {
+      const restored = container.querySelector<HTMLImageElement>(
+        `img[src="${template.posterUrl}"]`,
+      )!;
+      expect(restored.loading).toBe("eager");
+      expect(restored.style.opacity).toBe(scenario === "pinned" ? "1" : "0");
+      if (scenario === "pinned") expect(restored.style.transition).toBe("none");
+      await act(async () => restored.dispatchEvent(new Event("load")));
+      expect(restored.style.opacity).toBe("1");
+    }
+  } finally {
+    await act(async () => handle?.unmount());
+    waiting.resolve(Response.json({ items: [], next: null }));
+    container.remove();
+  }
+});
 
 it("leaves standalone SWR data intact when a hosted request fails after unmount", async () => {
   history.replaceState(null, "", "/motion");

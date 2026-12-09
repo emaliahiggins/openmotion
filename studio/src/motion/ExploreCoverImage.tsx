@@ -15,16 +15,20 @@ export function ExploreCoverImage({
   elementTiming?: string;
   onSettled?: () => void;
 }) {
-  const { loaded, warm, ref, load, error } = useExplorePoster(src);
+  const { loaded, warm, cacheable, load, error } = useExplorePoster(src);
   return (
     <>
       {!loaded && <CoverPlaceholder fill />}
       {src && (
         <img
           {...(elementTiming && { elementtiming: elementTiming })}
-          ref={ref}
+          data-explore-poster={cacheable}
           src={src}
-          style={{ objectPosition: position, opacity: loaded ? undefined : 0 }}
+          style={{
+            objectPosition: position,
+            opacity: loaded ? undefined : 0,
+            transition: warm ? "none" : undefined,
+          }}
           loading={eager || warm ? "eager" : "lazy"}
           fetchPriority={eager ? "high" : undefined}
           decoding={eager || warm ? "sync" : "async"}

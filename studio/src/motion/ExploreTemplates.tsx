@@ -67,6 +67,7 @@ export function useExploreTemplates(
       .then((page) => {
         if (!Array.isArray(page.items)) throw new Error("Invalid template page");
         if (controller.signal.aborted) return;
+        if (offset === 0 && isColdTemplatePage(page) && firstPages?.has(cacheKey)) return;
         if (offset === 0 && !isColdTemplatePage(page)) firstPages?.set(cacheKey, page);
         setPages((existing) => {
           const previous = offset === 0 ? [] : existing;
@@ -80,7 +81,8 @@ export function useExploreTemplates(
         });
       })
       .catch(() => {
-        if (!controller.signal.aborted && !firstPages?.has(cacheKey)) setError(true);
+        if (!controller.signal.aborted && (offset > 0 || !firstPages?.has(cacheKey)))
+          setError(true);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);

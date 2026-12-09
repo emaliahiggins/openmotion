@@ -48,7 +48,7 @@ function createSessionBinding(
   };
   const unsubscribe = sdk.session.on("accountChanged", (account) => {
     revision++;
-    invalidateGatewayCache();
+    if (isCurrentCache()) invalidateGatewayCache();
     publish(account);
   });
 
@@ -75,6 +75,7 @@ function createSessionBinding(
       return pending;
     },
     dispose() {
+      if (disposed) return;
       disposed = true;
       listeners.clear();
       unsubscribe();
@@ -92,18 +93,24 @@ export function connectMotionSession(
   bridge: MountContext["bridge"],
   standalone: boolean,
   diskless?: boolean,
+  deferred = false,
 ) {
   const binding = createSessionBinding(bridge, standalone, diskless);
-  bindings.add(binding);
-  notify();
+  const connect = () => {
+    bindings.add(binding);
+    notify();
+  };
+  if (!deferred) connect();
   return Object.assign(
     () => {
-      bindings.delete(binding);
       binding.dispose();
-      invalidateGatewayCache();
-      notify();
+      if (bindings.delete(binding)) {
+        invalidateGatewayCache();
+        notify();
+      }
     },
     {
+      connect,
       async verifyAnonymous() {
         await binding.load();
         return binding.snapshot().account?.state === "signed-out";
