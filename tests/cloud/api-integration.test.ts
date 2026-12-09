@@ -1,3 +1,4 @@
+import { assertContractResponse } from './openapi-assertions.ts';
 import { applyProjectEdit } from '../../packages/edit-core/commands.ts';
 import { TEXT_PATCH_BASE_HEADER } from '../../shared/text-patch.ts';
 import assert from 'node:assert/strict';
@@ -1413,6 +1414,7 @@ describe('Cloud API Entrypoint — Health Probes', () => {
 
     const readyRes = await app.request('/api/health/ready');
     assert.equal(readyRes.status, 200);
+    await assertContractResponse('GET', '/api/health/ready', readyRes);
     const ready = (await readyRes.json()) as {
       ok: boolean;
       status: string;
@@ -1436,6 +1438,7 @@ describe('Cloud API Entrypoint — Health Probes', () => {
     redisOk = false;
     const degradedRes = await app.request('/api/health/ready');
     assert.equal(degradedRes.status, 503);
+    await assertContractResponse('GET', '/api/health/ready', degradedRes);
     const degraded = (await degradedRes.json()) as {
       ok: boolean;
       status: string;
@@ -3115,6 +3118,13 @@ describe('Cloud API Entrypoint — Studio UI Wiring Parity (/preview/open, Works
       body: JSON.stringify({ title: 'Renamed Studio Film' }),
     });
     assert.equal(renameProjRes.status, 200);
+    await assertContractResponse('PATCH', '/motion-api/projects/{id}', renameProjRes);
+    const catalogRes = await app.request('/motion-api/projects');
+    await assertContractResponse('GET', '/motion-api/projects', catalogRes);
+    const catalogEtag = catalogRes.headers.get('etag')!;
+    const cached = await app.request('/motion-api/projects', { headers: { 'If-None-Match': catalogEtag } });
+    assert.equal(cached.status, 304);
+    await assertContractResponse('GET', '/motion-api/projects', cached);
     const renameProjBody = (await renameProjRes.json()) as {
       projectId: string;
       title: string;
