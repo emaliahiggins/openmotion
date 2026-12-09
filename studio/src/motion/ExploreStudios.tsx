@@ -5,15 +5,7 @@ import { TemplateIndustryMenu } from "./TemplateIndustryMenu";
 import { SkillSubmissionLink } from "./SkillSubmissionLink";
 import { templateContributionUrl } from "./templateContribution";
 import { MotionIcon } from "./icons";
-import {
-  lazy,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { lazy, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   exploreCommunities,
   findMediaStudio,
@@ -27,6 +19,7 @@ import type { ExploreFilters, TemplateCollection } from "./navigation/workspaceP
 import { languages, useI18n, type Locale } from "@/shell/i18n";
 import { Select } from "../components/ui/Select";
 import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
+import { ExplorePosterContext, useExploreReturn } from "./exploreReturn";
 import { ExploreCoverImage } from "./ExploreCoverImage";
 import { RemixIcon } from "../icons/RemixIcons";
 import { discord, feishu } from "./runtime/CommunityLink";
@@ -1410,19 +1403,21 @@ export function ExploreStudios(props: ExploreProps) {
   const { t, locale } = useI18n();
   const { openLibrary, openSkills } = useWorkspaceChrome();
   const root = useRef<HTMLElement>(null);
-  const [firstPages] = useState(() => new Map<string, TemplatePage>());
-  const [feedOpened, setFeedOpened] = useState(false);
-  const onFirstPosterPaint = useCallback(() => setFeedOpened(true), []);
   const { showHero, expire } = campaign.useExploreCampaign(props.filters, props.campaign);
   const community = exploreCommunities.find((item) => item.id === props.filters.community);
   const isExploreHome = !community && !props.filters.medium;
   const showBlackFridayHero = isExploreHome && showHero;
   const skipPosterGate = !isExploreHome || showBlackFridayHero;
+  const { firstPages, posters, feedOpened, setFeedOpened, onFirstPosterPaint } = useExploreReturn(
+    props.active,
+    locale,
+    skipPosterGate,
+  );
   useEffect(() => {
     if (props.active && skipPosterGate) setFeedOpened(true);
-  }, [props.active, skipPosterGate]);
+  }, [props.active, skipPosterGate, setFeedOpened]);
   const secondaryReady = skipPosterGate || feedOpened;
-  return (
+  const content = (
     <main
       ref={root}
       className="om-explore"
@@ -1491,5 +1486,10 @@ export function ExploreStudios(props: ExploreProps) {
       </div>
       {secondaryReady && <CapabilityIndex {...props} />}
     </main>
+  );
+  return (
+    <ExplorePosterContext.Provider value={props.active && !skipPosterGate ? posters : undefined}>
+      {content}
+    </ExplorePosterContext.Provider>
   );
 }

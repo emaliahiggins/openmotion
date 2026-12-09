@@ -48,7 +48,7 @@ function createSessionBinding(
   };
   const unsubscribe = sdk.session.on("accountChanged", (account) => {
     revision++;
-    invalidateGatewayCache();
+    if (isCurrentCache()) invalidateGatewayCache();
     publish(account);
   });
 
@@ -64,7 +64,7 @@ function createSessionBinding(
       };
     },
     load() {
-      if (snapshot.account || pending) return;
+      if (snapshot.account || pending) return pending;
       const requested = revision;
       pending = sdk.session.getAccount().then((result) => {
         pending = undefined;
@@ -72,8 +72,10 @@ function createSessionBinding(
         if (result.ok) publish(result.data);
         else publish(null, true);
       });
+      return pending;
     },
     dispose() {
+      if (disposed) return;
       disposed = true;
       listeners.clear();
       unsubscribe();
@@ -91,16 +93,31 @@ export function connectMotionSession(
   bridge: MountContext["bridge"],
   standalone: boolean,
   diskless?: boolean,
+  deferred = false,
 ) {
   const binding = createSessionBinding(bridge, standalone, diskless);
-  bindings.add(binding);
-  notify();
-  return () => {
-    bindings.delete(binding);
-    binding.dispose();
-    invalidateGatewayCache();
+  const connect = () => {
+    bindings.add(binding);
     notify();
   };
+  if (!deferred) connect();
+  return Object.assign(
+    () => {
+      binding.dispose();
+      if (bindings.delete(binding)) {
+        invalidateGatewayCache();
+        notify();
+      }
+    },
+    {
+      connect,
+      async verifyAnonymous() {
+        await binding.load();
+        return binding.snapshot().account?.state === "signed-out";
+      },
+      isAnonymous: () => binding.snapshot().account?.state === "signed-out",
+    },
+  );
 }
 
 function currentBinding() {
