@@ -1,4 +1,5 @@
-import { MAX_ASSET_BYTES } from '../../shared/asset-limits.ts';
+import { MAX_ASSET_BYTES, MAX_FONT_LICENSE_BYTES } from '../../shared/asset-limits.ts';
+import { STABLE_REQUEST_ID_REGEX } from '../../shared/project-validation.ts';
 import { AUDIO_KINDS } from '../../shared/audio-kind.ts';
 import { motionHttpPaths as paths } from './paths.ts';
 import {
@@ -14,7 +15,7 @@ const byteCount = int({ minimum: 1, maximum: MAX_ASSET_BYTES });
 const coercedBytes = { anyOf: [byteCount, str({ description: 'A string whose Number conversion is a safe positive integer within the byte limit.' })] };
 const filename = str({ minLength: 1, maxLength: 256 });
 const mimeType = str({ pattern: '^[a-zA-Z0-9][a-zA-Z0-9.+-]*/[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,100}$' });
-const requestId = str({ pattern: '^[\\w-]{1,100}$' });
+const requestId = str({ pattern: STABLE_REQUEST_ID_REGEX.source });
 
 const version = obj({
   id: uuid, createdAt: integer, source, filename: string, mimeType: string, bytes: integer,
@@ -35,7 +36,7 @@ const ticketInputs = {
     expectedModality: modality, expectedSha256: sha256, allowInstantCommit: boolean,
     multipart: boolean, partSize: { anyOf: [number, string] },
     targetProjectId: uuid, targetAssetId: uuid, targetPath: string, requestId,
-    licenseFilename: filename, licenseBytes: { anyOf: [int({ minimum: 1, maximum: 131072 }), string] },
+    licenseFilename: filename, licenseBytes: { anyOf: [int({ minimum: 1, maximum: MAX_FONT_LICENSE_BYTES }), string] },
   }),
   anyOf: [
     { type: 'object', required: ['sizeBytes'], properties: { sizeBytes: coercedBytes } },

@@ -15,7 +15,8 @@ import { FREE_GAME_ASSET_ALL_PROVIDERS, GAME_ASSET_SEARCH_CURSOR_MAX_LENGTH, GAM
 import { providerSetupEntries } from './workspace-url.ts';
 import { canvasPresets } from './composition-canvas.ts';
 import { CLOUD_RESUME_LIMITATION } from './gateway.ts';
-import { MAX_ASSET_BYTES } from './asset-limits.ts';
+import { MAX_ASSET_BYTES, MAX_FONT_LICENSE_BYTES } from './asset-limits.ts';
+export { MAX_FONT_LICENSE_BYTES } from './asset-limits.ts';
 
 // ---------------------------------------------------------------------------
 // Cloud 3-Way `openmotion_import_assets` Contract Types
@@ -90,8 +91,6 @@ export interface ImportAssetsCloudInput {
   requestId: string;
   items: CloudImportAssetItem[];
 }
-
-export const MAX_FONT_LICENSE_BYTES = 131_072;
 
 // ---------------------------------------------------------------------------
 // Phase-1 Tool Schema Definitions (22 Registered `openmotion_*` Domain Tools)

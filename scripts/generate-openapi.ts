@@ -8,9 +8,9 @@ if (process.argv.length === 2) {
   writeFileSync(destination, expected);
 } else if (process.argv.length === 3 && process.argv[2] === '--check') {
   if (readFileSync(destination, 'utf8') !== expected) {
-    console.error('OpenAPI snapshot is stale. Run pnpm openapi:generate and commit the result.');
+    console.error('OpenAPI snapshot is stale. Run npm run openapi:generate and commit the result.');
     process.exitCode = 1;
   }
 } else {
-  throw new Error('Usage: pnpm openapi:generate [--check]');
+  throw new Error('Usage: npm run openapi:generate [-- --check]');
 }

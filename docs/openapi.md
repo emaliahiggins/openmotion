@@ -121,15 +121,16 @@ Known behavior to retain in the description, not fix in this change:
 ## Generate and verify
 
 Use the Node version pinned in [CI](../.github/workflows/ci.yml) and the existing
-npm lockfile. Install dependencies with `npm ci` when needed; pnpm runs the
-script without replacing the lockfile.
+npm lockfile. Install dependencies with `npm ci` when needed. Use npm for
+repository tasks; `pnpm run openapi:generate` and `pnpm run openapi:check` are
+equivalent script runners if pnpm is already available, not dependency installation commands.
 
 ```sh
-pnpm openapi:generate
+npm run openapi:generate
 sha256sum openapi/motion.openapi.json
-pnpm openapi:generate
+npm run openapi:generate
 sha256sum openapi/motion.openapi.json
-pnpm openapi:check
+npm run openapi:check
 ```
 
 On macOS use `shasum -a 256`. Generation is offline, has no service startup,
