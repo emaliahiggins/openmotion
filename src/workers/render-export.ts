@@ -1296,22 +1296,35 @@ export async function processExportRenderJob(
 
       const failNow = new Date();
       if (isolated) {
-        const state = isCancelled ? 'cancelled' : 'failed';
-        const rows = await deps.db.update(jobs).set(asUpdate(jobs, {
-          state, stage: state, terminalAt: failNow, updatedAt: failNow,
-          ...(!isCancelled ? {
-            failureStage, errorCode: failureCode, errorMessage: 'Isolated fixture render failed',
-          } : {}),
-        })).where(and(
-          eq(jobs.id, jobId), eq(jobs.workspaceId, workspaceId), eq(jobs.claimToken, claimToken),
-          isCancelled ? or(eq(jobs.state, 'running'), eq(jobs.state, 'cancelling')) : eq(jobs.state, 'running'),
-        )).returning({ id: jobs.id }).catch(() => []);
+        // The cancellation transaction may win the race with lease loss before its
+        // Redis callback arrives. Keep both writes claim-fenced: a failure can win
+        // only while running, then finalize a persisted cancellation if it won first.
+        const terminalUpdate = (cancelled: boolean, onlyCancelling = false) =>
+          deps.db.update(jobs).set(asUpdate(jobs, {
+            state: cancelled ? 'cancelled' : 'failed',
+            stage: cancelled ? 'cancelled' : 'failed',
+            terminalAt: failNow, updatedAt: failNow,
+            ...(!cancelled ? {
+              failureStage, errorCode: failureCode, errorMessage: 'Isolated fixture render failed',
+            } : {}),
+          })).where(and(
+            eq(jobs.id, jobId), eq(jobs.workspaceId, workspaceId), eq(jobs.claimToken, claimToken),
+            onlyCancelling ? eq(jobs.state, 'cancelling') :
+              cancelled ? or(eq(jobs.state, 'running'), eq(jobs.state, 'cancelling')) : eq(jobs.state, 'running'),
+          )).returning({ id: jobs.id }).catch(() => []);
+        let cancelled = isCancelled;
+        let rows = await terminalUpdate(cancelled);
+        if (!cancelled && rows.length === 0) {
+          cancelled = true;
+          rows = await terminalUpdate(true, true);
+        }
         if (rows.length) {
-          await publishProgress(state, state, 0, isCancelled ? {} : { errorCode: failureCode });
+          const state = cancelled ? 'cancelled' : 'failed';
+          await publishProgress(state, state, 0, cancelled ? {} : { errorCode: failureCode });
           await emitExportTerminalTelemetry({
             jobState: state, terminalAt: failNow, durationMs: Math.max(0, Date.now() - startedMs),
-            technicalCheck: failureStage === 'verification' ? 'failed' : 'unknown',
-            ...(!isCancelled ? { failureStage, errorCode: failureCode } : {}),
+            technicalCheck: !cancelled && failureStage === 'verification' ? 'failed' : 'unknown',
+            ...(!cancelled ? { failureStage, errorCode: failureCode } : {}),
           });
         }
         throw error;

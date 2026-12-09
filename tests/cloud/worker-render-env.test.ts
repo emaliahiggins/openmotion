@@ -1823,3 +1823,56 @@ it('isolated export and thumbnail invoke separate runner/verifier operations, no
     await rm(tmpBase, { recursive: true, force: true });
   }
 });
+
+it('isolated lease loss finalizes a persisted cancellation that wins the terminal update race', async () => {
+  const { computeProjectRevision } = await import('../../shared/project-validation.ts');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'om-isolated-lease-cancel-'));
+  try {
+    const html = '<html><body><div data-composition-id="main">Fixture</div></body></html>';
+    const digest = sha256(html);
+    const revision = computeProjectRevision([{ path: 'index.html', size: html.length, hash: digest }]);
+    const snapshot = [{ path: 'index.html', blobScope: 'workspace', sha256: digest, sizeBytes: html.length, mimeType: 'text/html' }];
+    for (const persistCancel of [true, false]) {
+      const storage = new MemoryStorage();
+      const eventBus = new MemoryEventBus();
+      const lease = new AbortController();
+      const terminalAttempts: string[] = [];
+      let state = 'queued';
+      await storage.putObject(workspaceBlobKey(WID_A, digest), html, 'text/html');
+      const db = createFakeRenderDb(snapshot, values => {
+        if (values.state === 'failed' || values.state === 'cancelled') {
+          terminalAttempts.push(String(values.state));
+          // Simulate the guarded SQL update observing the concurrent persisted state.
+          if (values.state === 'failed' && state !== 'running') return [];
+          state = String(values.state);
+        } else if (values.state === 'running') state = 'running';
+        return [{ id: JID_OK, deadlineAt: new Date(Date.now() + 120_000) }];
+      });
+      await assert.rejects(processExportRenderJob({
+        db, storage, eventBus, logger: SILENT_LOGGER, workerId: 'fixture-lease-test', tmpBaseDir: root,
+        executionSignal: lease.signal,
+        executionAdapter: {
+          async readiness() { return { ffmpeg: true, ffprobe: true, chromium: true }; },
+          async execute() {
+            if (persistCancel) state = 'cancelling';
+            lease.abort(new Error('RENDER_LEASE_LOST'));
+            throw new Error('RENDER_LEASE_LOST');
+          },
+        },
+      }, {
+        jobId: JID_OK, workspaceId: WID_A, projectId: PID_A, versionId: VID_A, revision,
+        outputName: 'fixture.mp4', format: 'mp4', phase1: true,
+      }), /RENDER_LEASE_LOST/);
+      assert.equal(state, persistCancel ? 'cancelled' : 'failed');
+      assert.deepEqual(terminalAttempts, persistCancel ? ['failed', 'cancelled'] : ['failed']);
+      const terminal = eventBus.published.filter(e => e.channel === jobChannel(JID_OK))
+        .map(e => e.payload as { state?: string; errorCode?: string })
+        .filter(e => e.state === 'cancelled' || e.state === 'failed');
+      assert.equal(terminal.length, 1);
+      assert.equal(terminal[0]?.state, state);
+      assert.equal(terminal[0]?.errorCode, persistCancel ? undefined : 'EXPORT_WORKER_INTERRUPTED');
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
