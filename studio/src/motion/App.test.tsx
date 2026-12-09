@@ -35,7 +35,7 @@ import { motionLocalStorage, usesShellStorage } from "./storage";
 import { readSwrCache, setSwrCacheEnabledForTests, writeSwrCache } from "./swrCache";
 import { HOME_DRAFT_STORAGE_KEY } from "./storageKeys";
 import { motionApi } from "./useWorkspace";
-import { finishExplorePosterPaint } from "./workspacePageTestHelpers";
+import { finishExplorePosterPaint, traverse } from "./workspacePageTestHelpers";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -195,7 +195,9 @@ it.each([
 ] as const)("restores only a recent anonymous Explore history entry (%s)", async (scenario) => {
   const path = "/motion/explore";
   history.replaceState({ key: "explore-entry-" + scenario, idx: 0 }, "", path);
-  const originalState = history.state;
+  if (scenario === "nonhome")
+    history.pushState({ key: "community-entry", idx: 1 }, "", path + "/3d-motion");
+  let originalState = history.state;
   const container = document.body.appendChild(document.createElement("div"));
   const host = createFakeHost({ product: "motion", state: { account: { state: "signed-out" } } });
   const template = {
@@ -221,11 +223,18 @@ it.each([
       handle = mount(container, host.context());
     });
     expect(container.querySelector(".om-fable-explore")).toBeNull();
+    if (scenario === "nonhome") {
+      expect(location.pathname).toBe(path + "/3d-motion");
+      await traverse(-1);
+      expect(location.pathname).toBe(path);
+      originalState = history.state;
+    }
     await finishExplorePosterPaint();
     expect(container.querySelector(".om-fable-explore")).not.toBeNull();
     const poster = container.querySelector<HTMLImageElement>(`img[src="${template.posterUrl}"]`)!;
     expect(poster).not.toBeNull();
-    if (scenario === "pinned") {
+    expect(poster.hasAttribute("data-explore-poster")).toBe(true);
+    if (scenario === "pinned" || scenario === "pin-miss") {
       vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
       vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(100);
       const decode = vi.spyOn(HTMLImageElement.prototype, "decode");
@@ -243,6 +252,8 @@ it.each([
       await handle?.unmount();
     });
     expect(container.childElementCount).toBe(0);
+    if (scenario === "pinned" || scenario === "pin-miss")
+      expect(HTMLImageElement.prototype.decode).toHaveBeenCalled();
     if (scenario === "expired") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6 * 60_000);
     if (scenario === "signed-in")
       host.state.account = { state: "signed-in", user: { id: "other" } };
@@ -303,7 +314,7 @@ it.each([
       )!;
       expect(restored.loading).toBe("eager");
       expect(restored.style.opacity).toBe(scenario === "pinned" ? "1" : "0");
-      if (scenario === "pinned") expect(restored.style.transition).toBe("none");
+      expect(restored.style.transition).toBe(scenario === "pinned" ? "none" : "");
       await act(async () => restored.dispatchEvent(new Event("load")));
       expect(restored.style.opacity).toBe("1");
     }

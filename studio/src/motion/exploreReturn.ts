@@ -34,8 +34,8 @@ function visiblePosters(root: HTMLElement) {
     if (!src || !img.complete || !img.naturalWidth || urls.includes(src)) continue;
     const box = img.getBoundingClientRect();
     if (
-      !box.width ||
-      !box.height ||
+      !(box.width && box.height) ||
+      getComputedStyle(img).visibility === "hidden" ||
       box.bottom <= 0 ||
       box.top >= innerHeight ||
       box.right <= 0 ||
@@ -89,7 +89,7 @@ export function startExploreReturn(basePath: string, root: HTMLElement, locale?:
   let current: SavedExplore | undefined;
   let blocked = false;
   const key = locale && entryKey(basePath, locale);
-  const candidate =
+  let candidate =
     previous && previous.key === key && previous.expiresAt > Date.now() ? previous : undefined;
   return {
     prepare: candidate
@@ -102,7 +102,8 @@ export function startExploreReturn(basePath: string, root: HTMLElement, locale?:
             }),
           ]).catch(() => false); // fail-open: An unverified account must use the normal cold path.
           clearTimeout(timeout);
-          if (anonymous) restored = candidate.snapshot;
+          restored = anonymous ? candidate?.snapshot : undefined;
+          candidate = undefined;
         }
       : undefined,
     initial(locale: string) {
@@ -191,7 +192,7 @@ export function useExplorePoster(src?: string) {
   return {
     loaded,
     warm: Boolean(pin),
-    cacheable: pins && loaded ? "" : undefined,
+    cacheable: pins ? "" : undefined,
     load: () => setLoadedSrc(src),
     error() {
       if (src) pins?.delete(src);
