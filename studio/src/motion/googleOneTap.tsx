@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   isOneTapHttpStatus,
   isOneTapUpstreamFailureReason,
+  ONE_TAP_CHALLENGE_TTL_SEC,
   type OneTapRequestFailureReason,
 } from '../../../shared/one-tap-diagnostics';
 import { normalizeDesktopHandoffPlanTier } from '../../../shared/desktop-auth-handoff';
@@ -18,6 +19,9 @@ export const GOOGLE_GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client' as
 export const GOOGLE_GIS_LOAD_TIMEOUT_MS = 5000;
 export const MOTION_ONETAP_DELAY_MS = 2000;
 export const ONETAP_EXCHANGE_TIMEOUT_MS = 15_000;
+// FedCM can suppress a prompt without reporting a terminal moment. At most one
+// automatic renewal per run bounds background requests/cookies without user interaction.
+const MAX_AUTOMATIC_CHALLENGE_RENEWALS = 1;
 export const ONETAP_SUPPRESSED_ONCE_KEY = 'od_onetap_suppressed_once' as const;
 export const ONETAP_SUPPRESS_QUERY_PARAM = 'od_onetap_suppress' as const;
 export const ONETAP_SYNC_STORAGE_KEY = 'om_onetap_logout_sync' as const;
@@ -167,7 +171,7 @@ type RequestDiagnostics = {
 };
 type OneTapRequestResult<T> =
   | { ok: true; data: T; diagnostics: RequestDiagnostics; serverDateMs: number }
-  | { ok: false; data?: OneTapFailure; errorCode: RegisteredLoginErrorCode; diagnostics: RequestDiagnostics };
+  | { ok: false; data?: OneTapFailure; errorCode?: RegisteredLoginErrorCode; diagnostics: RequestDiagnostics };
 
 function validChallenge(data: Partial<OneTapChallenge>): data is OneTapChallenge {
   return typeof data.challengeId === 'string' && Boolean(data.challengeId.trim()) &&
@@ -182,9 +186,12 @@ function isErrorNamed(error: unknown, name: string): boolean {
 
 function challengeRemainingMs(expiresAt: string, serverDateMs: number, elapsedMs: number): number {
   const serverExpiry = Date.parse(expiresAt);
-  return Number.isFinite(serverDateMs)
+  const remaining = Number.isFinite(serverDateMs)
     ? serverExpiry - serverDateMs - elapsedMs - 1000
     : serverExpiry - Date.now();
+  // Leave an exchange budget before AMR expiry, and never schedule beyond the
+  // contract's maximum lifetime even if the clocks or upstream expiry are wrong.
+  return Math.min(ONE_TAP_CHALLENGE_TTL_SEC * 1000, remaining) - ONETAP_EXCHANGE_TIMEOUT_MS;
 }
 
 async function requestOneTapJson<T>(
@@ -201,16 +208,17 @@ async function requestOneTapJson<T>(
   let httpStatus: number | undefined;
   const diagnostics = (failureReason?: OneTapRequestFailureReason, data?: OneTapFailure): RequestDiagnostics => ({
     stage,
-    elapsed_ms: Math.min(86_400_000, Math.round(performance.now() - startedAt)),
+    elapsed_ms: Math.max(0, Math.min(86_400_000, Math.round(performance.now() - startedAt))),
     ...(isOneTapHttpStatus(httpStatus) ? { http_status: httpStatus } : {}),
     ...(isOneTapHttpStatus(data?.upstreamStatus) ? { upstream_status: data.upstreamStatus } : {}),
     ...(failureReason ? { failure_reason: failureReason } : {}),
   });
-  const fail = (reason: OneTapRequestFailureReason, code: RegisteredLoginErrorCode, data?: OneTapFailure): OneTapRequestResult<T> => {
+  const fail = (reason: OneTapRequestFailureReason, code?: RegisteredLoginErrorCode, data?: OneTapFailure): OneTapRequestResult<T> => {
     const details = diagnostics(reason, data);
     void trackMotion('onetap_request_result', {
       surface: 'motion_web', attempt_id: attemptId, ...details,
-      outcome: reason === 'cancelled' ? 'cancelled' : 'failure', error_code: code,
+      outcome: reason === 'cancelled' ? 'cancelled' : 'failure',
+      ...(code ? { error_code: code } : {}),
     });
     return { ok: false, data, errorCode: code, diagnostics: details };
   };
@@ -233,7 +241,8 @@ async function requestOneTapJson<T>(
     if (!response.ok) {
       return fail(
         isOneTapUpstreamFailureReason(data?.reason) ? data.reason : 'http_error',
-        normalizeLoginErrorCode(data?.code ?? (stage === 'challenge' ? 'AUTH_UNAVAILABLE' : 'UNKNOWN')),
+        normalizeLoginErrorCode(data?.code ?? (stage === 'challenge'
+          ? (response.status === 404 ? 'ONE_TAP_UNAVAILABLE' : 'AUTH_UNAVAILABLE') : 'UNKNOWN')),
         data ?? undefined,
       );
     }
@@ -255,7 +264,7 @@ async function requestOneTapJson<T>(
       return fail('browser_timeout', 'NETWORK_TIMEOUT');
     }
     if (parentSignal.aborted || isErrorNamed(error, 'AbortError')) {
-      return fail('cancelled', 'AUTH_UNAVAILABLE');
+      return fail('cancelled');
     }
     return fail('network_error', 'AUTH_UNAVAILABLE');
   }
@@ -925,12 +934,14 @@ export function useMotionGoogleOneTap({
         timerId = null;
       }
       if (resumeOnVisible) document.removeEventListener('visibilitychange', resumeOnVisible);
+      resumeOnVisible = undefined;
       abortController.abort();
     };
     activeCancelHooks.add(cancelRun);
 
     const isRunStale = () => disposed || generationAtStart !== oneTapGeneration;
     let attemptGeneration = 0;
+    let automaticRenewals = 0;
     // Business pages prompt no earlier than `delayMs` after the page was entered (an explicit retry prompts at
     // once). The challenge and then the GIS script are fetched right away, so their round trips overlap that wait
     // instead of following it.
@@ -951,7 +962,7 @@ export function useMotionGoogleOneTap({
           surface: 'motion_web',
           attempt_id: attemptId,
           outcome: result.diagnostics.failure_reason === 'cancelled' ? 'challenge_cancelled' : 'challenge_failed',
-          reason: result.errorCode,
+          reason: result.diagnostics.failure_reason === 'cancelled' ? 'cancelled' : result.errorCode ?? 'UNKNOWN',
           ...result.diagnostics,
         });
         return;
@@ -1026,6 +1037,8 @@ export function useMotionGoogleOneTap({
         });
         try { gis.cancel?.(); } catch { /* Best-effort dismissal. */ }
         removeOneTapAnchor();
+        if (automaticRenewals >= MAX_AUTOMATIC_CHALLENGE_RENEWALS) return;
+        automaticRenewals += 1;
         if (document.visibilityState === 'hidden') {
           resumeOnVisible = () => {
             if (document.visibilityState !== 'visible') return;
@@ -1105,8 +1118,9 @@ export function useMotionGoogleOneTap({
             if (isStale()) return;
 
             if (!exchanged.ok) {
-              const { errorCode, diagnostics, data } = exchanged;
+              const { diagnostics, data } = exchanged;
               if (diagnostics.failure_reason === 'cancelled') return;
+              const errorCode = exchanged.errorCode ?? 'UNKNOWN';
               void trackMotion('onetap_login_failed', {
                 surface: 'motion_web',
                 attempt_id: attemptId,
@@ -1193,10 +1207,15 @@ export function useMotionGoogleOneTap({
 
       // Renew only a live prompt. Browsers may throttle timers in suspended tabs;
       // the callback independently checks the deadline before any exchange.
-      timerId = window.setTimeout(() => {
-        timerId = null;
-        if (!promptEnded) renewExpiredChallenge();
-      }, Math.max(0, Math.min(expiresAt - Date.now(), monotonicExpiry - performance.now())));
+      const scheduleExpiryCheck = () => {
+        timerId = window.setTimeout(() => {
+          timerId = null;
+          if (isStale() || promptEnded || exchangeStarted) return;
+          if (isExpired()) renewExpiredChallenge();
+          else scheduleExpiryCheck();
+        }, Math.max(1, Math.min(expiresAt - Date.now(), monotonicExpiry - performance.now())));
+      };
+      scheduleExpiryCheck();
       gis.prompt((notification: GooglePromptMomentNotification) => {
         if (isStale()) return;
         if (notification?.isDisplayed?.()) {

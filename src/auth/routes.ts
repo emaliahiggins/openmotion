@@ -1037,7 +1037,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
           oneTapLog.info('Motion One Tap request result', {
             stage,
             httpStatus: c.res.status,
-            durationMs: Math.round(performance.now() - startedAt),
+            durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
           });
         }
       });

@@ -1050,7 +1050,8 @@ it('records a cancelled challenge separately without interpreting logout as a ti
   await act(async () => { suppressOneTapAfterConfirmedLogout(); });
   expect(tracked.map(row => row.event)).toEqual(['onetap_request_result', 'onetap_prompt_observed']);
   expect(tracked[0].properties).toMatchObject({ stage: 'challenge', outcome: 'cancelled', failure_reason: 'cancelled' });
-  expect(tracked[1].properties).toMatchObject({ outcome: 'challenge_cancelled', failure_reason: 'cancelled' });
+  expect(tracked[0].properties).not.toHaveProperty('error_code');
+  expect(tracked[1].properties).toMatchObject({ outcome: 'challenge_cancelled', reason: 'cancelled', failure_reason: 'cancelled' });
 });
 
 it.each([false, true])('refreshes an expired live prompt without exchanging the old credential (suspended timer: %s)', async (suspendedTimer) => {
@@ -1165,12 +1166,16 @@ it('defers expiry renewal while hidden and resumes only if still eligible', asyn
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
   expect(fetchSpy).toHaveBeenCalledTimes(2);
 
+  // Start a fresh user-requested run; expiry is pending while hidden.
+  await act(async () => { retryMotionOneTap(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(fetchSpy).toHaveBeenCalledTimes(3);
   visibility.mockReturnValue('hidden');
   await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60_000); });
   suppressOneTapAfterConfirmedLogout();
   visibility.mockReturnValue('visible');
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
-  expect(fetchSpy).toHaveBeenCalledTimes(2);
+  expect(fetchSpy).toHaveBeenCalledTimes(3);
 });
 
 it('preserves status and exchange stage when the response body hits the browser deadline', async () => {
@@ -1197,4 +1202,73 @@ it('preserves status and exchange stage when the response body hits the browser 
   });
   expect(onError).toHaveBeenCalledTimes(1);
   expect(tracked.filter(row => row.event === 'onetap_credential_received')).toHaveLength(1);
+});
+
+it('bounds renewal even when FedCM never reports a terminal prompt moment', async () => {
+  const cancel = vi.fn();
+  const configs: GoogleAccountsIdInitializeConfig[] = [];
+  window.google = { accounts: { id: { initialize: config => configs.push(config), prompt: vi.fn(), cancel } } };
+  const fetchSpy = vi.fn(async () => Response.json({
+    challengeId: 'challenge', nonce: 'nonce', clientId: 'gid',
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+  }));
+  vi.stubGlobal('fetch', fetchSpy);
+  mountOneTap({ delayMs: 0 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60_000); });
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
+  expect(configs).toHaveLength(2);
+  expect(cancel).toHaveBeenCalledTimes(2);
+  await act(async () => { configs[1].callback({ credential: 'expired' }); await vi.advanceTimersByTimeAsync(0); });
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
+});
+
+it('rejects a challenge without enough time left for exchange instead of renewing in a tight loop', async () => {
+  const initialize = vi.fn();
+  window.google = { accounts: { id: { initialize, prompt: vi.fn() } } };
+  const fetchSpy = vi.fn(async () => Response.json({
+    challengeId: 'challenge', nonce: 'nonce', clientId: 'gid',
+    expiresAt: new Date(Date.now() + 1000).toISOString(),
+  }));
+  vi.stubGlobal('fetch', fetchSpy);
+  mountOneTap({ delayMs: 0 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60 * 60_000); });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  expect(initialize).not.toHaveBeenCalled();
+  expect(tracked[0].properties).toMatchObject({ outcome: 'failure', failure_reason: 'challenge_expired' });
+});
+
+it('does not label an unavailable 404 challenge route AUTH_UNAVAILABLE', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('Not Found', { status: 404 })));
+  mountOneTap({ delayMs: 0 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(tracked[0].properties).toMatchObject({
+    stage: 'challenge', outcome: 'failure', http_status: 404, error_code: 'ONE_TAP_UNAVAILABLE',
+  });
+  expect(tracked[1].properties).toMatchObject({ outcome: 'challenge_failed', reason: 'ONE_TAP_UNAVAILABLE' });
+});
+
+it('reports cancellation after credential without treating it as an exchange failure', async () => {
+  let cfg: GoogleAccountsIdInitializeConfig | undefined;
+  window.google = { accounts: { id: { initialize: config => { cfg = config; }, prompt: vi.fn() } } };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    if (url === '/auth/one-tap/challenge') {
+      return Response.json({
+        challengeId: 'challenge', nonce: 'nonce', clientId: 'gid',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      });
+    }
+    return new Promise<Response>((_resolve, reject) => {
+      init.signal!.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+    });
+  }));
+  const onError = vi.fn();
+  mountOneTap({ delayMs: 0, onError });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  await act(async () => { cfg!.callback({ credential: 'test' }); });
+  await act(async () => { suppressOneTapAfterConfirmedLogout(); });
+  const cancellation = tracked.find(row => row.event === 'onetap_request_result' && row.properties.stage === 'exchange');
+  expect(cancellation?.properties).toMatchObject({ outcome: 'cancelled', failure_reason: 'cancelled' });
+  expect(cancellation?.properties).not.toHaveProperty('error_code');
+  expect(tracked.some(row => row.event === 'onetap_login_failed')).toBe(false);
+  expect(onError).not.toHaveBeenCalled();
 });

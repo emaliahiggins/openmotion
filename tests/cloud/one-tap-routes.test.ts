@@ -461,8 +461,10 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       });
 
       assert.equal(res.status, tc.status, `Unexpected status for ${tc.label}`);
-      const payload = (await res.json()) as { code: string; message: string };
+      const payload = (await res.json()) as { code: string; message: string; reason: string; upstreamStatus?: number };
       assert.equal(payload.code, tc.code, `Unexpected code for ${tc.label}`);
+      assert.equal(payload.reason, tc.networkThrow ? 'upstream_network_error' : 'upstream_http_error');
+      assert.equal(payload.upstreamStatus, tc.networkThrow ? undefined : tc.status);
     }
   });
 
@@ -473,6 +475,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       { kind: 'network', reason: 'upstream_network_error', upstreamStatus: undefined },
       { kind: 'http', reason: 'upstream_http_error', upstreamStatus: 502 },
       { kind: 'invalid', reason: 'upstream_invalid_response', upstreamStatus: 200 },
+      { kind: 'invalid-expiry', reason: 'upstream_invalid_response', upstreamStatus: 200 },
     ] as const;
 
     for (const tc of cases) {
@@ -488,6 +491,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
           if (tc.kind === 'network') throw new TypeError('Network unavailable');
           if (tc.kind === 'http') return new Response('Bad gateway', { status: 502 });
           if (tc.kind === 'invalid') return Response.json({});
+          if (tc.kind === 'invalid-expiry') return Response.json({ challengeId: 'challenge', nonce: 'nonce', clientId: 'client', expiresAt: 'not-a-date' });
           const signal = init!.signal!;
           const waitForAbort = () => new Promise<never>((_resolve, reject) => {
             signal.addEventListener('abort', () => reject(signal.reason), { once: true });
@@ -516,7 +520,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       const body = await res.json() as { reason: string; upstreamStatus?: number; code: string };
       assert.equal(body.reason, tc.reason);
       assert.equal(body.upstreamStatus, tc.upstreamStatus);
-      assert.equal(body.code, tc.kind === 'invalid' ? 'ONE_TAP_UNAVAILABLE' : 'AUTH_UNAVAILABLE');
+      assert.equal(body.code, tc.reason === 'upstream_invalid_response' ? 'ONE_TAP_UNAVAILABLE' : 'AUTH_UNAVAILABLE');
       assert.equal(logs.length, 1);
       assert.equal(logs[0].stage, 'challenge');
       assert.equal(logs[0].outcome, 'failure');

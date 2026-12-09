@@ -19,7 +19,7 @@ export const CLOUD_ALLOWED_STUDIO_EVENTS: ReadonlySet<string> = new Set([
   'ui_click',
   'surface_view',
   'entitlement_refresh_result',
-  // Google One Tap sign-in funnel (one attempt per guest page load, then a single outcome)
+  // Google One Tap sign-in funnel (one initial attempt per guest load, with bounded expiry renewal)
   'onetap_prompt_attempt',
   'onetap_prompt_observed',
   'onetap_credential_received',

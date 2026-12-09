@@ -641,7 +641,7 @@ export class AmrIdentityClient {
     } finally {
       const fields = {
         stage,
-        durationMs: Math.round(performance.now() - startedAt),
+        durationMs: Math.max(0, Math.round(performance.now() - startedAt)),
         ...(upstreamStatus !== undefined ? { upstreamStatus } : {}),
         outcome: reason ? 'failure' : 'success',
         ...(reason ? { reason } : {}),
