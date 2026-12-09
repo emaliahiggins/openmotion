@@ -1411,6 +1411,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     });
 
     app.get('/auth/upgrade-handoff', async (c) => {
+      const host = c.get('browserAuthHost');
+      const oidc = host.additional ? additionalOidc.get(host.origin) : deps.oidc;
       c.header('Cache-Control', 'no-store');
       c.header('Pragma', 'no-cache');
 
@@ -1506,7 +1508,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
           promptLogin: options?.promptLogin,
         });
         if (prefersHtml) {
-          if (deps.oidc && !hasAttemptedSignIn) {
+          if (oidc && !hasAttemptedSignIn) {
             return c.redirect(loginHref, 302);
           }
           return htmlNoticeResponse(

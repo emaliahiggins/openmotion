@@ -11,6 +11,7 @@ import {
   SESSION_COOKIE_NAME,
   createAuthMiddleware,
   createAuthRoutes,
+  generatePkcePair,
   oidcConfigFromAppConfig,
   oidcEndSessionOnLogoutCacheKey,
   type AuthEnv,
@@ -63,6 +64,8 @@ test('rejects invalid, ambiguous, or non-host-only trusted host configurations a
     { ...additionalHost, callbackUrl: `${primary}/auth/callback` },
     { ...additionalHost, postLogoutRedirectUri: `${primary}/` },
     { ...additionalHost, cookieDomain: '.example.test' },
+    { ...additionalHost, clientSecret: '   ' },
+    { ...additionalHost, postLogoutRedirectUri: `${alternate}/one/../` },
     { ...additionalHost, origin: primary, callbackUrl: `${primary}/auth/callback`, postLogoutRedirectUri: `${primary}/` },
   ]) {
     assert.throws(() => config({ OIDC_TRUSTED_HOSTS: JSON.stringify([entry]) }), /OIDC_TRUSTED_HOSTS/);
@@ -72,6 +75,19 @@ test('rejects invalid, ambiguous, or non-host-only trusted host configurations a
   assert.throws(() => config({ PREVIEW_PUBLIC_ORIGIN: alternate }), /OIDC_TRUSTED_HOSTS/);
   assert.throws(() => config({ GAME_PLAY_PUBLIC_ORIGIN: alternate }), /OIDC_TRUSTED_HOSTS/);
   assert.throws(() => config({ APP_REDIRECT_FROM_HOSTS: new URL(alternate).host }), /OIDC_TRUSTED_HOSTS/);
+  assert.throws(() => config({ GAME_PLAY_PUBLIC_ORIGIN: 'https://games.additional.example.test' }), /OIDC_TRUSTED_HOSTS/);
+  assert.throws(() => config({ AUTH_MODE: 'dev' }), /OIDC_TRUSTED_HOSTS/);
+  assert.throws(() => config({
+    OIDC_TRUSTED_HOSTS: JSON.stringify([{ ...additionalHost, cookieDomain: additionalHost.clientSecret }]),
+  }), (error: unknown) => error instanceof Error &&
+    error.message.includes('OIDC_TRUSTED_HOSTS') && !error.message.includes(additionalHost.clientSecret));
+});
+
+test('an additional public OIDC client does not inherit the canonical client secret', () => {
+  const cfg = config({ OIDC_TRUSTED_HOSTS: JSON.stringify([{ ...additionalHost, clientSecret: undefined }]) });
+  const oidc = oidcConfigFromAppConfig(cfg, cfg.OIDC_TRUSTED_HOSTS![0]);
+  assert.equal(oidc.clientSecret, undefined);
+  assert.equal(oidc.clientId, additionalHost.clientId);
 });
 
 test('uses explicit client and callback per trusted host, while preserving the canonical session and logout behavior', async (t) => {
@@ -121,14 +137,17 @@ test('uses explicit client and callback per trusted host, while preserving the c
   app.post('/protected', createAuthMiddleware(deps), c => c.json({ ok: true }));
 
   async function signIn(origin: string, client: string) {
-    const login = await app.request(`${origin}/auth/login?returnTo=/assets`);
+    // Model the internal HTTP request received after external HTTPS termination.
+    const login = await app.request('http://motion-api.internal/auth/login?returnTo=/assets', {
+      headers: { Host: `${new URL(origin).host}:443` },
+    });
     assert.equal(login.status, 302);
     const authorization = new URL(login.headers.get('location')!);
     assert.equal(authorization.searchParams.get('client_id'), client);
     assert.equal(authorization.searchParams.get('redirect_uri'), `${origin}/auth/callback`);
     nonces.set(client, authorization.searchParams.get('nonce')!);
-    const callback = await app.request(`${origin}/auth/callback?code=fixture&state=${authorization.searchParams.get('state')}`, {
-      headers: { Cookie: cookie(login, OIDC_TX_COOKIE_NAME) },
+    const callback = await app.request(`http://motion-api.internal/auth/callback?code=fixture&state=${authorization.searchParams.get('state')}`, {
+      headers: { Host: new URL(origin).host, Cookie: cookie(login, OIDC_TX_COOKIE_NAME) },
     });
     assert.equal(callback.status, 302);
     assert.equal(callback.headers.get('location'), '/assets');
@@ -170,9 +189,28 @@ test('uses explicit client and callback per trusted host, while preserving the c
   assert.equal((await app.request(`${primary}/auth/me`, { headers: { Cookie: old.session } })).status, 200);
 
   // Desktop-marked sessions use the corresponding client, without changing legacy logout parameters.
-  const desktop = await signIn(alternate, additionalHost.clientId);
-  await cache.set(oidcEndSessionOnLogoutCacheKey(desktop.session.split('=', 2)[1]!), '1', 60);
-  assert.equal((await post(alternate, '/auth/logout', desktop.session)).status, 200);
+  const browser = await signIn(alternate, additionalHost.clientId);
+  const { codeChallenge, codeVerifier } = generatePkcePair();
+  const redirectUri = 'http://127.0.0.1:45123/callback';
+  const params = new URLSearchParams({
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+    redirect_uri: redirectUri,
+    state: 'fixture-state',
+  });
+  const handoff = await app.request(`${alternate}/auth/desktop/start?${params}`, {
+    headers: { Cookie: browser.session },
+  });
+  assert.equal(handoff.status, 302);
+  const code = new URL(handoff.headers.get('location')!).searchParams.get('code');
+  assert.ok(code);
+  const exchange = await app.request(`${alternate}/auth/desktop/exchange`, {
+    method: 'POST',
+    headers: { Origin: alternate, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, codeVerifier, redirectUri }),
+  });
+  assert.equal(exchange.status, 200);
+  assert.equal((await post(alternate, '/auth/logout', cookie(exchange, SESSION_COOKIE_NAME))).status, 200);
   assert.equal(logoutRequests[0]?.searchParams.get('client_id'), additionalHost.clientId);
   assert.equal(logoutRequests[0]?.searchParams.get('post_logout_redirect_uri'), additionalHost.postLogoutRedirectUri);
   await cache.set(oidcEndSessionOnLogoutCacheKey(old.session.split('=', 2)[1]!), '1', 60);
@@ -181,6 +219,12 @@ test('uses explicit client and callback per trusted host, while preserving the c
   assert.equal(logoutRequests[1]?.searchParams.has('post_logout_redirect_uri'), false);
 
   const unknown = 'https://unlisted.example.test';
+  for (const origin of [unknown, alternate]) {
+    for (const method of ['GET', 'POST']) {
+      assert.equal((await app.request(`${origin}/oauth/authorize`, { method })).status, 403);
+    }
+  }
+  assert.equal((await post(unknown, '/protected', browser.session)).status, 403);
   for (const path of ['/auth/login', '/auth/callback', '/auth/me']) {
     const response = await app.request(unknown + path);
     assert.equal(response.status, 403);

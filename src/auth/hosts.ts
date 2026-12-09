@@ -15,7 +15,7 @@ export function resolveBrowserAuthHost(config: AppConfig, request: Request): Bro
   const primary = new URL(config.APP_PUBLIC_ORIGIN);
   if (!config.OIDC_TRUSTED_HOSTS) return { origin: primary.origin, additional: false };
 
-  const host = (request.headers.get('host') ?? new URL(request.url).host).toLowerCase();
+  const host = (request.headers.get('host') ?? new URL(request.url).host).trim().toLowerCase();
   const origins = [primary, ...config.OIDC_TRUSTED_HOSTS.map(item => new URL(item.origin))];
   for (const entry of origins) {
     const defaultPort = entry.protocol === 'https:' ? '443' : '80';

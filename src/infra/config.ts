@@ -48,7 +48,7 @@ const renderCaptureWorkersEnv = z.preprocess((value) => {
 const oidcTrustedHostSchema = z.object({
   origin: z.string().url(),
   clientId: z.string().trim().min(1),
-  clientSecret: z.string().min(1).optional(),
+  clientSecret: z.string().refine(value => value.trim().length > 0).optional(),
   callbackUrl: z.string().url(),
   postLogoutRedirectUri: z.string().url(),
   // Never permit parent-domain session or transaction cookies.
@@ -88,13 +88,19 @@ function validateOidcTrustedHosts(config: AppConfig): void {
     if (
       entry.origin !== origin.origin || origin.protocol !== 'https:' || origin.hostname.endsWith('.') ||
       seen.has(origin.hostname) || redirected.includes(origin.host) ||
+      (!origin.port && redirected.includes(`${origin.host}:443`)) ||
       entry.callbackUrl !== `${origin.origin}/auth/callback` ||
-      logout.origin !== origin.origin || logout.username || logout.password || logout.search || logout.hash ||
+      logout.origin !== origin.origin ||
+      entry.postLogoutRedirectUri !== `${logout.origin}${logout.pathname}` ||
       entry.cookieDomain !== null
     ) fail();
     seen.add(origin.hostname);
     if (config.GAME_PLAY_PUBLIC_ORIGIN) {
-      assertDistinctCookielessPlayOrigin(config.GAME_PLAY_PUBLIC_ORIGIN, entry.origin);
+      try {
+        assertDistinctCookielessPlayOrigin(config.GAME_PLAY_PUBLIC_ORIGIN, entry.origin);
+      } catch {
+        fail();
+      }
     }
   }
 }

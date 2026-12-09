@@ -29,7 +29,7 @@ The canonical host is implicit, so do not repeat it in the array. Each additiona
 - Provide the normal TLS and access controls, and independently configure storage and preview access for additional browser origins where needed. The auth map does not change ingress, S3 CORS, preview frame policies, payment-provider registration or MCP metadata.
 - Roll out the same configuration to all API replicas. Additional-host OIDC state and desktop handoff records are isolated from canonical transactions, while user and session persistence stays shared.
 
-When the map is present, browser auth endpoints and session-cookie API authentication reject unlisted hosts. Cookie mutations, logout and One Tap validate the selected origin, not a union of all configured origins. Hosted Studio logout revokes its local session without ending the upstream OpenDesign session; desktop-marked sessions use the selected client's configured end-session destination. Existing primary-host logout parameters are unchanged. Without the opt-in variable, single-host behavior is unchanged.
+When the map is present, browser auth endpoints and session-cookie API authentication reject unlisted hosts. Cookie mutations, logout, One Tap and browser tracking validate the selected origin, not a union of all configured origins. Hosted Studio logout revokes its local session without ending the upstream OpenDesign session; desktop-marked sessions use the selected client's configured end-session destination. Existing primary-host logout parameters are unchanged. Without the opt-in variable, single-host behavior is unchanged.
 
 MCP OAuth authorization continues to use the canonical origin. This configuration changes browser authentication only and does not advertise a second MCP issuer or resource.
 
