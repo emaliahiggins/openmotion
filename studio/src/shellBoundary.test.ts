@@ -199,6 +199,8 @@ describe("Studio entry shell dependency boundary", () => {
       "motion/modelHubs.ts",
       "motion/gemini4Videos.ts",
       "motion/model-hubs/curatedCases.ts",
+      "game/gameCatalog.ts",
+      "game/fableCollection.ts",
     ]) {
       const fullPath = path.resolve(studioSrcDir, heavyModule);
       expect(existsSync(fullPath), `guarded module must exist: ${heavyModule}`).toBe(true);

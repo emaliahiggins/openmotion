@@ -19,6 +19,7 @@ import {
   getFableSpotlightCovers,
 } from "./fableCollection";
 import { FABLE_5_2_HUB_ID } from "../motion/modelHubMeta";
+import * as fableCollection from "./fableCollection";
 import { findModelHub } from "../motion/modelHubs";
 
 const dispatchVisibility = document.dispatchEvent.bind(document);
@@ -132,9 +133,28 @@ describe("FableCollectionSpotlight banner", () => {
     );
     expect(onImpression).toHaveBeenCalledTimes(1);
 
-    const cta = container.querySelector<HTMLButtonElement>(".om-fable-spotlight-cta")!;
+    const cta = container.querySelector<HTMLButtonElement>(
+      ".om-fable-explore button[data-primary]",
+    )!;
     await act(async () => cta.click());
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps two reserved cards without a collection or impression when no games are available", async () => {
+    vi.spyOn(fableCollection, "getFableCollectionGames").mockReturnValue([]);
+    const onOpen = vi.fn();
+    const onImpression = vi.fn();
+    await renderInto(
+      <FableCollectionSpotlight variant="explore" onOpen={onOpen} onImpression={onImpression} />,
+    );
+    const slot = container.querySelector("[data-fable-status=empty]")!;
+    expect(slot.querySelectorAll(".om-story-item")).toHaveLength(2);
+    expect(slot.querySelectorAll(".om-cover-placeholder")).toHaveLength(0);
+    expect(slot.querySelector("button")?.disabled).toBe(true);
+    expect(onImpression).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+    await renderInto(<FableCollectionSpotlight variant="banner" onOpen={onOpen} />);
+    expect(container.querySelector(".om-fable-spotlight-host")).toBeNull();
   });
 
   it("renders container-responsive banner variant for Game Studio market", async () => {

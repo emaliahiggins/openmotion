@@ -143,12 +143,6 @@
 .om-fable-spotlight-action {
   flex: none;
 }
-.om-story-intro-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--od-space-8);
-}
 :root[data-motion-ui][data-motion-studio] .om-fable-spotlight-cta,
 .om-fable-spotlight-cta {
   white-space: nowrap;
