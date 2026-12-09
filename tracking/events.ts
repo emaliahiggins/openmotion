@@ -1,3 +1,4 @@
+import { ONE_TAP_REQUEST_FAILURE_REASONS } from '../shared/one-tap-diagnostics.ts';
 import { assetImportErrorCodes, webLoginStages, renderFailureReasons, verificationCheckNames, verifyFailureReasons, exportFailureCodes, exportFailureStages, toolDimensions, toolFailureDimensions } from './tool-fields.ts';
 import type { Entry, Registry } from './core.ts';
 import { studioUsageEvents } from './studio-events.ts';
@@ -5,6 +6,15 @@ import { providerSetupEntries, type ProviderSetupEntry } from '../shared/workspa
 import { ENTITLEMENT_HOOK_IDS } from '../shared/entitlement-hooks.ts';
 import { templateGuideOpenErrorCodes } from '../shared/template-guide.ts';
 export { providerSetupEntries, type ProviderSetupEntry };
+
+const oneTapRequestDiagnostics = {
+  stage: ['challenge', 'exchange'],
+  elapsed_ms: 'integer',
+  http_status: { min: 100, max: 599 },
+  upstream_status: { min: 100, max: 599 },
+  failure_reason: ONE_TAP_REQUEST_FAILURE_REASONS,
+} as const;
+const oneTapErrorCodes = ['INVALID_ID_TOKEN', 'CHALLENGE_INVALID', 'ORIGIN_NOT_ALLOWED', 'ACCOUNT_BANNED', 'ACCOUNT_FROZEN', 'EMAIL_DOMAIN_BLOCKED', 'LINK_CONFIRM_REQUIRED', 'NETWORK_TIMEOUT', 'AUTH_UNAVAILABLE', 'ONE_TAP_UNAVAILABLE', 'UNKNOWN'] as const;
 
 export const toolNames = ['motion_assets', 'motion_media_use', 'motion_list_templates', 'motion_get_template', 'motion_list_skills', 'motion_get_skill', 'motion_create_project', 'motion_open_preview',
   'motion_import_assets', 'motion_get_project', 'motion_edit_project', 'motion_export_request', 'motion_list_versions',
@@ -344,8 +354,9 @@ export const omEvents = {
   onetap_prompt_observed: { producers: ['studio'], fields: {
     surface: ['login_page', 'landing', 'motion_web'],
     attempt_id: 'code',
-    outcome: ['displayed', 'dismissed', 'skipped', 'script_load_failed', 'suppressed_after_logout'],
+    outcome: ['displayed', 'dismissed', 'skipped', 'script_load_failed', 'suppressed_after_logout', 'challenge_failed', 'challenge_cancelled', 'challenge_expired'],
     reason: 'code',
+    ...oneTapRequestDiagnostics,
   }, required: ['surface', 'attempt_id', 'outcome', 'reason'] },
   onetap_credential_received: { producers: ['studio'], fields: {
     surface: ['login_page', 'landing', 'motion_web'],
@@ -368,8 +379,16 @@ export const omEvents = {
   onetap_login_failed: { producers: ['studio'], fields: {
     surface: ['login_page', 'landing', 'motion_web'],
     attempt_id: 'code',
-    error_code: ['INVALID_ID_TOKEN', 'CHALLENGE_INVALID', 'ORIGIN_NOT_ALLOWED', 'ACCOUNT_BANNED', 'ACCOUNT_FROZEN', 'EMAIL_DOMAIN_BLOCKED', 'LINK_CONFIRM_REQUIRED', 'NETWORK_TIMEOUT', 'AUTH_UNAVAILABLE', 'ONE_TAP_UNAVAILABLE', 'UNKNOWN'],
+    error_code: oneTapErrorCodes,
+    ...oneTapRequestDiagnostics,
   }, required: ['surface', 'attempt_id', 'error_code'] },
+  onetap_request_result: { producers: ['studio'], fields: {
+    surface: ['login_page', 'landing', 'motion_web'],
+    attempt_id: 'code',
+    ...oneTapRequestDiagnostics,
+    outcome: ['success', 'failure', 'cancelled'],
+    error_code: oneTapErrorCodes,
+  }, required: ['surface', 'attempt_id', 'stage', 'elapsed_ms', 'outcome'] },
   // OpenGame Stage 1 dedicated Wednesday analytics events (PRD S10).
   // Strictly attributed to OpenGame (product_surface='opengame', studio_id='game'); never collects raw prompts, titles, or tokens.
   opengame_mcp_guide_click: { producers: ['studio'], fields: {

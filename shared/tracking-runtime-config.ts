@@ -25,6 +25,7 @@ export const CLOUD_ALLOWED_STUDIO_EVENTS: ReadonlySet<string> = new Set([
   'onetap_credential_received',
   'onetap_login_success',
   'onetap_login_failed',
+  'onetap_request_result',
   // Template, Skill & MCP discovery/adoption
   'template_search_result',
   'template_search_handoff_result',

@@ -142,7 +142,7 @@ it('prefetches the challenge and fixed GIS URL at once, prompts 2000ms after pag
         challengeId: 'otc_web_1',
         nonce: 'nonce_web_1',
         clientId: 'gid-client-1',
-        expiresAt: '2026-11-24T12:00:00.000Z',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       });
     }
     if (url === '/auth/one-tap') {
@@ -285,9 +285,11 @@ it('prefetches the challenge and fixed GIS URL at once, prompts 2000ms after pag
   // Verify every emitted event passes tracking registry validation
   const eventNames = tracked.map(item => item.event);
   expect(eventNames).toEqual([
+    'onetap_request_result',
     'onetap_prompt_attempt',
     'onetap_prompt_observed',
     'onetap_credential_received',
+    'onetap_request_result',
     'onetap_login_success',
   ]);
   for (const row of tracked) {
@@ -307,8 +309,8 @@ it('prefetches the challenge and fixed GIS URL at once, prompts 2000ms after pag
       }),
     ).toBe(true);
   }
-  expect(tracked[1].properties).toMatchObject({ outcome: 'dismissed', reason: 'unknown' });
-  expect(tracked[3].properties).toMatchObject({
+  expect(tracked[2].properties).toMatchObject({ outcome: 'dismissed', reason: 'unknown' });
+  expect(tracked[5].properties).toMatchObject({
     surface: 'motion_web',
     is_new_user: true,
     plan_tier: 'free',
@@ -328,7 +330,7 @@ it('prompts as soon as the challenge and GIS are ready when the page is already 
       challengeId: 'otc_late',
       nonce: 'nonce_late',
       clientId: 'gid-late',
-      expiresAt: '2026-11-24T12:00:00.000Z',
+      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
     }),
   );
   vi.stubGlobal('fetch', fetchSpy);
@@ -374,7 +376,10 @@ it('never requests the Google GIS script when the challenge is unavailable or re
     expect(fetchSpy).toHaveBeenCalledWith('/auth/one-tap/challenge', expect.objectContaining({ method: 'POST' }));
     expect(document.querySelector(`script[src="${GOOGLE_GIS_SCRIPT_URL}"]`)).toBeNull();
     expect(document.getElementById(ONETAP_ANCHOR_ID)).toBeNull();
-    expect(tracked.some(entry => entry.event === 'onetap_prompt_observed')).toBe(false);
+    expect(tracked.find(entry => entry.event === 'onetap_prompt_observed')?.properties).toMatchObject({
+      outcome: 'challenge_failed', stage: 'challenge', failure_reason: 'http_error',
+    });
+    expect(tracked.some(entry => entry.event === 'onetap_login_failed')).toBe(false);
 
     act(() => root?.unmount());
     root = undefined;
@@ -391,7 +396,7 @@ it('omits prompt_parent_id on mobile viewports (< 768px) and reports script_load
         challengeId: 'otc_mob',
         nonce: 'nonce_mob',
         clientId: 'gid-mob',
-        expiresAt: '2026-11-24T12:00:00.000Z',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       }),
     ),
   );
@@ -407,7 +412,7 @@ it('omits prompt_parent_id on mobile viewports (< 768px) and reports script_load
     await vi.advanceTimersByTimeAsync(GOOGLE_GIS_LOAD_TIMEOUT_MS - 1);
     await Promise.resolve();
   });
-  expect(tracked).toHaveLength(0);
+  expect(tracked.map(row => row.event)).toEqual(['onetap_request_result']);
 
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1);
@@ -415,9 +420,9 @@ it('omits prompt_parent_id on mobile viewports (< 768px) and reports script_load
   });
 
   expect(document.getElementById(ONETAP_ANCHOR_ID)).toBeNull();
-  expect(tracked).toHaveLength(1);
-  expect(tracked[0].event).toBe('onetap_prompt_observed');
-  expect(tracked[0].properties).toMatchObject({
+  expect(tracked).toHaveLength(2);
+  expect(tracked[1].event).toBe('onetap_prompt_observed');
+  expect(tracked[1].properties).toMatchObject({
     surface: 'motion_web',
     outcome: 'script_load_failed',
     reason: 'script_load_failed',
@@ -447,7 +452,7 @@ it('suppresses once after confirmed logout, cancels queued prompts, and discards
         challengeId: 'otc_late',
         nonce: 'nonce_late',
         clientId: 'gid-late',
-        expiresAt: '2026-11-24T12:00:00.000Z',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       });
     }
     throw new Error(`Should not exchange after logout: ${url}`);
@@ -521,7 +526,7 @@ it('reports onetap_login_failed and invokes onError without clearing drafts when
           challengeId: 'otc_ban',
           nonce: 'nonce_ban',
           clientId: 'gid-ban',
-          expiresAt: '2026-11-24T12:00:00.000Z',
+          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
         });
       }
       return Response.json({ code: 'ACCOUNT_BANNED', message: 'Your account is suspended.' }, { status: 403 });
@@ -611,7 +616,7 @@ it('consumes cross-origin od_onetap_suppress=1 on first landing, cleans the URL,
       challengeId: 'otc_after_refresh',
       nonce: 'nonce_after_refresh',
       clientId: 'gid-refresh',
-      expiresAt: '2026-11-24T12:00:00.000Z',
+      expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
     }),
   );
   vi.stubGlobal('fetch', fetchSpy);
@@ -674,7 +679,7 @@ it('degrades silently on pre-display challenge failure, shows localized failure 
         challengeId: `otc_ui_retry_${challengeSeq}`,
         nonce: `nonce_ui_retry_${challengeSeq}`,
         clientId: 'gid-ui-retry',
-        expiresAt: '2026-11-24T12:00:00.000Z',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       });
     }
     if (url === '/auth/one-tap') {
@@ -781,6 +786,8 @@ it('degrades silently on pre-display challenge failure, shows localized failure 
 
   // 3. Post-click ACCOUNT_BANNED -> displays banned copy (ERR-06)
   exchangeMode = 'banned';
+  await act(async () => { retryMotionOneTap(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   await act(async () => {
     capturedInit!.callback({ credential: 'jwt_banned', select_by: 'user' });
     await Promise.resolve();
@@ -824,7 +831,7 @@ it('restores One Tap eligibility immediately on manual page reload after in-page
         challengeId: 'otc_reload_ok',
         nonce: 'nonce_reload_ok',
         clientId: 'gid-reload',
-        expiresAt: '2026-11-24T12:00:00.000Z',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       });
     }
     throw new Error(`Unexpected fetch: ${url}`);
@@ -893,7 +900,7 @@ it('supports cross-tab logout cancellation and in-place retry with a fresh chall
         challengeId: `otc_retry_${challengeSeq}`,
         nonce: `nonce_retry_${challengeSeq}`,
         clientId: 'gid-retry',
-        expiresAt: '2026-11-24T12:00:00.000Z',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
       });
     }
     if (url === '/auth/one-tap') {
@@ -976,7 +983,7 @@ it('supports cross-tab logout cancellation and in-place retry with a fresh chall
 
 it('stays hidden after a manual Studio sign-out, across refreshes, until the user signs in again', async () => {
   const fetchSpy = vi.fn(async () =>
-    Response.json({ challengeId: 'otc_opt_out', nonce: 'nonce_opt_out', clientId: 'gid-opt-out', expiresAt: '2026-11-24T12:00:00.000Z' }),
+    Response.json({ challengeId: 'otc_opt_out', nonce: 'nonce_opt_out', clientId: 'gid-opt-out', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() }),
   );
   vi.stubGlobal('fetch', fetchSpy);
   localStorage.setItem(OD_SILENT_SIGNIN_OPT_OUT_KEY, '1');
@@ -1000,4 +1007,194 @@ it('stays hidden after a manual Studio sign-out, across refreshes, until the use
     await Promise.resolve();
   });
   expect(fetchSpy).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { status: 503, payload: { code: 'AUTH_UNAVAILABLE', reason: 'upstream_timeout' }, reason: 'upstream_timeout', code: 'AUTH_UNAVAILABLE' },
+  { status: 502, payload: { code: 'UNREGISTERED' }, reason: 'http_error', code: 'UNKNOWN' },
+  { status: 503, payload: { code: 'AUTH_UNAVAILABLE', reason: 'upstream_network_error' }, reason: 'upstream_network_error', code: 'AUTH_UNAVAILABLE' },
+  { status: 429, payload: { code: 'RATE_LIMITED' }, reason: 'http_error', code: 'UNKNOWN' },
+  { status: 200, payload: { nonce: 'incomplete' }, reason: 'invalid_response', code: 'ONE_TAP_UNAVAILABLE' },
+])('classifies pre-credential HTTP $status as $reason without a login result', async ({ status, payload, reason, code }) => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(payload, { status })));
+  const onError = vi.fn();
+  mountOneTap({ onError });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(onError).not.toHaveBeenCalled();
+  expect(tracked.map(row => row.event)).toEqual(['onetap_request_result', 'onetap_prompt_observed']);
+  expect(tracked[0].properties).toMatchObject({
+    stage: 'challenge', outcome: 'failure', error_code: code, failure_reason: reason, http_status: status,
+  });
+  expect(tracked[1].properties).toMatchObject({
+    stage: 'challenge', outcome: 'challenge_failed', reason: code, failure_reason: reason, http_status: status,
+  });
+  for (const row of tracked) expect(validProperties(studioEvents, row.event, row.properties)).toBe(true);
+});
+
+it.each([
+  { error: new DOMException('deadline', 'TimeoutError'), reason: 'browser_timeout', code: 'NETWORK_TIMEOUT' },
+  { error: new TypeError('network unavailable'), reason: 'network_error', code: 'AUTH_UNAVAILABLE' },
+])('distinguishes pre-credential $reason', async ({ error, reason, code }) => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw error; }));
+  mountOneTap();
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(tracked[0].properties).toMatchObject({ stage: 'challenge', failure_reason: reason, error_code: code });
+  expect(tracked[1].properties).toMatchObject({ outcome: 'challenge_failed', reason: code });
+});
+
+it('records a cancelled challenge separately without interpreting logout as a timeout', async () => {
+  vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init.signal!.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+  })));
+  mountOneTap();
+  await act(async () => { suppressOneTapAfterConfirmedLogout(); });
+  expect(tracked.map(row => row.event)).toEqual(['onetap_request_result', 'onetap_prompt_observed']);
+  expect(tracked[0].properties).toMatchObject({ stage: 'challenge', outcome: 'cancelled', failure_reason: 'cancelled' });
+  expect(tracked[1].properties).toMatchObject({ outcome: 'challenge_cancelled', failure_reason: 'cancelled' });
+});
+
+it.each([false, true])('refreshes an expired live prompt without exchanging the old credential (suspended timer: %s)', async (suspendedTimer) => {
+  const configurations: GoogleAccountsIdInitializeConfig[] = [];
+  const cancel = vi.fn();
+  window.google = { accounts: { id: { initialize: cfg => configurations.push(cfg), prompt: vi.fn(), cancel } } };
+  let seq = 0;
+  const fetchSpy = vi.fn(async (url: string) => {
+    if (url === '/auth/one-tap/challenge') {
+      seq += 1;
+      return Response.json({
+        challengeId: `challenge-${seq}`, nonce: `nonce-${seq}`, clientId: 'gid',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      });
+    }
+    return Response.json({ authenticated: true, planTier: 'plus' });
+  });
+  vi.stubGlobal('fetch', fetchSpy);
+  mountOneTap({ delayMs: 0 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(configurations).toHaveLength(1);
+  const old = configurations[0];
+  await act(async () => {
+    if (suspendedTimer) {
+      vi.setSystemTime(Date.now() + 15 * 60_000);
+      old.callback({ credential: 'old' });
+      await vi.advanceTimersByTimeAsync(0);
+    } else {
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+    }
+  });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(configurations).toHaveLength(2);
+  expect(configurations[1].nonce).toBe('nonce-2');
+  expect(fetchSpy.mock.calls.map(call => call[0])).toEqual(['/auth/one-tap/challenge', '/auth/one-tap/challenge']);
+  const prompts = tracked.filter(row => row.event === 'onetap_prompt_attempt');
+  expect(prompts).toHaveLength(2);
+  expect(prompts[0].properties.attempt_id).not.toBe(prompts[1].properties.attempt_id);
+  await act(async () => {
+    old.callback({ credential: 'old-again' });
+    configurations[1].callback({ credential: 'new' });
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(fetchSpy.mock.calls.map(call => call[0])).toEqual(['/auth/one-tap/challenge', '/auth/one-tap/challenge', '/auth/one-tap']);
+  expect(tracked.filter(row => row.event === 'onetap_credential_received')).toHaveLength(1);
+  expect(tracked.filter(row => row.event === 'onetap_login_failed')).toHaveLength(0);
+});
+
+it('does not renew a dismissed prompt or a prompt cancelled by logout', async () => {
+  let momentListener: ((n: GooglePromptMomentNotification) => void) | undefined;
+  window.google = { accounts: { id: { initialize: vi.fn(), prompt: listener => { momentListener = listener; }, cancel: vi.fn() } } };
+  const fetchSpy = vi.fn(async () => Response.json({
+    challengeId: 'challenge', nonce: 'nonce', clientId: 'gid',
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+  }));
+  vi.stubGlobal('fetch', fetchSpy);
+  mountOneTap({ delayMs: 0 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  momentListener!({ isDismissedMoment: () => true });
+  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60_000); });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  await act(async () => { retryMotionOneTap(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
+  await act(async () => { suppressOneTapAfterConfirmedLogout(); await vi.advanceTimersByTimeAsync(15 * 60_000); });
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
+});
+
+it('uses server time rather than a skewed browser clock to schedule challenge expiry', async () => {
+  const initialize = vi.fn();
+  window.google = { accounts: { id: { initialize, prompt: vi.fn(), cancel: vi.fn() } } };
+  const serverNow = Date.now() - 60 * 60_000;
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    challengeId: 'challenge', nonce: 'nonce', clientId: 'gid',
+    expiresAt: new Date(serverNow + 15 * 60_000).toISOString(),
+  }, { headers: { date: new Date(serverNow).toUTCString() } })));
+  mountOneTap({ delayMs: 0 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(initialize).toHaveBeenCalledTimes(1);
+  expect(tracked[0].properties).toMatchObject({ stage: 'challenge', outcome: 'success' });
+});
+
+it('records an already expired challenge as unusable without repeatedly requesting it', async () => {
+  const fetchSpy = vi.fn(async () => Response.json({
+    challengeId: 'challenge', nonce: 'nonce', clientId: 'gid',
+    expiresAt: new Date(Date.now() - 1000).toISOString(),
+  }));
+  vi.stubGlobal('fetch', fetchSpy);
+  mountOneTap({ delayMs: 0 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60_000); });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  expect(tracked[0].properties).toMatchObject({ stage: 'challenge', outcome: 'failure', failure_reason: 'challenge_expired' });
+  expect(tracked[1].properties).toMatchObject({ outcome: 'challenge_failed', reason: 'CHALLENGE_INVALID' });
+});
+
+it('defers expiry renewal while hidden and resumes only if still eligible', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const cancel = vi.fn();
+  window.google = { accounts: { id: { initialize: vi.fn(), prompt: vi.fn(), cancel } } };
+  const fetchSpy = vi.fn(async () => Response.json({
+    challengeId: 'challenge', nonce: 'nonce', clientId: 'gid',
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+  }));
+  vi.stubGlobal('fetch', fetchSpy);
+  mountOneTap({ delayMs: 0 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  visibility.mockReturnValue('hidden');
+  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60_000); });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  visibility.mockReturnValue('visible');
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+  visibility.mockReturnValue('hidden');
+  await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60_000); });
+  suppressOneTapAfterConfirmedLogout();
+  visibility.mockReturnValue('visible');
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
+});
+
+it('preserves status and exchange stage when the response body hits the browser deadline', async () => {
+  let cfg: GoogleAccountsIdInitializeConfig | undefined;
+  window.google = { accounts: { id: { initialize: config => { cfg = config; }, prompt: vi.fn() } } };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/auth/one-tap/challenge') {
+      return Response.json({
+        challengeId: 'challenge', nonce: 'nonce', clientId: 'gid',
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      });
+    }
+    const response = new Response(null, { status: 200 });
+    response.json = async () => { throw new DOMException('deadline', 'TimeoutError'); };
+    return response;
+  }));
+  const onError = vi.fn();
+  mountOneTap({ delayMs: 0, onError });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  await act(async () => { cfg!.callback({ credential: 'test' }); await vi.advanceTimersByTimeAsync(0); });
+  const failure = tracked.find(row => row.event === 'onetap_login_failed');
+  expect(failure?.properties).toMatchObject({
+    stage: 'exchange', http_status: 200, failure_reason: 'browser_timeout', error_code: 'NETWORK_TIMEOUT',
+  });
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(tracked.filter(row => row.event === 'onetap_credential_received')).toHaveLength(1);
 });
