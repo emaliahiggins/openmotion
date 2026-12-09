@@ -63,8 +63,15 @@ function boundedVariables(value: unknown): boolean {
   return visit(value, 0) && Buffer.byteLength(JSON.stringify(value)) <= 64 * 1024;
 }
 
+function validFps(value: string | number): boolean {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 1 && value <= 240;
+  const [numerator, denominator = '1'] = value.split('/');
+  const rate = Number(numerator) / Number(denominator);
+  return Number.isFinite(rate) && rate >= 1 && rate <= 240;
+}
+
 export const executionSettingsSchema = z.strictObject({
-  fps: z.union([z.number().positive(), z.string().regex(/^\d{1,6}(?:\/\d{1,6})?$/)]).optional(),
+  fps: z.union([z.number(), z.string().regex(/^\d{1,6}(?:\/\d{1,6})?$/)]).refine(validFps).optional(),
   quality: z.enum(['draft', 'looks', 'delivery', 'standard', 'high']).optional(),
   resolution: z.string().regex(/^[a-z0-9-]{2,32}$/i).optional(),
   crf: z.number().int().min(0).max(51).optional(),
@@ -221,8 +228,7 @@ export function normalizeExecutionSettings(format: ExportFormat, settings: Recor
     const value = typeof raw === 'string' ? raw.trim() : raw;
     if (predicate(value)) normalized[key] = value;
   };
-  copy('fps', value => (typeof value === 'number' && value >= 1 && value <= 240) ||
-    (typeof value === 'string' && /^\d{1,6}(?:\/\d{1,6})?$/.test(value)));
+  copy('fps', value => (typeof value === 'number' || (typeof value === 'string' && /^\d{1,6}(?:\/\d{1,6})?$/.test(value))) && validFps(value));
   copy('quality', v => typeof v === 'string' && ['draft', 'looks', 'delivery', 'standard', 'high'].includes(v));
   copy('resolution', v => typeof v === 'string' && /^[a-z0-9-]{2,32}$/i.test(v) && v.toLowerCase() !== 'auto');
   if (format !== 'mov') {

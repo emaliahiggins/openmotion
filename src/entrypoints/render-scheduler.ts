@@ -37,7 +37,16 @@ async function main() {
     }
     if (req.method === 'POST' && req.url === '/allocate') {
       const request = allocationSchema.parse(await readBoundedJson(req, 8192));
-      sendJson(res, 200, await scheduler.allocate(request)); return;
+      const controller = new AbortController();
+      let allocated: Awaited<ReturnType<RenderJobScheduler['allocate']>> | undefined;
+      res.once('close', () => {
+        if (res.writableFinished) return;
+        controller.abort();
+        if (allocated) void scheduler.dispose(allocated.attempt, allocated.jobUid).catch(() => {});
+      });
+      allocated = await scheduler.allocate(request, controller.signal);
+      controller.signal.throwIfAborted();
+      sendJson(res, 200, allocated); return;
     }
     if (req.method === 'POST' && req.url === '/dispose') {
       const request = z.strictObject({
@@ -53,6 +62,18 @@ async function main() {
   }));
   server.maxConnections = 32;
   server.setTimeout(110_000, socket => socket.destroy());
+  let sweeping = false;
+  const sweep = () => {
+    if (sweeping) return;
+    sweeping = true;
+    void scheduler.sweepExpiredJobs().then(count => {
+      if (count) console.warn('Render scheduler reclaimed expired Jobs:', count);
+    }).catch(() => console.warn('Render scheduler cleanup check failed'))
+      .finally(() => { sweeping = false; });
+  };
+  sweep();
+  const sweepTimer = setInterval(sweep, 30_000);
+  sweepTimer.unref();
   const reload = setInterval(() => {
     void loadIdentity().then(next => {
       server.setSecureContext({ ...next, minVersion: 'TLSv1.3' });
@@ -71,6 +92,7 @@ async function main() {
   const shutdown = () => {
     accepting = false;
     clearInterval(reload);
+    clearInterval(sweepTimer);
     server.closeAllConnections();
     server.close();
   };

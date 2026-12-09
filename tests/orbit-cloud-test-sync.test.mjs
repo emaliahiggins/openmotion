@@ -694,6 +694,7 @@ test("parseDeployPushPaths and matchesWorkflowPath match runtime/workflow inputs
 	for (const matchedFile of [
 		"repository-media.json",
 		"deploy/Dockerfile",
+		"deploy/render-execution/chromium",
 		"src/entrypoints/api.ts",
 		"packages/design-system/index.ts",
 		"docs/transcripts.md",

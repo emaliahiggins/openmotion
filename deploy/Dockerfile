@@ -239,7 +239,7 @@ FROM worker-render AS render-runner
 USER root
 COPY scripts/patch-isolated-render-engine.mjs ./scripts/
 COPY deploy/render-execution/ ./deploy/render-execution/
-RUN node scripts/patch-isolated-render-engine.mjs
+RUN node scripts/patch-isolated-render-engine.mjs && chmod 0755 /app/deploy/render-execution/chromium
 ENV R1_ROLE=runner \
     HYPERFRAMES_BROWSER_PATH=/app/deploy/render-execution/chromium \
     PRODUCER_HEADLESS_SHELL_PATH=/app/deploy/render-execution/chromium

@@ -130,3 +130,123 @@ test('scheduler Job templates contain one restricted guest and no credential ref
   assert.ok(spec.containers[0].env.every((entry: any) => 'value' in entry && !('valueFrom' in entry)));
   assert.equal((job as any).spec.backoffLimit, 0);
 });
+
+test('scheduler reuses a matching allocation, verifies the live Pod and disposes by UID', async () => {
+  const { RenderJobScheduler } = await import('../../src/render-execution/scheduler.ts');
+  const { KubernetesRequestError } = await import('../../src/render-execution/kubernetes.ts');
+  const image = 'ghcr.io/nexu-io/openmotion-render-runner@sha256:' + 'd'.repeat(64);
+  const config: SchedulerConfig = {
+    namespace: 'openmotion-render-fixtures',
+    images: { runner: image, expectation: image, verifier: image },
+    gateTargets: targets, fixtureInputs: new Set([inputIdentity]), enabled: true,
+  };
+  const deadlineMs = Date.now() + 25 * 60_000 + 10_000;
+  const request = { role: 'runner' as const, attempt, deadlineMs, inputIdentity,
+    clientCertPem: createTransferIdentity(attempt, 'broker', deadlineMs).cert };
+  const guest = createTransferIdentity(attempt, 'guest', deadlineMs);
+  const spec = buildRenderJob({ config, ...request }) as any;
+  const job = { metadata: { ...spec.metadata, uid: 'fixture-job-uid' } };
+  assert.equal(spec.spec.activeDeadlineSeconds, 1500);
+  const pod = {
+    metadata: { uid: 'fixture-pod-uid', name: 'fixture-pod', ownerReferences: [{ uid: job.metadata.uid, kind: 'Job', controller: true }] },
+    spec: spec.spec.template.spec,
+    status: { phase: 'Running', podIP: '192.0.2.10', containerStatuses: [{ name: 'guest', imageID: image, restartCount: 0 }] },
+  };
+  const deleted: unknown[] = [];
+  let hasPod = true;
+  const scheduler = new RenderJobScheduler(config, {
+    async json(method, route, body) {
+      if (method === 'POST') throw new KubernetesRequestError(409);
+      if (method === 'DELETE') { deleted.push(body); return {}; }
+      if (route.includes('/pods?')) return { items: hasPod ? [pod] : [] };
+      return job;
+    },
+    async log() { return JSON.stringify({ version: 1, attempt, certPem: guest.cert }) + '\n'; },
+  });
+  const allocation = await scheduler.allocate(request);
+  assert.equal(allocation.jobUid, job.metadata.uid);
+  assert.equal(allocation.podUid, pod.metadata.uid);
+  assert.equal(allocation.certPem, guest.cert);
+  await scheduler.dispose(attempt, allocation.jobUid);
+  assert.deepEqual((deleted[0] as any).preconditions, { uid: job.metadata.uid });
+  // Cancellation of an allocation waiting for its first Pod reclaims its Job.
+  hasPod = false;
+  await assert.rejects(scheduler.allocate(request, AbortSignal.timeout(20)));
+  assert.equal(deleted.length, 2);
+  // A changed live image is rejected rather than returning the Pod to the broker.
+  hasPod = true;
+  pod.status.containerStatuses[0]!.imageID = 'ghcr.io/nexu-io/openmotion-render-runner@sha256:' + 'e'.repeat(64);
+  await assert.rejects(scheduler.allocate(request), /image digest/);
+  assert.equal(deleted.length, 3);
+});
+
+test('broker checks guest readiness before manifest delivery and disposes on a denied gate', async () => {
+  const https = await import('node:https');
+  const { certificateDigest, validateTransferCertificate } = await import('../../src/render-execution/identity.ts');
+  const { KubernetesRenderExecutionAdapter } = await import('../../src/render-execution/adapter.ts');
+  const { readBoundedJson, sendJson } = await import('../../src/render-execution/wire.ts');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'r1-adapter-test-'));
+  const deadlineMs = Date.now() + 60_000;
+  const schedulerIdentity = createTransferIdentity(attempt, 'guest', deadlineMs);
+  const brokerClient = createTransferIdentity(attempt, 'broker', deadlineMs);
+  const guestIdentity = createTransferIdentity(attempt, 'guest', deadlineMs);
+  let guestServer: import('node:https').Server | undefined;
+  let guestPort = 0;
+  let delivered = 0;
+  let disposed = 0;
+  const guestReport = await observeNetworkGate(targets, { tcp: async () => false, dns: async () => true });
+  const schedulerServer = https.createServer({
+    key: schedulerIdentity.key, cert: schedulerIdentity.cert, ca: brokerClient.cert,
+    requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3',
+  }, (req, res) => void (async () => {
+    if (req.url === '/dispose') {
+      disposed++;
+      sendJson(res, 200, { ok: true }); return;
+    }
+    assert.equal(req.url, '/allocate');
+    const allocation = await readBoundedJson(req, 8192) as { clientCertPem: string };
+    guestServer = https.createServer({
+      key: guestIdentity.key, cert: guestIdentity.cert, ca: allocation.clientCertPem,
+      requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3',
+    }, (guestReq, guestRes) => {
+      if (guestReq.url === '/ready') sendJson(guestRes, 200, { attempt, gate: guestReport });
+      else { delivered++; sendJson(guestRes, 400, { ok: false }); }
+    });
+    await new Promise<void>(resolve => guestServer!.listen(guestPort, '127.0.0.1', resolve));
+    sendJson(res, 200, {
+      attempt, jobUid: 'fixture-job', podUid: 'fixture-pod', ip: '127.0.0.1', imageId: 'fixture-image',
+      certPem: guestIdentity.cert, certDigest: certificateDigest(validateTransferCertificate(guestIdentity.cert, attempt, 'guest', deadlineMs)),
+      gateTargets: targets,
+    });
+  })().catch(() => sendJson(res, 500, { ok: false })));
+  try {
+    // Reserve an ephemeral loopback port for the adapter's fixed guest port; no external requests.
+    const net = await import('node:net');
+    const reservation = net.createServer();
+    await new Promise<void>(resolve => reservation.listen(0, '127.0.0.1', resolve));
+    guestPort = (reservation.address() as import('node:net').AddressInfo).port;
+    await new Promise<void>(resolve => reservation.close(() => resolve()));
+    await new Promise<void>(resolve => schedulerServer.listen(0, '127.0.0.1', resolve));
+    const source = Buffer.from('<html><p>Benign fixture</p></html>');
+    await writeFile(path.join(root, 'index.html'), source);
+    const manifest = parseExecutionManifest({
+      version: 1, attempt, deadlineMs, inputIdentity,
+      operation: { kind: 'thumbnail', compositionPath: 'index.html', timeSec: 0, width: 320, height: 180 },
+      files: [{ path: 'index.html', bytes: source.length, sha256: hash(source), mimeType: 'text/html' }],
+    });
+    const adapter = new KubernetesRenderExecutionAdapter(async () => ({
+      options: peerIdentityOptions({
+        identity: brokerClient, attempt, deadlineMs, peerPem: schedulerIdentity.cert,
+        ip: '127.0.0.1', port: (schedulerServer.address() as import('node:net').AddressInfo).port,
+      }),
+    }), guestPort);
+    await assert.rejects(adapter.execute({ manifest, sourceRoot: root, outputRoot: path.join(root, 'output'),
+      signal: AbortSignal.timeout(5000) }), /gate/i);
+    assert.equal(delivered, 0);
+    assert.equal(disposed, 1);
+  } finally {
+    if (guestServer) await new Promise<void>(resolve => guestServer!.close(() => resolve()));
+    await new Promise<void>(resolve => schedulerServer.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});

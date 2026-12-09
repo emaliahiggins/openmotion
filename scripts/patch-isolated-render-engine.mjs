@@ -30,7 +30,7 @@ await patch('hyperframes/dist/chunk-IAZ2A7D6.js', [
     '  throw new Error("Single-process Chromium fallback is disabled in isolated rendering");', 1],
 ]);
 await patch('hyperframes/dist/chunk-WE42NVH7.js', [
-  ['["--no-sandbox", "--dump-dom", "about:blank"]', '["--dump-dom", "about:blank"]', 1],
+  ['["--no-sandbox", "--dump-dom", "about:blank"]', '["--headless", "--dump-dom", "about:blank"]', 1],
 ]);
 await patch('hyperframes/dist/capture-FCLAEX5L.js', [
   ['    ...needsLinuxSandboxException ? ["--no-sandbox"] : [],\n', '', 1],

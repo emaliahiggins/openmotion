@@ -56,7 +56,7 @@ export function requireVerifiedSlot(slot: VerificationSlot, result: ArtifactVeri
   if (slot.format === 'mp4') {
     const report = result.report;
     if (report?.status !== 'passed' || report.sha256 !== slot.sha256 ||
-        JSON.stringify(report.expected) !== JSON.stringify(slot.expected) ||
+        (!slot.expected || (['width', 'height', 'fps', 'duration', 'audio'] as const).some(key => report.expected[key] !== slot.expected?.[key])) ||
         report.checks.length !== REQUIRED_MP4_CHECKS.length ||
         REQUIRED_MP4_CHECKS.some(name => report.checks.filter(c => c.name === name && c.status === 'passed').length !== 1)) {
       throw new Error('Incomplete MP4 technical verification report');

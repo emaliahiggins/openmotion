@@ -170,7 +170,7 @@ export async function serveGuest(options: GuestOptions): Promise<void> {
   const server = https.createServer({
     key: identity.key, cert: identity.cert, ca: options.brokerCert,
     requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3',
-    maxHeaderSize: 8192, requestTimeout: 30_000, headersTimeout: 5000,
+    maxHeaderSize: 8192, requestTimeout: 0, headersTimeout: 5000,
   }, (req, res) => void handle(req, res).catch(() => {
     if (!res.headersSent) sendJson(res, 400, { ok: false });
     else res.destroy();

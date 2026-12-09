@@ -37,14 +37,22 @@ async function verifyOtherVideo(file: string, slot: VerificationSlot, signal: Ab
     '-protocol_whitelist', 'file,pipe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', file,
   ], options);
   if (stderr.trim()) throw new Error('Artifact metadata probe failed');
-  const probe = JSON.parse(stdout) as { format?: { format_name?: string }; streams?: Array<{
-    codec_type?: string; width?: number; height?: number; r_frame_rate?: string;
+  const probe = JSON.parse(stdout) as { format?: { format_name?: string; duration?: string }; streams?: Array<{
+    codec_type?: string; width?: number; height?: number; r_frame_rate?: string; duration?: string;
   }> };
   const names = probe.format?.format_name?.split(',') ?? [];
   const video = probe.streams?.filter(stream => stream.codec_type === 'video') ?? [];
   if (!names.includes(slot.format) || video.length !== 1 ||
       !Number.isSafeInteger(video[0]?.width) || !Number.isSafeInteger(video[0]?.height) ||
       video[0]!.width! < 1 || video[0]!.height! < 1) throw new Error('Invalid rendered container or video stream');
+  if (slot.format === 'mov' || slot.format === 'webm') {
+    const [num, den = '1'] = (video[0]?.r_frame_rate ?? '').split('/');
+    const fps = Number(num) / Number(den);
+    const duration = Number(video[0]?.duration ?? probe.format?.duration);
+    if (!Number.isFinite(fps) || fps <= 0 || !Number.isFinite(duration) || duration <= 0) {
+      throw new Error('Rendered video has invalid frame rate or duration');
+    }
+  }
   const decoded = await execute(bins.ffmpeg, [
     '-protocol_whitelist', 'file,pipe', '-hide_banner', '-loglevel', 'error', '-nostdin',
     '-xerror', '-err_detect', 'explode', '-i', file, '-map', '0:v:0', '-map', '0:a?',

@@ -180,6 +180,7 @@ function createFakeRenderDb(snapshotFiles: unknown[], onUpdate?: (values: Record
       const chain: Record<string, unknown> = {
         from: () => chain,
         where: () => chain,
+        limit: () => chain,
         then: (ok: (v: unknown) => unknown, err?: (e: unknown) => unknown) =>
           Promise.resolve(snapshotFiles).then(ok, err),
       };

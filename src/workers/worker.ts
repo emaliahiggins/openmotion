@@ -369,10 +369,10 @@ export async function startRenderWorker(deps: RenderWorkerDeps): Promise<{
       }
       const controller = new AbortController();
       const assertLease = isolated ? async () => {
-        if (!token || await job.extendLock(token, 120_000) !== 1) throw new Error('Render queue lease lost');
+        if (!token || await job.extendLock(token, 120_000) !== 1) throw new Error('RENDER_LEASE_LOST');
       } : undefined;
       const leaseTimer = isolated ? setInterval(() => {
-        void assertLease?.().catch(() => controller.abort(new Error('COMMAND_CANCELLED')));
+        void assertLease?.().catch(() => controller.abort(new Error('RENDER_LEASE_LOST')));
       }, 5000) : undefined;
       leaseTimer?.unref();
       activeJobs += 1;

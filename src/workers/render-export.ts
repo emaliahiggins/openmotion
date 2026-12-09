@@ -42,6 +42,7 @@ import { cancelChannel, jobChannel, projectChannel, type RedisEventBus } from '.
 import {
   compThumbnailKey,
   exportKey,
+  isolatedRenderExportKey,
 } from '../infra/storage.ts';
 import { resolveBlobStorageKey } from '../services/project-files-service.ts';
 import type { BlobScope } from '../contracts/storage.ts';
@@ -671,6 +672,7 @@ export async function processExportRenderJob(
   let uploadedOutputKey: string | null = null;
   let uploadedLogKey: string | null = null;
   let isolatedCommitted = false;
+  let explicitCancel = false;
   let executionDeadline = startedMs + RENDER_TIMEOUT_MS;
   let isolatedSignal: AbortSignal | undefined;
   let fenceCheck: NodeJS.Timeout | undefined;
@@ -785,6 +787,18 @@ export async function processExportRenderJob(
     ]);
   };
 
+  const assertClaim = async () => {
+    await deps.assertLease?.();
+    const [row] = await deps.db.select({ id: jobs.id, state: jobs.state, claimToken: jobs.claimToken })
+      .from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.workspaceId, workspaceId))).limit(1);
+    if (row?.claimToken === claimToken && row.state === 'cancelling') {
+      explicitCancel = true;
+      abortController.abort(new Error('COMMAND_CANCELLED'));
+      throw new Error('COMMAND_CANCELLED');
+    }
+    if (row?.claimToken !== claimToken || row.state !== 'running') throw new Error('RENDER_LEASE_LOST');
+  };
+
   const checkpointStage = async (stage: string, progress: number) => {
     if (isolated) {
       isolatedSignal?.throwIfAborted();
@@ -803,6 +817,10 @@ export async function processExportRenderJob(
       )
       .returning({ id: jobs.id });
     if (updated.length === 0) {
+      if (isolated) {
+        await assertClaim();
+        throw new Error('RENDER_LEASE_LOST');
+      }
       throw new Error('COMMAND_CANCELLED');
     }
     await publishProgress('running', stage, progress);
@@ -842,13 +860,9 @@ export async function processExportRenderJob(
       fenceCheck = setInterval(() => {
         if (checking) return;
         checking = true;
-        void (async () => {
-          await deps.assertLease?.();
-          const rows = await deps.db.select({ id: jobs.id }).from(jobs).where(and(
-            eq(jobs.id, jobId), eq(jobs.workspaceId, workspaceId), eq(jobs.claimToken, claimToken), eq(jobs.state, 'running'),
-          )).limit(1);
-          if (!rows.length) throw new Error('Render claim lost');
-        })().catch(() => abortController.abort(new Error('COMMAND_CANCELLED'))).finally(() => { checking = false; });
+        void assertClaim().catch(() => {
+          if (!explicitCancel) abortController.abort(new Error('RENDER_LEASE_LOST'));
+        }).finally(() => { checking = false; });
       }, 1000);
       fenceCheck.unref();
     }
@@ -871,6 +885,7 @@ export async function processExportRenderJob(
 
     // 2. Listen for Redis cancellation signals immediately after claiming.
     unsubscribeCancel = await deps.eventBus.subscribe(cancelChannel(jobId), () => {
+      explicitCancel = true;
       abortController.abort(new Error('COMMAND_CANCELLED'));
     });
 
@@ -997,7 +1012,7 @@ export async function processExportRenderJob(
     const enqueueRedisProgressPublish = (stage: string, progress: number) => {
       redisPublishChain = redisPublishChain
         .then(() => {
-          if (abortController.signal.aborted) return;
+          if (abortController.signal.aborted || isolatedSignal?.aborted) return;
           return publishProgress('running', stage, progress);
         })
         .catch(() => undefined);
@@ -1038,7 +1053,10 @@ export async function processExportRenderJob(
               ? Math.max(15, Math.min(85, Math.round(15 + parsed.progress * 0.7)))
               : lastScaledProgress;
           const scaledProgress = Math.max(lastScaledProgress, candidateProgress);
-          const nextStage = parsed.stage ?? lastStage;
+          const reportedStage = parsed.stage;
+          const safeStage = !isolated || (reportedStage && /^(Starting browsers(?: \(\d+\/\d+ ready\))?|Extracting video frames|Capturing frame(?: \d+\/\d+)?|Encoding (?:video|frame \d+\/\d+)|Assembling final video|Compiling composition)$/.test(reportedStage))
+            ? reportedStage : undefined;
+          const nextStage = safeStage ?? lastStage;
           if (scaledProgress === lastScaledProgress && nextStage === lastStage) return;
 
           const nextPhase = renderStagePhaseKey(nextStage);
@@ -1082,7 +1100,7 @@ export async function processExportRenderJob(
     }
 
     const renderLogContent = `${renderResult.stdout}\n${renderResult.stderr}`.trim() + '\n';
-    const logKey = exportKey(workspaceId, jobId, isolated ? `${claimToken}.render.log` : 'render.log');
+    const logKey = isolated ? isolatedRenderExportKey(workspaceId, jobId, claimToken, 'render.log') : exportKey(workspaceId, jobId, 'render.log');
     const logBytes = Buffer.from(renderLogContent, 'utf8');
     if (isolated) await checkpointStage('rendering', 85);
     await deps.storage.putObject(logKey, logBytes, 'text/plain; charset=utf-8', logBytes.byteLength, isolatedSignal)
@@ -1156,7 +1174,7 @@ export async function processExportRenderJob(
 
     const outputStat = await stat(outputFilePath);
     const outputSha256 = verificationReport?.sha256 ?? (await computeFileSha256(outputFilePath));
-    const outputKey = exportKey(workspaceId, jobId, isolated ? `${claimToken}.${format}` : safeOutputName);
+    const outputKey = isolated ? isolatedRenderExportKey(workspaceId, jobId, claimToken, `artifact.${format}`) : exportKey(workspaceId, jobId, safeOutputName);
     const mimeType = mimeTypeForExportFormat(format);
 
     if (isolated) {
@@ -1214,7 +1232,10 @@ export async function processExportRenderJob(
         await deps.storage.deleteObject(uploadedLogKey).catch(() => {});
         uploadedLogKey = null;
       }
-      if (isolated) throw new Error('COMMAND_CANCELLED');
+      if (isolated) {
+        await assertClaim();
+        throw new Error('RENDER_LEASE_LOST');
+      }
       await deps.db
         .update(jobs)
         .set(
@@ -1254,10 +1275,15 @@ export async function processExportRenderJob(
     return { jobId, state: 'completed', ...resultJson };
   } catch (error) {
     if (claimed && !isolatedCommitted) {
-      const isCancelled =
-        abortController.signal.aborted || deps.executionSignal?.aborted || (error instanceof Error && error.message === 'COMMAND_CANCELLED');
+      const isCancelled = isolated ? explicitCancel :
+        abortController.signal.aborted || (error instanceof Error && error.message === 'COMMAND_CANCELLED');
+      const interrupted = isolated && !isCancelled && (deps.executionSignal?.aborted ||
+        (abortController.signal.reason instanceof Error && abortController.signal.reason.message === 'RENDER_LEASE_LOST') ||
+        (error instanceof Error && error.message === 'RENDER_LEASE_LOST'));
       const errCode = (error as NodeJS.ErrnoException | undefined)?.code;
-      if (failureStage === 'render' && (errCode === 'COMMAND_TIMEOUT' || (isolated && Date.now() >= executionDeadline))) {
+      if (interrupted) {
+        failureCode = 'EXPORT_WORKER_INTERRUPTED';
+      } else if (failureStage === 'render' && (errCode === 'COMMAND_TIMEOUT' || (isolated && Date.now() >= executionDeadline))) {
         failureCode = 'EXPORT_RENDER_TIMEOUT';
       } else if (failureStage === 'output' && errCode === 'ENOENT') {
         failureCode = 'EXPORT_OUTPUT_MISSING';
@@ -1278,7 +1304,7 @@ export async function processExportRenderJob(
           } : {}),
         })).where(and(
           eq(jobs.id, jobId), eq(jobs.workspaceId, workspaceId), eq(jobs.claimToken, claimToken),
-          or(eq(jobs.state, 'running'), eq(jobs.state, 'cancelling')),
+          isCancelled ? or(eq(jobs.state, 'running'), eq(jobs.state, 'cancelling')) : eq(jobs.state, 'running'),
         )).returning({ id: jobs.id }).catch(() => []);
         if (rows.length) {
           await publishProgress(state, state, 0, isCancelled ? {} : { errorCode: failureCode });

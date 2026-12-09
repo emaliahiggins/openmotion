@@ -42,7 +42,11 @@ const jobSchema = z.object({
   metadata: z.object({
     uid: z.string().min(1), name: z.string().min(1), annotations: z.record(z.string(), z.string()).optional(),
   }),
-  status: z.object({ succeeded: z.number().optional(), failed: z.number().optional() }).optional(),
+  status: z.object({
+    succeeded: z.number().optional(), failed: z.number().optional(),
+    completionTime: z.string().optional(),
+    conditions: z.array(z.object({ type: z.string(), status: z.string(), lastTransitionTime: z.string().optional() })).optional(),
+  }).optional(),
 });
 const podSchema = z.object({
   metadata: z.object({
@@ -134,7 +138,7 @@ export function buildRenderJob(params: {
 }): Record<string, unknown> {
   const { config, role, deadlineMs, attempt } = params;
   const budget = budgets[role];
-  const seconds = Math.max(1, Math.floor((deadlineMs - Date.now()) / 1000));
+  const seconds = Math.min(1500, Math.max(1, Math.floor((deadlineMs - Date.now()) / 1000)));
   const name = jobName(attempt);
   const labels = { 'app.kubernetes.io/name': 'openmotion-render-guest', 'r1.openmotion/role': role, 'r1.openmotion/attempt': attempt };
   return {
@@ -142,6 +146,7 @@ export function buildRenderJob(params: {
     metadata: {
       name, namespace: config.namespace, labels,
       annotations: {
+        'r1.openmotion/role': role,
         'r1.openmotion/deadline': String(deadlineMs),
         'r1.openmotion/input-identity': params.inputIdentity ?? '',
         'r1.openmotion/client-cert': createHash('sha256').update(params.clientCertPem ?? '').digest('hex'),
@@ -260,11 +265,12 @@ export class RenderJobScheduler {
     await this.deleteJob(attempt, uid);
   }
 
-  async allocate(input: AllocationRequest): Promise<AllocatedGuest> {
+  async allocate(input: AllocationRequest, signal?: AbortSignal): Promise<AllocatedGuest> {
     const request = allocationSchema.parse(input);
+    signal?.throwIfAborted();
     const now = Date.now();
     if (!this.config.enabled || !this.config.fixtureInputs.has(request.inputIdentity) ||
-        request.deadlineMs <= now || request.deadlineMs > now + 25 * 60_000) {
+        request.deadlineMs <= now || request.deadlineMs > now + 25 * 60_000 + 30_000) {
       throw new Error('Render fixture scheduling is not authorized');
     }
     validateTransferCertificate(request.clientCertPem, request.attempt, 'broker', request.deadlineMs);
@@ -273,11 +279,14 @@ export class RenderJobScheduler {
     try {
       job = jobSchema.parse(await this.kube.json('POST', this.jobsRoute, spec));
     } catch (error) {
-      if (!(error instanceof KubernetesRequestError) || error.status !== 409) throw error;
+      if (error instanceof KubernetesRequestError && error.status !== 409) throw error;
+      // A timed-out create may still have reached the API server. Re-read by the unique
+      // attempt name; the following binding checks must pass before using/deleting it.
       job = await this.getJob(jobName(request.attempt));
     }
     const annotations = job.metadata.annotations;
     if (job.metadata.name !== jobName(request.attempt) ||
+        annotations?.['r1.openmotion/role'] !== request.role ||
         annotations?.['r1.openmotion/deadline'] !== String(request.deadlineMs) ||
         annotations?.['r1.openmotion/input-identity'] !== request.inputIdentity ||
         annotations?.['r1.openmotion/client-cert'] !== createHash('sha256').update(request.clientCertPem).digest('hex')) {
@@ -287,6 +296,7 @@ export class RenderJobScheduler {
     let seenPod: string | undefined;
     try {
       while (Date.now() < waitUntil) {
+        signal?.throwIfAborted();
         const pod = await this.onePod(job, request.role);
         if (pod) {
           if (seenPod && seenPod !== pod.metadata.uid) throw new Error('Render Pod replaced');
@@ -302,6 +312,7 @@ export class RenderJobScheduler {
               const cert = validateTransferCertificate(record.certPem, request.attempt, 'guest', request.deadlineMs);
               const after = await this.onePod(job, request.role);
               if (after?.metadata.uid !== pod.metadata.uid) throw new Error('Render Pod identity changed');
+              signal?.throwIfAborted();
               return {
                 attempt: request.attempt, jobUid: job.metadata.uid, podUid: pod.metadata.uid,
                 ip: pod.status.podIP, imageId: pod.status.containerStatuses[0].imageID,
@@ -310,13 +321,34 @@ export class RenderJobScheduler {
             }
           }
         }
-        await delay(500);
+        await delay(500, undefined, { signal });
       }
       throw new Error('Render guest allocation timed out');
     } catch (error) {
       await this.deleteJob(request.attempt, job.metadata.uid).catch(() => {});
       throw error;
     }
+  }
+
+  async sweepExpiredJobs(now = Date.now()): Promise<number> {
+    const response = z.object({ items: z.array(jobSchema).max(16) }).parse(await this.kube.json(
+      'GET', `${this.jobsRoute}?labelSelector=${encodeURIComponent('app.kubernetes.io/name=openmotion-render-guest')}&limit=16`,
+    ));
+    let removed = 0;
+    for (const job of response.items) {
+      const attempt = /^om-r1-([a-f0-9]{32})$/.exec(job.metadata.name)?.[1];
+      if (!attempt) continue;
+      const deadline = Number(job.metadata.annotations?.['r1.openmotion/deadline']);
+      const terminal = job.status?.completionTime ?? job.status?.conditions?.find(c =>
+        ['Complete', 'Failed'].includes(c.type) && c.status === 'True')?.lastTransitionTime;
+      const terminalAt = terminal ? Date.parse(terminal) : NaN;
+      if (!Number.isSafeInteger(deadline) || deadline <= now ||
+          (Number.isFinite(terminalAt) && terminalAt + 60_000 <= now)) {
+        await this.deleteJob(attempt, job.metadata.uid);
+        removed++;
+      }
+    }
+    return removed;
   }
 
   private async probe(role: 'runner' | 'verifier'): Promise<boolean> {
