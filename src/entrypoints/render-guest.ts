@@ -24,6 +24,7 @@ async function main(): Promise<void> {
     }
   };
   if (process.env.R1_HEALTH_PROBE === '1') {
+    if (role === 'expectation') await import('../render-execution/runner.ts');
     await preflight(AbortSignal.timeout(30_000));
     console.log(JSON.stringify({ version: 1, role, ready: true }));
     return;

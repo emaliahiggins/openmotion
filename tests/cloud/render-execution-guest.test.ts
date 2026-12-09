@@ -250,3 +250,57 @@ test('broker checks guest readiness before manifest delivery and disposes on a d
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('readiness checks all three role images and sweeper deletes only expired Jobs', async () => {
+  const { RenderJobScheduler } = await import('../../src/render-execution/scheduler.ts');
+  const image = 'ghcr.io/nexu-io/openmotion-render-runner@sha256:' + 'd'.repeat(64);
+  const config: SchedulerConfig = {
+    namespace: 'openmotion-render-fixtures',
+    images: { runner: image, expectation: image, verifier: image },
+    gateTargets: targets, fixtureInputs: new Set([inputIdentity]), enabled: true,
+  };
+  const created = new Map<string, any>();
+  const deleted: string[] = [];
+  const scheduler = new RenderJobScheduler(config, {
+    async json(method, route, body) {
+      if (method === 'POST') {
+        const spec = body as any;
+        const job = { ...spec, metadata: { ...spec.metadata, uid: spec.metadata.name }, status: { succeeded: 1 } };
+        created.set(job.metadata.name, job);
+        return job;
+      }
+      if (method === 'DELETE') {
+        deleted.push((body as any).preconditions.uid);
+        return {};
+      }
+      if (route.includes('/jobs?')) {
+        return { items: [...created.values()] };
+      }
+      if (route.includes('/pods?')) {
+        const name = new URL('https://example.invalid' + route).searchParams.get('labelSelector')!.slice('job-name='.length);
+        const job = created.get(name);
+        return { items: [{
+          metadata: { name, uid: name, ownerReferences: [{ uid: name, kind: 'Job', controller: true }] },
+          spec: job.spec.template.spec,
+          status: { phase: 'Succeeded', containerStatuses: [{ name: 'guest', imageID: image, restartCount: 0 }] },
+        }] };
+      }
+      return created.get(route.split('/').at(-1)!);
+    },
+    async log(route) {
+      const name = route.split('/').at(-2)!;
+      return JSON.stringify({ version: 1, ready: true, role: created.get(name).metadata.labels['r1.openmotion/role'] });
+    },
+  });
+  assert.equal(scheduler.readiness().chromium, false);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(scheduler.readiness().chromium, true);
+  assert.deepEqual([...created.values()].map(job => job.metadata.labels['r1.openmotion/role']).sort(),
+    ['expectation', 'runner', 'verifier']);
+  assert.equal(deleted.length, 3);
+  const jobs = [...created.values()];
+  jobs[0].metadata.annotations['r1.openmotion/deadline'] = String(Date.now() - 1);
+  const count = await scheduler.sweepExpiredJobs();
+  assert.equal(count, 1);
+  assert.equal(deleted.at(-1), jobs[0].metadata.uid);
+});

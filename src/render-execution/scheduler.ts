@@ -351,7 +351,7 @@ export class RenderJobScheduler {
     return removed;
   }
 
-  private async probe(role: 'runner' | 'verifier'): Promise<boolean> {
+  private async probe(role: ExecutionRole): Promise<boolean> {
     const attempt = newExecutionAttempt();
     const deadlineMs = Date.now() + 90_000;
     const job = jobSchema.parse(await this.kube.json('POST', this.jobsRoute, buildRenderJob({
@@ -378,7 +378,7 @@ export class RenderJobScheduler {
 
   readiness(): { ffmpeg: boolean; ffprobe: boolean; chromium: boolean } {
     if (this.config.enabled && !this.healthTask && Date.now() - this.health.checkedAt > 5 * 60_000) {
-      this.healthTask = Promise.all([this.probe('runner'), this.probe('verifier')])
+      this.healthTask = Promise.all([this.probe('runner'), this.probe('expectation'), this.probe('verifier')])
         .then(results => { this.health = { checkedAt: Date.now(), ok: results.every(Boolean) }; })
         .catch(() => { this.health = { checkedAt: Date.now(), ok: false }; })
         .finally(() => { this.healthTask = undefined; });
