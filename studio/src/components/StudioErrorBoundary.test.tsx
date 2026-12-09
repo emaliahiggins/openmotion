@@ -18,7 +18,6 @@ vi.mock("../telemetry/events", () => ({
   trackStudioFeedbackInterviewClick: vi.fn(),
 }));
 
-await import("./feedback/CrashFeedbackPrompt");
 const { StudioErrorBoundary } = await import("./StudioErrorBoundary");
 const { trackStudioFeedbackShown } = await import("../telemetry/events");
 const { captureReactBoundaryError } = await import("@openmotion/observability/browser");
@@ -48,14 +47,16 @@ afterEach(() => {
   consoleError.mockRestore();
 });
 
-const renderCrashed = () =>
-  act(async () => {
+const renderCrashed = async () => {
+  await act(async () => {
     root.render(
       <StudioErrorBoundary>
         <Boom />
       </StudioErrorBoundary>,
     );
   });
+  await act(async () => { await vi.dynamicImportSettled(); });
+};
 
 describe("StudioErrorBoundary", () => {
   it("shows the crash screen with the error message and both recovery paths", async () => {
@@ -126,6 +127,7 @@ it("localizes crash recovery inside the product host and respects its feedback s
 
 it("localizes Chinese crash prompts, chips and hints without changing answer IDs", async () => {
   await act(async () => root.render(<I18nProvider initialLocale="zh-CN"><StudioErrorBoundary><Boom /></StudioErrorBoundary></I18nProvider>));
+  await act(async () => { await vi.dynamicImportSettled(); });
   expect(container.textContent).toContain('编辑器崩溃了。你刚才在做什么？');
   expect(container.textContent).toContain('选择一项，或填写其他情况。');
   expect(container.querySelector('input')?.placeholder).toBe(translate('zh-CN', 'The last thing you touched'));

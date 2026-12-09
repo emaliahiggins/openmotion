@@ -197,7 +197,7 @@ it("announces Happywan at launch using the hosted banner placement and server cl
       </ShellProvider>,
     ),
   );
-  await vi.waitFor(() => expect(container.querySelector("aside")).not.toBeNull());
+  expect(container.querySelector("aside")).not.toBeNull();
   expect(container.textContent).not.toContain("Happywan");
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect([...container.querySelectorAll("b")].map((node) => node.textContent)).toContain(
