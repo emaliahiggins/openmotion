@@ -43,11 +43,8 @@ export async function motionApi<T>(path: string, init?: MotionApiRequestInit, pr
   } catch {
     // Non-JSON error body.
   }
-  // Responses belong to the account that initiated the request, including
-  // successful mutation receipts and authentication failures.
-  if (epoch !== getPrivateCacheEpoch()) throw new DOMException('Aborted', 'AbortError');
   if (!response.ok) {
-    if (response.status === 401 && getPrivateSwrIdentity()) clearPrivateSwrCache('unauthorized');
+    if (response.status === 401 && epoch === getPrivateCacheEpoch() && getPrivateSwrIdentity()) clearPrivateSwrCache('unauthorized');
     const message = typeof data.error === 'string' ? data.error : 'Workspace connection failed';
     const error = new Error(message) as Error & {
       status?: number;

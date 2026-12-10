@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { observeStudioSavedAt } from '../utils/studioSaveState';
-import { useWorkspace } from './useWorkspace';
+import { motionApi, useWorkspace } from './useWorkspace';
 import { clearPrivateSwrCache, readSwrCache, setPrivateSwrIdentity, setSwrCacheEnabledForTests } from './swrCache';
 import { notifyProjectActivity } from './workspaceRefresh';
 import { I18nProvider, useI18n } from '../i18n/I18n';
@@ -591,4 +591,32 @@ it('discards a retired rename receipt instead of publishing it to the new worksp
     act(() => clearPrivateSwrCache());
     setSwrCacheEnabledForTests(null);
   }
+});
+
+
+it('keeps public catalog reads available during first account hydration', async () => {
+  clearPrivateSwrCache();
+  const response = Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(response.promise);
+  const pending = motionApi<{ items: string[] }>('/template-catalog');
+  try {
+    setPrivateSwrIdentity({ userId: 'fixture', workspaceId: 'workspace' });
+    response.resolve(Response.json({ items: ['public template'] }));
+    expect(await pending).toEqual({ items: ['public template'] });
+  } finally { clearPrivateSwrCache(); }
+});
+
+it('preserves a mutation authentication failure when a concurrent read detects session loss first', async () => {
+  setPrivateSwrIdentity({ userId: 'fixture', workspaceId: 'workspace' });
+  const response = Promise.withResolvers<Response>();
+  fetcher.mockReturnValueOnce(response.promise);
+  const pending = motionApi('/sessions', { method: 'POST' });
+  const failure = expect(pending).rejects.toMatchObject({ status: 401, errorCode: 'auth_required', authRecovery: { kind: 'auth_required' } });
+  const unauthorized = () => Response.json({ error: 'Sign in required', errorCode: 'auth_required', sessionExpired: true }, { status: 401 });
+  try {
+    fetcher.mockResolvedValueOnce(unauthorized());
+    await expect(motionApi('/projects')).rejects.toMatchObject({ status: 401 });
+    response.resolve(unauthorized());
+    await failure;
+  } finally { clearPrivateSwrCache(); }
 });
