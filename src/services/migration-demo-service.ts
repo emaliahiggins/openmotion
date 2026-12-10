@@ -155,7 +155,7 @@ export class MigrationDemoService {
       }
     }
     return { userId: job.userId!, workspaceId: job.workspaceId!, role: membership.role,
-      authMode: 'dev', authMethod: 'dev_bypass', scopes: PAT_SCOPES };
+      authMode: 'dev', authMethod: 'session_cookie', sessionId: job.sessionId, scopes: PAT_SCOPES };
   }
 
   async confirm(id: string, auth: AuthContext) {
@@ -221,6 +221,7 @@ export class MigrationDemoService {
         await this.recordReuse(job, item, tx, row);
         return { state: 'imported', projectId: row.result.projectId };
       }
+      if (row && row.ownerJob !== id) fail('Another migration owns the pending import.');
       const ticket = randomBytes(32).toString('base64url');
       item.ticketHash = sha256Hex(ticket);
       item.ticketExpires = Math.min(Date.now() + TICKET_TTL_MS, job.expiresAt);
@@ -236,15 +237,26 @@ export class MigrationDemoService {
       if (!item || (!item.ticketHash || !timingSafeStringEqual(item.ticketHash, sha256Hex(ticket))) || (item.ticketExpires ?? 0) <= Date.now()) fail('Upload ticket expired or invalid.', 403);
       delete item.ticketHash; delete item.ticketExpires;
     });
-    return this.withJob(id, async (job, tx) => {
+    // Persist the ledger owner *before* the independent archive/create
+    // receipts commit. After a crash, a different job cannot take ownership
+    // of a copy already created by this job but not yet attached to the ledger.
+    await this.withJob(id, async (job, tx) => {
       this.active(job);
-      const auth = await this.boundAuth(job);
+      await this.boundAuth(job);
       const item = job.projects.find(p => p.sourceProjectId === projectId)!;
       if (bytes.length !== item.bytes || sha256Hex(bytes) !== item.archiveSha256) fail('Archive does not match consent manifest.', 400);
       let files: Map<string, Buffer>;
       try { files = readProjectZip(bytes); } catch { fail('Invalid project ZIP.', 400); }
       if (!files.has('index.html') || files.has('openmotion-projects.json')) fail('Expected a single standalone composition.', 400);
       const row = await this.claim(job, item, tx);
+      if (!row.result && row.ownerJob !== id) fail('Another migration owns the pending import.');
+    });
+    return this.withJob(id, async (job, tx) => {
+      this.active(job);
+      const auth = await this.boundAuth(job);
+      const item = job.projects.find(p => p.sourceProjectId === projectId)!;
+      const row = (await this.getLedger(job, item, tx))!;
+      if (!row.result && row.ownerJob !== id) fail('Another migration owns the pending import.');
       if (!row.result) {
         const key = this.key(job, item);
         const requestId = 'migration-' + sha256Hex(JSON.stringify(key));

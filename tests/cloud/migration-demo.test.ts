@@ -118,6 +118,21 @@ test('local migration pairing, PKCE session, ticket scope, ledger and safe revoc
   await post(second + '/cancel', proof);
   await post(second + '/revoke', {}, 200, true);
   await assertTrashed(imported.projectId, false);
+  // Two jobs may both obtain tickets before either uploads. Only the
+  // durable ledger owner can commit a new copy; the other retries by receipt.
+  const raceInstallation = randomUUID();
+  const left = await begin(projects, raceInstallation);
+  const right = await begin(projects, raceInstallation);
+  const raceTickets = await Promise.all([left, right].map(r => post(r + '/ticket', ticketBody)));
+  const raceUploads = await Promise.all([left, right].map((r, i) => fetch(base + r + '/upload/' + sourceProjectId, {
+    method: 'PUT', headers: { authorization: 'Bearer ' + raceTickets[i].ticket }, body: new Uint8Array(zip),
+  })));
+  assert.ok(raceUploads.some(r => r.status === 200));
+  assert.ok(raceUploads.every(r => r.status === 200 || r.status === 409));
+  const [leftReceipt, rightReceipt] = await Promise.all([left, right].map(r => post(r + '/ticket', ticketBody)));
+  assert.equal(leftReceipt.projectId, rightReceipt.projectId);
+  assert.ok(leftReceipt.projectId);
+
   const skipped = await begin([]);
   assert.equal((await post(skipped + '/finalize', proof)).state, 'ready');
   // This independent installation owns a distinct copy; cancel and trash only that copy.
@@ -170,6 +185,7 @@ test('local migration pairing, PKCE session, ticket scope, ledger and safe revoc
   const issuedBeforeLogout = (await post(revokedSession + '/ticket', ticketBody)).ticket;
   assert.equal((await fetch(origin + '/auth/logout', { method: 'POST', headers: { ...headers, cookie } })).status, 200);
   await post(revokedSession + '/ticket', ticketBody, 403);
+  await post(revokedSession + '/finalize', proof, 403);
   const afterLogout = await fetch(base + revokedSession + '/upload/' + sourceProjectId, {
     method: 'PUT', headers: { authorization: 'Bearer ' + issuedBeforeLogout }, body: new Uint8Array(zip),
   });
