@@ -22,6 +22,7 @@ import {
   resolveGameBundleOriginFromEnv,
   resolveStaticPlayOriginFromEnv,
   sha256Hex,
+  serializeStaticGameDeployManifest,
   isTopEarningGameTags,
   WITHDRAWN_GAME_TEMPLATE_IDS,
   type GameBundleLock,
@@ -152,6 +153,8 @@ export async function withUploadRetries<T>(label: string, run: () => Promise<T>,
     try {
       return await run();
     } catch (error) {
+      // A conditional root write with a stale ETag is not a transient error.
+      if ((error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode === 412) throw error;
       lastError = error;
       if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1)));
     }
@@ -159,9 +162,12 @@ export async function withUploadRetries<T>(label: string, run: () => Promise<T>,
   throw new Error(`${label} failed after ${attempts} attempts`, { cause: lastError });
 }
 
-async function defaultUploadStaticFile(params: StaticUploadParams): Promise<void> {
+export async function uploadStaticFile(
+  params: StaticUploadParams,
+  client = staticS3ClientFor(params.endpoint),
+): Promise<void> {
   const body = await readFile(params.filePath);
-  await withUploadRetries(`Upload ${params.key}`, () => staticS3ClientFor(params.endpoint).send(new PutObjectCommand({
+  await withUploadRetries(`Upload ${params.key}`, () => client.send(new PutObjectCommand({
     Bucket: params.bucket,
     Key: params.key,
     Body: body,
@@ -517,13 +523,13 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
   const merged = live ? mergeTargetedStaticPlayManifest(live.manifest, selectedManifest) : null;
   const manifest = merged?.manifest ?? selectedManifest;
   const manifestPath = path.join(options.outputDir, 'manifest.json');
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  await writeFile(manifestPath, serializeStaticGameDeployManifest(manifest));
   await writeFile(path.join(options.outputDir, '_headers'), buildStaticPlayHeadersFile(), 'utf8');
 
   let uploadedFiles = 0;
   let skippedUnchangedFiles = 0;
   if (upload && r2Config) {
-    const uploadFile = options.uploadFile ?? defaultUploadStaticFile;
+    const uploadFile = options.uploadFile ?? uploadStaticFile;
     // Injected uploaders (tests, custom sinks) start from an empty remote unless a lister is also injected.
     const listRemoteEtags = options.listRemoteEtags
       ?? (options.uploadFile ? async () => new Map<string, string>() : defaultListRemoteEtags);

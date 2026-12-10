@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { S3Client } from '@aws-sdk/client-s3';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -18,6 +19,7 @@ import {
   includedGameBundlePath,
   prepareStaticPlayHtml,
   sha256Hex,
+  serializeStaticGameDeployManifest,
   TOP_EARNING_TAG,
   WITHDRAWN_GAME_TEMPLATE_IDS,
   type StaticGameDeployManifest,
@@ -25,7 +27,7 @@ import {
 } from '../shared/game-static-play.ts';
 import { readProjectZip } from '../shared/project-zip.ts';
 import { packageInRepoGameTemplates } from '../scripts/package-in-repo-game-templates.ts';
-import { bundleDownloadTimeoutMs, deployStaticGamePlay, withUploadRetries } from '../scripts/deploy-static-game-play.ts';
+import { bundleDownloadTimeoutMs, deployStaticGamePlay, uploadStaticFile, withUploadRetries } from '../scripts/deploy-static-game-play.ts';
 import { mergeTargetedStaticPlayManifest, readLiveStaticPlayManifest } from '../scripts/static-play-manifest.ts';
 import { prepareGooseStaticPlay } from '../scripts/prepare-goose-static-play.ts';
 import { verifyStaticGameTemplates } from '../scripts/verify-static-game-templates.ts';
@@ -105,6 +107,7 @@ describe('targeted static play manifest', () => {
     const base = manifest([entry('other-game'), entry('catch-goose-3d')]);
     const body = serialize(base);
     const etag = etagFor(body);
+    assert.deepEqual(serializeStaticGameDeployManifest(base), Buffer.from(body));
     const fetched = await readLiveStaticPlayManifest('https://play.example', async (url, init) => {
       assert.equal(String(url), 'https://play.example/manifest.json');
       assert.equal(init?.cache, 'no-store');
@@ -123,6 +126,59 @@ describe('targeted static play manifest', () => {
       new Response(serialize({ ...base, totalTemplates: 1 }), { headers: { etag } }),
     ]) {
       await assert.rejects(() => readLiveStaticPlayManifest('https://play.example', async () => response));
+    }
+  });
+});
+
+describe('conditional root manifest wire contract', () => {
+  test('sends a strong If-Match through the real S3 SDK and fails a stale write without retries', async () => {
+    const existing = Buffer.from('{"catalog":"newer snapshot"}');
+    const proposed = Buffer.from('{"catalog":"merged snapshot"}');
+    const etag = `"${createHash('md5').update(existing).digest('hex')}"`;
+    const staleEtag = '"' + '0'.repeat(32) + '"';
+    const dir = await makeTempDir('static-play-conditional-');
+    const filePath = path.join(dir, 'manifest.json');
+    await writeFile(filePath, proposed);
+    let stored = existing;
+    const received: string[] = [];
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      received.push(req.headers['if-match'] ?? '');
+      if (req.headers['if-match'] !== `"${createHash('md5').update(stored).digest('hex')}"`) {
+        res.writeHead(412, { 'Content-Type': 'application/xml' });
+        res.end('<Error><Code>PreconditionFailed</Code><Message>ETag mismatch</Message></Error>');
+        return;
+      }
+      stored = Buffer.concat(chunks);
+      res.writeHead(200, { ETag: `"${createHash('md5').update(stored).digest('hex')}"` });
+      res.end();
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert(address && typeof address !== 'string');
+    const endpoint = `http://127.0.0.1:${address.port}`;
+    // The local fixture never contacts R2 or uses production credentials.
+    const client = new S3Client({
+      region: 'auto', endpoint, forcePathStyle: true, maxAttempts: 1,
+      credentials: { accessKeyId: 'fixture', secretAccessKey: 'fixture' },
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+    });
+    const params = {
+      key: 'manifest.json', filePath, endpoint, bucket: 'fixture-static-play',
+      contentType: 'application/json; charset=utf-8', cacheControl: 'public, max-age=300, must-revalidate',
+    };
+    try {
+      await assert.rejects(() => uploadStaticFile({ ...params, ifMatch: staleEtag }, client),
+        (error: unknown) => (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 412);
+      assert.deepEqual(received, [staleEtag]);
+      assert.deepEqual(stored, existing);
+      await uploadStaticFile({ ...params, ifMatch: etag }, client);
+      assert.deepEqual(received, [staleEtag, etag]);
+      assert.deepEqual(stored, proposed);
+    } finally {
+      client.destroy();
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
   });
 });

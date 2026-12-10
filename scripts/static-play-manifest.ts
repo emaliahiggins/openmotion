@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   isValidGameTemplateId,
   sha256Hex,
+  serializeStaticGameDeployManifest,
   type StaticGameDeployManifest,
   type StaticGameManifestEntry,
 } from '../shared/game-static-play.ts';
@@ -16,10 +17,6 @@ export type TargetedManifestSummary = {
   preservedCount: number;
   changedIds: string[];
 };
-
-function manifestBytes(manifest: StaticGameDeployManifest): Buffer {
-  return Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
-}
 
 function entryHash(entry: StaticGameManifestEntry): string {
   return sha256Hex(Buffer.from(JSON.stringify(entry, null, 2)));
@@ -69,7 +66,7 @@ export async function readLiveStaticPlayManifest(playOrigin: string, fetcher: ty
   validateManifest(manifest);
   // The publisher writes this canonical format. Reject other representations
   // rather than silently changing the serialized bytes of unselected entries.
-  assert(bytes.equals(manifestBytes(manifest)), 'Live static play manifest is not in the publisher JSON format');
+  assert(bytes.equals(serializeStaticGameDeployManifest(manifest)), 'Live static play manifest is not in the publisher JSON format');
   const etag = `"${createHash('md5').update(bytes).digest('hex')}"`;
   assert.equal(response.headers.get('etag'), etag, 'Live static play manifest requires a matching strong object ETag');
   return { manifest, etag };
@@ -99,7 +96,7 @@ export function mergeTargetedStaticPlayManifest(
   const manifest = { ...live, generatedAt: selected.generatedAt, ...counts(games), games };
   // Verify the exact representation that will be written, not only the
   // in-memory objects. Canonical formatting preserves the original entry bytes.
-  const verified = JSON.parse(manifestBytes(manifest).toString('utf8')) as StaticGameDeployManifest;
+  const verified = JSON.parse(serializeStaticGameDeployManifest(manifest).toString('utf8')) as StaticGameDeployManifest;
   validateManifest(verified);
   assert(verified.games.length >= live.games.length, 'Targeted static play manifest would lose entries');
   const verifiedHashes = new Map(verified.games.map(entry => [entry.id, entryHash(entry)]));
