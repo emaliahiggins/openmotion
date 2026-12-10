@@ -102,7 +102,7 @@ describe("mediaUrlSourceOptions", () => {
         name: "MediaFetchError",
         message: "thumbnail range fetch failed: network TypeError after 2 retries",
       });
-      for (const reason of unhandled) expect(reason).toBeInstanceOf(MediaFetchError);
+      expect(unhandled).toEqual([]);
     } finally {
       vi.useRealTimers();
       process.removeAllListeners("unhandledRejection");
@@ -187,7 +187,8 @@ describe("mediaUrlSourceOptions", () => {
     const mb = await import("mediabunny");
     const runnerListeners = process.listeners("unhandledRejection");
     process.removeAllListeners("unhandledRejection");
-    process.on("unhandledRejection", () => {});
+    const unhandled: unknown[] = [];
+    process.on("unhandledRejection", reason => unhandled.push(reason));
     try {
       const input = new mb.Input({
         source: new mb.UrlSource(URL_WITH_PATH, mediaUrlSourceOptions("thumbnail")),
@@ -208,6 +209,8 @@ describe("mediaUrlSourceOptions", () => {
       });
       expect(requests).toHaveLength(3);
       input.dispose();
+      await vi.runAllTimersAsync();
+      expect(unhandled).toEqual([]);
     } finally {
       vi.useRealTimers();
       // mediabunny rethrows the failed read-ahead a turn later; keep it out of the next test.
@@ -758,6 +761,14 @@ describe("reportMediaFetchFailure", () => {
     expect(warn.mock.calls).toEqual([
       ["[Studio] thumbnail range fetch failed: network TypeError after 2 retries"],
     ]);
+  });
+
+  it.each([400, 404])("preserves handled HTTP %s as a typed Sentry exception", status => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failure = new MediaFetchError("probe", status, null);
+    reportMediaFetchFailure(failure);
+    expect(captureBrowserException).toHaveBeenCalledOnce();
+    expect(captureBrowserException).toHaveBeenCalledWith(failure, { area: "media_read", tags: { media_reader: "probe" } });
   });
 
   it("does not promote intentional thumbnail fallback limits to Sentry errors", () => {
