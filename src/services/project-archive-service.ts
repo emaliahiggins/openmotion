@@ -79,6 +79,8 @@ export interface ArchiveImportInput {
   readonly requestId: string;
   readonly zipBytes: Buffer;
   readonly filename?: string;
+  /** Internal demo only: one project and a stable child creation receipt. */
+  readonly migrationTitle?: string;
 }
 
 export interface ArchiveImportedProjectEntry {
@@ -622,7 +624,10 @@ export class ProjectArchiveService {
 
     const zipSha = sha256Hex(input.zipBytes);
     const scope = 'archive:import';
-    const inputHash = canonicalInputHash({ zipSha, bytes: input.zipBytes.byteLength });
+    const inputHash = canonicalInputHash({
+      zipSha, bytes: input.zipBytes.byteLength,
+      ...(input.migrationTitle !== undefined ? { migrationTitle: input.migrationTitle } : {}),
+    });
 
     const existingReceipt = await this.db
       .select()
@@ -676,6 +681,12 @@ export class ProjectArchiveService {
     }
 
     const extractedProjects = this.extractProjectsFromZip(rawFiles, input.filename);
+    if (input.migrationTitle !== undefined) {
+      if (extractedProjects.length !== 1) {
+        throw new CloudError('INVALID_ARGUMENT', 'Migration requires a single project.', { status: 400, applied: false });
+      }
+      extractedProjects[0].title = this.safeImportedTitle(input.migrationTitle);
+    }
     if (extractedProjects.length === 0) {
       throw new CloudError('INVALID_ARGUMENT', 'Archive does not contain any valid project with index.html.', {
         status: 400,
@@ -856,6 +867,7 @@ export class ProjectArchiveService {
 
         const created = await this.workspace.createProject(ctx, {
           title: proj.title,
+          ...(input.migrationTitle !== undefined ? { requestId: requestId + '-project' } : {}),
           templateId: proj.templateId,
           namingLanguage: proj.namingLanguage,
           initialFiles,

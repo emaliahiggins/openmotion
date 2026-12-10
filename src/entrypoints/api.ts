@@ -139,6 +139,8 @@ import {
 } from '../mcp/index.ts';
 import { createAccountRoutes } from '../routes/account.ts';
 import { createArchivesRouter } from '../routes/archives.ts';
+import { createMigrationDemoRouter, migrationDemoEnabled } from '../routes/migration-demo.ts';
+import { MigrationDemoService } from '../services/migration-demo-service.ts';
 import { createAssetRoutes } from '../routes/assets.ts';
 import { createCatalogRoutes } from '../routes/catalog.ts';
 import { createExportRoutes } from '../routes/exports.ts';
@@ -3399,6 +3401,16 @@ export function createApiApp(deps: CreateApiAppDeps): {
   );
   app.route('/', createSessionsRouter({ workspace, catalog, exports: exportsService, cloudTracking }));
   app.route('/', createArchivesRouter({ archives }));
+  if (migrationDemoEnabled(config)) {
+    const migration = new MigrationDemoService({ db, authStore, archives, workspace });
+    let initialized: Promise<void> | undefined;
+    app.use('/motion-api/migration-demo/*', async (_c, next) => {
+      initialized ??= migration.initialize().catch(error => { initialized = undefined; throw error; });
+      await initialized;
+      await next();
+    });
+    app.route('/', createMigrationDemoRouter(migration, authMiddleware));
+  }
   app.route(httpPaths.assetsMount, createAssetRoutes({ assetService: assets }));
   app.route('/motion-api', createExportRoutes({ exportService: exportsService }));
   app.route(

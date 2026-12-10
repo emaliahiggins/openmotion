@@ -8,8 +8,8 @@ import type { BlobMetadata, BlobScope, StoragePort } from '../contracts/storage.
 import { applyWorkspaceBlobRefDeltas, type BlobRefDelta } from '../db/cas.ts';
 import type { Database } from '../db/client.ts';
 import { asInsert, asUpdate } from '../db/helpers.ts';
-import { workspaces } from '../db/schema/auth.ts';
-import { idempotencyReceipts } from '../db/schema/jobs.ts';
+import { workspaces, workspaceMembers } from '../db/schema/auth.ts';
+import { idempotencyReceipts, jobs } from '../db/schema/jobs.ts';
 import {
   projectFiles,
   projectHistoryEntries,
@@ -18,6 +18,8 @@ import {
 } from '../db/schema/project-files.ts';
 import {
   projects,
+  projectGrants,
+  workRounds,
   sessionMessages,
   sessions,
   type ProjectType,
@@ -893,7 +895,7 @@ export class WorkspaceService {
   async trashProject(
     ctx: AuthContext,
     projectId: string,
-    input: { requestId?: string; allowLastActive?: boolean } = {},
+    input: { requestId?: string; allowLastActive?: boolean; migrationBaseline?: { revision: string; versionId: string; title: string } } = {},
   ): Promise<ProjectMutationResult> {
     const scope = 'project:trash';
     const inputHash = input.requestId ? canonicalInputHash({ projectId, action: 'trash' }) : null;
@@ -930,6 +932,32 @@ export class WorkspaceService {
         forUpdate: true,
         auth: ctx,
       });
+
+      // Demo revocation is deliberately conservative and checked under the
+      // same project lock as the trash mutation. Never trash edited/shared copies.
+      if (input.migrationBaseline) {
+        const base = input.migrationBaseline;
+        const grants = await tx.select({ id: projectGrants.id }).from(projectGrants)
+          .where(eq(projectGrants.projectId, project.id)).limit(1);
+        const messages = await tx.select({ id: sessionMessages.id }).from(sessionMessages)
+          .where(eq(sessionMessages.sessionId, project.sessionId)).limit(1);
+        const rounds = await tx.select({ id: workRounds.id }).from(workRounds)
+          .where(eq(workRounds.projectId, project.id)).limit(1);
+        const work = await tx.select({ id: jobs.id }).from(jobs)
+          .where(eq(jobs.projectId, project.id)).limit(1);
+        const [conversation] = await tx.select({ title: sessions.title }).from(sessions)
+          .where(eq(sessions.id, project.sessionId));
+        const members = await tx.select({ id: workspaceMembers.userId }).from(workspaceMembers)
+          .where(eq(workspaceMembers.workspaceId, ctx.workspaceId)).limit(2);
+        if (project.ownerUserId !== ctx.userId || project.revision.trim() !== base.revision ||
+          project.currentVersionId !== base.versionId || project.currentVersionNumber !== 1 ||
+          project.currentHistorySeq !== 1 || project.title !== base.title || project.trashed ||
+          grants.length || messages.length || rounds.length || work.length ||
+          project.reviews.length || Object.keys(project.assetNameAllocations).length ||
+          project.previewDisplay !== null || conversation?.title !== base.title || members.length !== 1) {
+          throw new CloudError('REQUEST_ID_CONFLICT', 'Migrated copy changed or was shared; retained.', { status: 409, applied: false });
+        }
+      }
 
       const activeProjects = await tx
         .select({ id: projects.id, sessionId: projects.sessionId })
