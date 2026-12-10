@@ -1,7 +1,7 @@
-import { cloudMcpConflictPolicy, cloudMcpConflictPolicyZh } from '../../../../shared/cloud-mcp-connection-policy.ts';
+import { cloudMcpConflictPolicy, cloudMcpConflictPolicyZh, compactCloudMcpConflictPolicy } from '../../../../shared/cloud-mcp-connection-policy.ts';
 import type { GameGenre, GameSetting, GameStyle } from '../../../../shared/game-contract';
 import type { IntegrationInfo } from '../../../../shared/integration';
-import { buildCursorMcpInstallDeeplink, buildVsCodeMcpInstallDeeplink, resolveDynamicMcpUrl, type GameMcpClientId } from '../mcpClients';
+import { resolveDynamicMcpUrl, type GameMcpClientId } from '../mcpClients';
 
 /** Prompts above this threshold degrade to launching an empty client session + paste hint (never blank/error). */
 export const MAX_PROTOCOL_PROMPT_CHARS = 3200;
@@ -135,7 +135,7 @@ function buildAutoBranchPreamble(mcpUrl: string, installGuideUrl: string, locale
   return [
     `[OpenGame Cloud MCP]`,
     `Verify opendesign_catalog comes from ${mcpUrl} (Streamable HTTP).`,
-    `If disconnected or conflicted, follow ${installGuideUrl} for OAuth/PAT. ${cloudMcpConflictPolicy}`,
+    `If disconnected or conflicted, follow ${installGuideUrl} for OAuth/PAT. ${compactCloudMcpConflictPolicy}`,
     `Skip video onboarding. If tools are missing after login, use install.md Step 3, item 2 to hand off the full task to a ready chat (ask me if needed). No substitute project.`,
   ].join('\n');
 }
@@ -329,7 +329,6 @@ export type GameClientConfigSnippet = {
   codexCli: string;
   claudeCli: string;
   dshYaml: string;
-  cursorInstallDeeplink: string | null;
   cursorJson: string;
   workbuddyPath: string;
   workbuddyOauthJson: string;
@@ -337,7 +336,6 @@ export type GameClientConfigSnippet = {
   doubaoJson: string;
   claudeDesktopGuide: string;
   genericJson: string;
-  vsCodeInstallDeeplink: string;
 };
 
 /** Generate dynamic, zero-hardcoded-domain setup snippets for every supported Stage 1 client. */
@@ -346,7 +344,7 @@ export function buildGameClientConfigs(
   locale: PromptLocale,
   fallbackOrigin?: string,
 ): GameClientConfigSnippet {
-  const { origin, mcpUrl, installGuideUrl } = resolveGameMcpEndpoints(info, fallbackOrigin);
+  const { mcpUrl, installGuideUrl } = resolveGameMcpEndpoints(info, fallbackOrigin);
   const quotedUrl = `'${mcpUrl.replaceAll("'", "'\"'\"'")}'`;
 
   const codexCli = [
@@ -464,7 +462,6 @@ export function buildGameClientConfigs(
     codexCli,
     claudeCli,
     dshYaml,
-    cursorInstallDeeplink: buildCursorMcpInstallDeeplink(info, origin || undefined),
     cursorJson,
     workbuddyPath: '~/.workbuddy-ai/mcp.json',
     workbuddyOauthJson,
@@ -472,6 +469,5 @@ export function buildGameClientConfigs(
     doubaoJson,
     claudeDesktopGuide,
     genericJson,
-    vsCodeInstallDeeplink: buildVsCodeMcpInstallDeeplink(mcpUrl),
   };
 }

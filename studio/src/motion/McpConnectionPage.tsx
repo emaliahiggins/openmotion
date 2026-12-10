@@ -27,7 +27,7 @@ import { McpSiteFooter } from './McpSiteFooter';
 import { McpTemplateShowcase } from './McpTemplateShowcase';
 import { McpTiltCard } from './McpTiltCard';
 import { filterMcpFaqEntries, mcpBenefits, mcpCapabilities, mcpScenarios, platformExportExample, searchRecoveryExample } from './mcpCapabilities';
-import { buildCursorMcpInstallDeeplink, gameMcpClients, mcpClients as clients, supportsConnection, supportsLocalConnection, type GameMcpClientId, type McpClient } from './mcpClients';
+import { buildLocalCursorMcpInstallDeeplink, gameMcpClients, mcpClients as clients, supportsConnection, supportsLocalConnection, type GameMcpClientId, type McpClient } from './mcpClients';
 import { buildGameClientConfigs, buildGameConnectPrompt, resolveGameMcpEndpoints } from './game/gameClientPrompts';
 import { reportOpenGameMcpConnectCopy, reportOpenGameMcpGuideClick } from './game/gameTracking';
 import { readMcpGalleryPosition } from './mcpGallery';
@@ -228,7 +228,7 @@ export function McpConnectionPage({
           ? claudeDesktopManualConnection(info, language)
           : manualConnection(info, client.host, language)
     : '';
-  const cursorDeeplink = client.id === 'cursor' ? buildCursorMcpInstallDeeplink(info) : null;
+  const cursorDeeplink = client.id === 'cursor' ? buildLocalCursorMcpInstallDeeplink(info) : null;
   const cloudConfig = info && httpTransport && supported && !desktop ? integrationConfig(info, client.host) : null;
   const downloadConfig = cloudConfig
     ? { href: `data:${cloudConfig.contentType},${encodeURIComponent(cloudConfig.text)}`, filename: cloudConfig.filename }
@@ -554,7 +554,7 @@ export function McpConnectionPage({
                   </p>
                 )}
 
-                {httpTransport && client.host !== 'chatgpt' && !desktop && !isWorkbuddy && !isDoubao && (
+                {httpTransport && client.host !== 'chatgpt' && !desktop && (
                   <p className="om-mcp-hero-note" data-mcp-local-migration-hint>
                     <RemixIcon name="information-line" size={14} aria-hidden="true" />
                     <span>{t('You can keep using local OpenMotion. Check for existing MCP entries before applying this setup. Back up existing settings and replace a same-name conflict only with your explicit consent. Keep plugins installed; use a separate profile if tools conflict.')}</span>

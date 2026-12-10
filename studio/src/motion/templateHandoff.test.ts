@@ -152,3 +152,13 @@ it('points cloud streamable-http template handoff instructions to /install.md in
   expect(en).not.toContain('github.com/nexu-io/openmotion');
   expect(en).not.toContain('/mcp-setup');
 });
+
+it.each(['ja', 'ko', 'de', 'fr', 'es', 'it', 'ru', 'tr', 'pt-BR'])('keeps cloud setup non-destructive in the %s template handoff', locale => {
+  const cloudInfo = { previewUrl: 'https://openmotion.example', transport: { type: 'streamable-http' } };
+  const prompt = templateHandoffPrompt(template, locale, cloudInfo);
+  expect(prompt).toContain('https://openmotion.example/install.md');
+  expect(prompt).toContain('verifying a restorable backup');
+  expect(prompt).toContain('explicit user consent');
+  expect(prompt).toContain('Never uninstall plugins');
+  expect(prompt).toContain(template.id);
+});

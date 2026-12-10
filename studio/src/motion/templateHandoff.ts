@@ -107,7 +107,7 @@ export function templateHandoffPrompt(template: GalleryTemplate, locale: string,
     ? `${(info?.previewUrl || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '')}/install.md`
     : undefined;
   const localized = formatLocalizedTemplateHandoff(template, editable, locale, cloudSetupUrl);
-  if (localized !== undefined) return localized;
+  if (localized !== undefined) return cloudSetupUrl ? `${cloudMcpConflictPolicy}\n\n${localized}` : localized;
   if (cloudSetupUrl) {
     return locale === 'zh-CN' ? `使用说明：请使用已连接的 OpenMotion 云端 MCP（需核对为当前云端 Streamable HTTP 端点）；如未接入或仍连接着旧版 local stdio OpenMotion MCP / 本地插件，请先按 ${cloudSetupUrl} 安全接入云端 MCP 并完成 OAuth 授权（保留本地工程文件，不要按本地 GitHub 仓库重新部署，不要执行新建模板引导，接入后直接基于下方指定模板继续）。${cloudMcpConflictPolicyZh}
 指定模板：${template.title}（${template.id}）；资源类型：${editable ? '可编辑工程' : '参考创作，仅有参考视频与动效说明，没有原片工程'}。
