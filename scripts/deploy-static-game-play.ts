@@ -29,6 +29,7 @@ import {
   type StaticGameManifestEntry,
 } from '../shared/game-static-play.ts';
 import { prepareGooseStaticPlay } from './prepare-goose-static-play.ts';
+import { mergeTargetedStaticPlayManifest, readLiveStaticPlayManifest, type TargetedManifestSummary } from './static-play-manifest.ts';
 import { readProjectZip } from '../shared/project-zip.ts';
 import { boundedMediaBody } from '../shared/repository-media.ts';
 import { collectInRepoTemplateFiles, readGameDownloadsManifest } from './package-in-repo-game-templates.ts';
@@ -74,6 +75,8 @@ type StaticUploadParams = {
   filePath: string;
   contentType: string;
   cacheControl: string;
+  /** Match the published root manifest snapshot when replacing it. */
+  ifMatch?: string;
   endpoint: string;
   bucket: string;
 };
@@ -92,6 +95,7 @@ export type DeployStaticGamePlayResult = {
   skippedUnchangedFiles: number;
   playOrigin: string | null;
   manifest: StaticGameDeployManifest | null;
+  manifestMerge: TargetedManifestSummary | null;
   plan: PlannedStaticTemplate[];
 };
 
@@ -163,6 +167,7 @@ async function defaultUploadStaticFile(params: StaticUploadParams): Promise<void
     Body: body,
     ContentType: params.contentType,
     CacheControl: params.cacheControl,
+    IfMatch: params.ifMatch,
   })));
 }
 
@@ -389,9 +394,17 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
       skippedUnchangedFiles: 0,
       playOrigin,
       manifest: null,
+      manifestMerge: null,
       plan,
     };
   }
+
+  // A filtered deploy must preserve the live catalog even for local staging.
+  // Fetch it before any staging or uploads; an unavailable baseline is not a
+  // reason to initialize a new, partial root manifest.
+  const targeted = Boolean(options.ids?.length || options.topOnly);
+  if (targeted) assert(playOrigin, 'GAME_PLAY_PUBLIC_ORIGIN (or --play-origin) is required for targeted staging');
+  const live = targeted ? await readLiveStaticPlayManifest(playOrigin!, fetcher) : null;
 
   const gamesRoot = path.join(options.outputDir, pathPrefix);
   await mkdir(gamesRoot, { recursive: true });
@@ -487,7 +500,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
   });
 
   const sortedEntries = [...entriesById.values()].sort((a, b) => a.id.localeCompare(b.id));
-  const manifest: StaticGameDeployManifest = {
+  const selectedManifest: StaticGameDeployManifest = {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
     playOrigin,
@@ -501,6 +514,8 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
     games: sortedEntries,
   };
 
+  const merged = live ? mergeTargetedStaticPlayManifest(live.manifest, selectedManifest) : null;
+  const manifest = merged?.manifest ?? selectedManifest;
   const manifestPath = path.join(options.outputDir, 'manifest.json');
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   await writeFile(path.join(options.outputDir, '_headers'), buildStaticPlayHeadersFile(), 'utf8');
@@ -547,7 +562,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
 
     // Write assets before entry pages and the manifest so a live page never points at files that are not there yet.
     const isEntry = (key: string) => key.endsWith('/index.html');
-    const put = async (task: (typeof uploadQueue)[number]) => {
+    const put = async (task: (typeof uploadQueue)[number] & { ifMatch?: string }) => {
       await uploadFile({ ...task, endpoint: r2Config!.endpoint, bucket: r2Config!.bucket });
       uploadedFiles += 1;
     };
@@ -558,6 +573,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
       filePath: manifestPath,
       contentType: 'application/json; charset=utf-8',
       cacheControl: cacheControlForStaticGamePath('manifest.json'),
+      ...(live ? { ifMatch: live.etag } : {}),
     });
   }
 
@@ -575,6 +591,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
     skippedUnchangedFiles,
     playOrigin,
     manifest,
+    manifestMerge: merged?.summary ?? null,
     plan,
   };
 }
@@ -656,6 +673,13 @@ if (isMain(import.meta.url)) {
     }
     if (cli.outputDir) {
       console.log(`Staged ${result.stagedTemplates} template(s), skipped ${result.skippedUnchangedTemplates} unchanged in ${cli.outputDir}`);
+    }
+    if (result.manifestMerge) {
+      const { previousTotal, nextTotal, preservedCount, changedIds } = result.manifestMerge;
+      console.log(
+        `Targeted manifest: ${previousTotal} -> ${nextTotal} entries; ` +
+        `preserved ${preservedCount} unselected entries (SHA-256 verified); changed: ${changedIds.join(', ') || 'none'}`,
+      );
     }
     if (!result.dryRun) {
       console.log(
