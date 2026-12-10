@@ -1,7 +1,7 @@
 import { matchedRoutes } from 'hono/route';
 import type { Context } from 'hono';
 import type { AuthMethod } from '../contracts/auth.ts';
-import { SPA_ROUTE_PREFIXES } from '../../shared/spa-routes.ts';
+import { isSpaRoutePath, SPA_ROUTE_PREFIXES } from '../../shared/spa-routes.ts';
 import { RouteLogPath } from './logger.ts';
 
 function under(path: string, prefix: string): boolean {
@@ -14,8 +14,9 @@ function routeNamespace(path: string) {
   if (under(path, '/oauth') || path.startsWith('/.well-known/oauth-')) return 'oauth';
   if (under(path, '/auth')) return 'auth';
   if (under(path, '/api') || under(path, '/motion-api')) return 'motion_api';
-  if (['/assets', '/editor-assets', '/guide-assets', '/design-system', '/web', '/mcp-ui'].some(p => under(path, p))) return 'assets';
-  if (SPA_ROUTE_PREFIXES.some(p => p === '/' ? path === p : under(path, p))) return 'motion_web';
+  if (isSpaRoutePath(path) || under(path, '/connect') || under(path, '/games') ||
+      path === '/install.md' || path === '/__hyperframes_config') return 'motion_web';
+  if (path === '/favicon.svg' || ['/assets', '/editor-assets', '/guide-assets', '/design-system', '/web', '/mcp-ui'].some(p => under(path, p))) return 'assets';
   return 'other_unmatched';
 }
 
@@ -44,7 +45,7 @@ const EXPECTED_ROUTES: readonly [string, string, RegExp][] = [
   ['POST', '/api/projects/:id/text-edits/batch', /^\/api\/projects\/[^/]+\/text-edits\/batch$/],
 ];
 
-export function requestAuthKind(method?: AuthMethod): 'session_cookie' | 'oauth' | 'pat' | 'none' {
+function requestAuthKind(method?: AuthMethod): 'session_cookie' | 'oauth' | 'pat' | 'none' {
   switch (method) {
     case 'session_cookie': return 'session_cookie';
     case 'oauth_bearer':
@@ -65,11 +66,12 @@ export function requestLogFields(c: Context, authMethod?: AuthMethod) {
   )?.path ?? null;
   const expected = EXPECTED_ROUTES.find(([verb, , pattern]) =>
     (verb === '*' || verb === method || (verb === 'GET' && method === 'HEAD')) && pattern.test(path),
-  )?.[1] ?? null;
+  )?.[1] ?? ((method === 'GET' || method === 'HEAD') && SPA_ROUTE_PREFIXES.some(p => p === path) ? 'shell.document' : null);
   const protocolIntent = namespace === 'mcp' ? 'mcp'
     : namespace === 'motion_api' ? 'api'
     : namespace === 'motion_web' || namespace === 'assets' ? 'web'
     : namespace === 'auth' || namespace === 'oauth' ? namespace : 'unknown';
+  const authKind = requestAuthKind(authMethod);
   return {
     schema_version: 1,
     event: 'http_request_completed',
@@ -80,7 +82,9 @@ export function requestLogFields(c: Context, authMethod?: AuthMethod) {
     route_namespace: namespace,
     route_matched: template !== null,
     expected_route_id: expected,
-    auth_kind: requestAuthKind(authMethod),
+    // A missing supported verified credential is not proof of anonymous access.
+    auth_kind: authKind,
+    auth_state: authKind === 'none' ? 'unknown' : 'authenticated',
     protocol_intent: protocolIntent,
     identity_coverage: 'not_collected',
     status: c.res.status,

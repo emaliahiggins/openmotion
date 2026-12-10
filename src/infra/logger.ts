@@ -15,7 +15,8 @@ const SENSITIVE_KEY_PATTERN =
 function sensitiveKey(key: string): boolean {
   const normalized = key.replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2');
-  return SENSITIVE_KEY_PATTERN.test(normalized) || /(?:^|[^a-z0-9])pat(?:$|[^a-z0-9])/i.test(normalized);
+  return SENSITIVE_KEY_PATTERN.test(normalized) || /(?:^|[^a-z0-9])pat(?:s|[0-9]+)?(?:$|[^a-z0-9])/i.test(normalized)
+    || /^(?:raw|dev)?pat(?:value|hash|prefix|id|key)?$/i.test(key);
 }
 
 // Only registered route templates may opt into path logging. Other path fields
@@ -31,7 +32,7 @@ const URL_CREDENTIALS_PATTERN = /([a-z][a-z0-9+.-]*:\/\/[^/\s:@]*:)([^/\s@]+)(@)
 
 export function redactString(input: string): string {
   return input.replace(URL_CREDENTIALS_PATTERN, '$1[REDACTED]$3')
-    .replace(/(?:om_pt_[\w-]+\.[\w-]+|om_pl_[\w-]{43}|om_(?:pat|oat|ort)_[\w-]+)/g, '[REDACTED]');
+    .replace(/(?:om_pt_[\w-]+(?:\.|%2[eE])[\w-]+|om_pl_[\w-]{43}|om_(?:pat|oat|ort|csec)_[\w-]+)/g, '[REDACTED]');
 }
 
 export function redactValue(value: unknown, depth = 0): unknown {

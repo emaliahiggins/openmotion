@@ -713,7 +713,8 @@ describe('Auth Scopes, Errors, Logger Redaction, Shutdown & Extracted Helpers', 
   });
 
   it('distinguishes PAT fields from path-like words while protecting raw paths', () => {
-    assert.equal(redactString('om_pat_fixture om_oat_fixture om_ort_fixture'), '[REDACTED] [REDACTED] [REDACTED]');
+    assert.equal(redactString('om_pat_fixture om_oat_fixture om_ort_fixture om_csec_fixture om_pt_fixture%2Efixture'),
+      '[REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED]');
     assert.deepEqual(redactValue({
       pattern: 'safe',
       dispatch: 'safe',

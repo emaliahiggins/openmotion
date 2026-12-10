@@ -1395,6 +1395,7 @@ it('logs registered project read/write routes without recording request paths or
     assert.equal(record.route_namespace, 'motion_api');
     assert.equal(record.protocol_intent, 'api');
     assert.equal(record.auth_kind, 'none');
+    assert.equal(record.auth_state, 'unknown');
     assert.equal(record.schema_version, 1);
     assert.equal(record.event, 'http_request_completed');
     assert.equal(record.identity_coverage, 'not_collected');
@@ -1435,6 +1436,23 @@ it('logs MCP intent, denied authentication and unmatched paths without raw crede
   }
 });
 
+it('classifies public route families and excludes routine API health probes', async () => {
+  const lines: string[] = [];
+  const { app } = createApiFixture({ deps: { logger: createLogger({ sink: (_, line) => lines.push(line) }) } });
+  for (const [url, namespace] of [
+    ['/assets', 'motion_web'], ['/assets/fixture-id', 'motion_web'], ['/assets/fixture.js', 'assets'],
+    ['/connect/config', 'motion_web'], ['/install.md', 'motion_web'], ['/favicon.svg', 'assets'],
+  ] as const) {
+    await app.request(url);
+    const record = lines.map(line => JSON.parse(line)).filter(log => log.event === 'http_request_completed').at(-1);
+    assert.equal(record.route_namespace, namespace);
+    assert.equal(record.protocol_intent, 'web');
+  }
+  const count = lines.length;
+  await app.request('/api/health/live');
+  assert.equal(lines.length, count);
+});
+
 it('logs only verified authentication categories for session, PAT and OAuth requests', async () => {
   const lines: string[] = [];
   const logger = createLogger({ sink: (_, line) => lines.push(line) });
@@ -1462,6 +1480,7 @@ it('logs only verified authentication categories for session, PAT and OAuth requ
     assert.equal(res.status, 200);
     const line = lines.filter(line => JSON.parse(line).event === 'http_request_completed').at(-1)!;
     assert.equal(JSON.parse(line).auth_kind, kind);
+    assert.equal(JSON.parse(line).auth_state, 'authenticated');
     for (const value of [session.token, pat.token, oauth, userId, workspaceId, 'fixture-client']) {
       assert.ok(!line.includes(value), 'Completion must not contain identity or credentials');
     }

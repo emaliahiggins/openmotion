@@ -2575,6 +2575,11 @@ export function createApiApp(deps: CreateApiAppDeps): {
 
   // Observe the final Hono response, including auth failures and unmatched routes.
   app.use('*', async (c, next) => {
+    // Preserve the existing probe exclusion; monitor traffic is counted separately.
+    if (c.req.path === '/api/health' || c.req.path.startsWith('/api/health/')) {
+      await next();
+      return;
+    }
     const startedAt = Date.now();
     await next();
     const auth = c.get('auth');
