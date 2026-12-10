@@ -15,12 +15,22 @@ export const allocationSchema = z.strictObject({
 });
 export type AllocationRequest = z.infer<typeof allocationSchema>;
 const imageSchema = z.string().regex(/^[a-z0-9.\/-]+@sha256:[a-f0-9]{64}$/);
+// A node-installed JSON profile relative to the kubelet seccomp root, never an
+// absolute path, traversal, arbitrary profile type, or guest-supplied input.
+const localhostProfileSchema = z.string().max(256)
+  .regex(/^(?:[a-zA-Z0-9][a-zA-Z0-9._-]*\/)*[a-zA-Z0-9][a-zA-Z0-9._-]*\.json$/);
+const seccompProfileSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('RuntimeDefault') }),
+  z.strictObject({ type: z.literal('Localhost'), localhostProfile: localhostProfileSchema }),
+]);
+type GuestSeccompProfile = z.infer<typeof seccompProfileSchema>;
 export interface SchedulerConfig {
   namespace: string;
   images: Record<ExecutionRole, string>;
   gateTargets: GateTarget[];
   fixtureInputs: ReadonlySet<string>;
   enabled: boolean;
+  runnerSeccompLocalhostProfile?: string;
 }
 
 export function parseSchedulerConfig(env: NodeJS.ProcessEnv): SchedulerConfig {
@@ -35,7 +45,18 @@ export function parseSchedulerConfig(env: NodeJS.ProcessEnv): SchedulerConfig {
     gateTargets: parseGateTargets(JSON.parse(env.R1_GATE_TARGETS ?? 'null')),
     fixtureInputs: new Set(z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(128).parse(JSON.parse(env.R1_FIXTURE_INPUTS ?? '[]'))),
     enabled: env.R1_ENABLE_FIXTURE_EXECUTION === 'true',
+    runnerSeccompLocalhostProfile: localhostProfileSchema.optional().parse(env.R1_RUNNER_SECCOMP_LOCALHOST_PROFILE),
   };
+}
+
+function guestSeccompProfile(config: SchedulerConfig, role: ExecutionRole): GuestSeccompProfile {
+  if (role === 'runner' && config.runnerSeccompLocalhostProfile !== undefined) {
+    return {
+      type: 'Localhost',
+      localhostProfile: localhostProfileSchema.parse(config.runnerSeccompLocalhostProfile),
+    };
+  }
+  return { type: 'RuntimeDefault' };
 }
 
 const jobSchema = z.object({
@@ -62,7 +83,7 @@ const podSchema = z.object({
     imagePullSecrets: z.array(z.unknown()).optional(),
     securityContext: z.object({
       runAsNonRoot: z.boolean(), runAsUser: z.number(), runAsGroup: z.number(), fsGroup: z.number(),
-      seccompProfile: z.object({ type: z.string() }),
+      seccompProfile: seccompProfileSchema,
     }),
     volumes: z.array(z.record(z.string(), z.unknown())),
     containers: z.array(z.object({
@@ -74,6 +95,7 @@ const podSchema = z.object({
       securityContext: z.object({
         privileged: z.boolean().optional(), allowPrivilegeEscalation: z.boolean(),
         readOnlyRootFilesystem: z.boolean(), capabilities: z.object({ drop: z.array(z.string()), add: z.array(z.string()).optional() }),
+        seccompProfile: z.unknown().optional(),
       }),
     })),
   }),
@@ -85,16 +107,22 @@ const podSchema = z.object({
 type Job = z.infer<typeof jobSchema>;
 type Pod = z.infer<typeof podSchema>;
 
-function assertLiveGuestSpec(pod: Pod, role: ExecutionRole): void {
+function assertLiveGuestSpec(pod: Pod, role: ExecutionRole, config: SchedulerConfig): void {
   const spec = pod.spec;
   const container = spec.containers[0];
   const context = spec.securityContext;
+  const expectedProfile = guestSeccompProfile(config, role);
+  const actualProfile = context.seccompProfile;
+  const sameProfile = actualProfile.type === expectedProfile.type &&
+    (expectedProfile.type !== 'Localhost' ||
+      (actualProfile.type === 'Localhost' && actualProfile.localhostProfile === expectedProfile.localhostProfile));
   if (!container || spec.containers.length !== 1 ||
       spec.automountServiceAccountToken !== false || spec.enableServiceLinks !== false ||
       spec.hostNetwork || spec.hostPID || spec.hostIPC || spec.shareProcessNamespace ||
       spec.initContainers?.length || spec.ephemeralContainers?.length || spec.imagePullSecrets?.length ||
       context.runAsNonRoot !== true || context.runAsUser !== 1000 || context.runAsGroup !== 1000 ||
-      context.fsGroup !== 1000 || context.seccompProfile.type !== 'RuntimeDefault' ||
+      context.fsGroup !== 1000 || !sameProfile ||
+      container.securityContext.seccompProfile !== undefined ||
       container.securityContext.privileged || container.securityContext.allowPrivilegeEscalation !== false ||
       container.securityContext.readOnlyRootFilesystem !== true || container.securityContext.capabilities.add?.length ||
       container.securityContext.capabilities.drop.join(',') !== 'ALL' || container.envFrom?.length ||
@@ -165,7 +193,7 @@ export function buildRenderJob(params: {
           tolerations: [{ key: 'dedicated', operator: 'Equal', value: 'openmotion', effect: 'NoSchedule' }],
           securityContext: {
             runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true,
-            seccompProfile: { type: 'RuntimeDefault' },
+            seccompProfile: guestSeccompProfile(config, role),
           },
           containers: [{
             name: 'guest', image: config.images[role], imagePullPolicy: 'IfNotPresent',
@@ -241,7 +269,7 @@ export class RenderJobScheduler {
         pod.spec.containers.length !== 1 || pod.spec.containers[0]?.name !== 'guest' ||
         pod.spec.serviceAccountName !== `openmotion-render-${role}` ||
         pod.spec.containers[0].image !== this.config.images[role]) throw new Error('Render Pod does not match Job');
-    assertLiveGuestSpec(pod, role);
+    assertLiveGuestSpec(pod, role, this.config);
     const status = pod.status?.containerStatuses?.[0];
     if (status?.restartCount) throw new Error('Render guest restarted');
     if (!status?.imageID) return undefined;
