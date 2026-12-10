@@ -19,6 +19,8 @@ const imageSchema = z.string().regex(/^[a-z0-9.\/-]+@sha256:[a-f0-9]{64}$/);
 // absolute path, traversal, arbitrary profile type, or guest-supplied input.
 const localhostProfileSchema = z.string().max(256)
   .regex(/^(?:[a-zA-Z0-9][a-zA-Z0-9._-]*\/)*[a-zA-Z0-9][a-zA-Z0-9._-]*\.json$/);
+const runnerSeccompNodeVersionSchema = z.string().max(63).regex(/^v[1-9][0-9]*$/);
+const runnerSeccompNodeLabel = 'od.powerformer.net/seccomp-chromium-userns';
 const seccompProfileSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('RuntimeDefault') }),
   z.strictObject({ type: z.literal('Localhost'), localhostProfile: localhostProfileSchema }),
@@ -31,11 +33,12 @@ export interface SchedulerConfig {
   fixtureInputs: ReadonlySet<string>;
   enabled: boolean;
   runnerSeccompLocalhostProfile?: string;
+  runnerSeccompNodeVersion?: string;
 }
 
 export function parseSchedulerConfig(env: NodeJS.ProcessEnv): SchedulerConfig {
   const namespace = z.string().regex(/^openmotion-render-fixtures$/).parse(env.R1_GUEST_NAMESPACE);
-  return {
+  const config: SchedulerConfig = {
     namespace,
     images: {
       runner: imageSchema.parse(env.R1_RUNNER_IMAGE),
@@ -46,17 +49,37 @@ export function parseSchedulerConfig(env: NodeJS.ProcessEnv): SchedulerConfig {
     fixtureInputs: new Set(z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(128).parse(JSON.parse(env.R1_FIXTURE_INPUTS ?? '[]'))),
     enabled: env.R1_ENABLE_FIXTURE_EXECUTION === 'true',
     runnerSeccompLocalhostProfile: localhostProfileSchema.optional().parse(env.R1_RUNNER_SECCOMP_LOCALHOST_PROFILE),
+    runnerSeccompNodeVersion: runnerSeccompNodeVersionSchema.optional().parse(env.R1_RUNNER_SECCOMP_NODE_VERSION),
   };
+  configuredRunnerSeccomp(config);
+  return config;
+}
+
+function configuredRunnerSeccomp(config: SchedulerConfig): { profile: string; version: string } | undefined {
+  const { runnerSeccompLocalhostProfile: profile, runnerSeccompNodeVersion: version } = config;
+  if (profile === undefined && version === undefined) return undefined;
+  if (profile === undefined || version === undefined) throw new Error('Runner seccomp requires a profile and node version');
+  return { profile: localhostProfileSchema.parse(profile), version: runnerSeccompNodeVersionSchema.parse(version) };
 }
 
 function guestSeccompProfile(config: SchedulerConfig, role: ExecutionRole): GuestSeccompProfile {
-  if (role === 'runner' && config.runnerSeccompLocalhostProfile !== undefined) {
+  const configured = role === 'runner' ? configuredRunnerSeccomp(config) : undefined;
+  if (configured) {
     return {
       type: 'Localhost',
-      localhostProfile: localhostProfileSchema.parse(config.runnerSeccompLocalhostProfile),
+      localhostProfile: configured.profile,
     };
   }
   return { type: 'RuntimeDefault' };
+}
+
+function guestNodeSelector(config: SchedulerConfig, role: ExecutionRole): Record<string, string> {
+  const configured = role === 'runner' ? configuredRunnerSeccomp(config) : undefined;
+  return {
+    workload: 'openmotion',
+    'kubernetes.io/arch': 'amd64',
+    ...(configured ? { [runnerSeccompNodeLabel]: configured.version } : {}),
+  };
 }
 
 const jobSchema = z.object({
@@ -81,6 +104,7 @@ const podSchema = z.object({
     shareProcessNamespace: z.boolean().optional(),
     initContainers: z.array(z.unknown()).optional(), ephemeralContainers: z.array(z.unknown()).optional(),
     imagePullSecrets: z.array(z.unknown()).optional(),
+    nodeSelector: z.record(z.string(), z.string()),
     securityContext: z.object({
       runAsNonRoot: z.boolean(), runAsUser: z.number(), runAsGroup: z.number(), fsGroup: z.number(),
       seccompProfile: seccompProfileSchema,
@@ -116,12 +140,15 @@ function assertLiveGuestSpec(pod: Pod, role: ExecutionRole, config: SchedulerCon
   const sameProfile = actualProfile.type === expectedProfile.type &&
     (expectedProfile.type !== 'Localhost' ||
       (actualProfile.type === 'Localhost' && actualProfile.localhostProfile === expectedProfile.localhostProfile));
+  const expectedSelector = guestNodeSelector(config, role);
+  const sameSelector = Object.keys(spec.nodeSelector).length === Object.keys(expectedSelector).length &&
+    Object.entries(expectedSelector).every(([key, value]) => spec.nodeSelector[key] === value);
   if (!container || spec.containers.length !== 1 ||
       spec.automountServiceAccountToken !== false || spec.enableServiceLinks !== false ||
       spec.hostNetwork || spec.hostPID || spec.hostIPC || spec.shareProcessNamespace ||
       spec.initContainers?.length || spec.ephemeralContainers?.length || spec.imagePullSecrets?.length ||
       context.runAsNonRoot !== true || context.runAsUser !== 1000 || context.runAsGroup !== 1000 ||
-      context.fsGroup !== 1000 || !sameProfile ||
+      context.fsGroup !== 1000 || !sameProfile || !sameSelector ||
       container.securityContext.seccompProfile !== undefined ||
       container.securityContext.privileged || container.securityContext.allowPrivilegeEscalation !== false ||
       container.securityContext.readOnlyRootFilesystem !== true || container.securityContext.capabilities.add?.length ||
@@ -189,7 +216,7 @@ export function buildRenderJob(params: {
           serviceAccountName: `openmotion-render-${role}`,
           automountServiceAccountToken: false, enableServiceLinks: false,
           restartPolicy: 'Never', terminationGracePeriodSeconds: 10,
-          nodeSelector: { workload: 'openmotion', 'kubernetes.io/arch': 'amd64' },
+          nodeSelector: guestNodeSelector(config, role),
           tolerations: [{ key: 'dedicated', operator: 'Equal', value: 'openmotion', effect: 'NoSchedule' }],
           securityContext: {
             runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true,

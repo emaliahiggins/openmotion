@@ -88,8 +88,9 @@ the same saved job and cache contracts.
 
 The scheduler defaults guest seccomp to `RuntimeDefault`. An operator may
 configure a reviewed node-installed Localhost profile for the Test runner role
-only; both allocation and health checks verify the exact expected profile in
-live Pod readback. The application does not distribute or activate the profile.
+only, paired with its eligible-node version selector; both allocation and health
+checks verify the exact expected profile and selector in live Pod readback.
+The application does not distribute or activate the profile.
 
 This path is limited to approved benign fixtures in Test. It is disabled by
 default and does not change Production operation or public API/MCP semantics.

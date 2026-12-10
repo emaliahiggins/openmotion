@@ -141,7 +141,9 @@ test('scheduler selects only a validated runner-specific Localhost profile for a
   };
   const path = 'openmotion/runner-v1.json';
   const defaultConfig = parseSchedulerConfig(env);
-  const localConfig = parseSchedulerConfig({ ...env, R1_RUNNER_SECCOMP_LOCALHOST_PROFILE: path });
+  const localConfig = parseSchedulerConfig({
+    ...env, R1_RUNNER_SECCOMP_LOCALHOST_PROFILE: path, R1_RUNNER_SECCOMP_NODE_VERSION: 'v1',
+  });
   for (const config of [defaultConfig, localConfig]) {
     for (const role of ['runner', 'expectation', 'verifier'] as const) {
       for (const health of [false, true]) {
@@ -150,6 +152,11 @@ test('scheduler selects only a validated runner-specific Localhost profile for a
         assert.deepEqual(spec.securityContext.seccompProfile, config === localConfig && role === 'runner'
           ? { type: 'Localhost', localhostProfile: path }
           : { type: 'RuntimeDefault' });
+        assert.deepEqual(spec.nodeSelector, {
+          workload: 'openmotion', 'kubernetes.io/arch': 'amd64',
+          ...(config === localConfig && role === 'runner'
+            ? { 'od.powerformer.net/seccomp-chromium-userns': 'v1' } : {}),
+        });
         assert.equal(spec.containers[0].securityContext.seccompProfile, undefined);
       }
     }
@@ -159,7 +166,16 @@ test('scheduler selects only a validated runner-specific Localhost profile for a
     './runner.json', 'openmotion//runner.json', 'openmotion\\runner.json', 'runner.yml',
     'runner.json\n', 'a'.repeat(257) + '.json',
   ]) {
-    assert.throws(() => parseSchedulerConfig({ ...env, R1_RUNNER_SECCOMP_LOCALHOST_PROFILE: invalid }));
+    assert.throws(() => parseSchedulerConfig({
+      ...env, R1_RUNNER_SECCOMP_LOCALHOST_PROFILE: invalid, R1_RUNNER_SECCOMP_NODE_VERSION: 'v1',
+    }));
+  }
+  assert.throws(() => parseSchedulerConfig({ ...env, R1_RUNNER_SECCOMP_LOCALHOST_PROFILE: path }));
+  assert.throws(() => parseSchedulerConfig({ ...env, R1_RUNNER_SECCOMP_NODE_VERSION: 'v1' }));
+  for (const invalid of ['', 'v0', 'latest', 'v1/2', 'v1\n', 'v' + '1'.repeat(63)]) {
+    assert.throws(() => parseSchedulerConfig({
+      ...env, R1_RUNNER_SECCOMP_LOCALHOST_PROFILE: path, R1_RUNNER_SECCOMP_NODE_VERSION: invalid,
+    }));
   }
 });
 
@@ -174,6 +190,7 @@ test('scheduler rejects live Pod seccomp mismatches and all container-level over
     images: { runner: image, expectation: image, verifier: image },
     gateTargets: targets, fixtureInputs: new Set([inputIdentity]), enabled: true,
     runnerSeccompLocalhostProfile: path,
+    runnerSeccompNodeVersion: 'v1',
   };
   const deadlineMs = Date.now() + 60_000;
   const clientCertPem = createTransferIdentity(attempt, 'broker', deadlineMs).cert;
@@ -220,8 +237,19 @@ test('scheduler rejects live Pod seccomp mismatches and all container-level over
       pod.spec.containers[0].securityContext.seccompProfile = override;
       await assert.rejects(scheduler.allocate(request));
     }
+    delete pod.spec.containers[0].securityContext.seccompProfile;
+    const ordinarySelector = { workload: 'openmotion', 'kubernetes.io/arch': 'amd64' };
+    const profileSelector = { ...ordinarySelector, 'od.powerformer.net/seccomp-chromium-userns': 'v1' };
+    for (const selector of [
+      role === 'runner' ? ordinarySelector : profileSelector,
+      { ...ordinarySelector, 'od.powerformer.net/seccomp-chromium-userns': 'v2' },
+      { ...ordinarySelector, workload: 'other' },
+    ]) {
+      pod.spec.nodeSelector = selector;
+      await assert.rejects(scheduler.allocate(request));
+    }
     assert.equal(logCalls, 1, 'mismatched Pods must not deliver a startup identity');
-    assert.equal(deleted.length, 9);
+    assert.equal(deleted.length, 12);
     assert.ok(deleted.every(body => (body as any).preconditions.uid === job.metadata.uid));
   }
 });
@@ -354,6 +382,7 @@ test('readiness checks all three role images and sweeper deletes only expired Jo
     images: { runner: image, expectation: image, verifier: image },
     gateTargets: targets, fixtureInputs: new Set([inputIdentity]), enabled: true,
     runnerSeccompLocalhostProfile: 'openmotion/runner-v1.json',
+    runnerSeccompNodeVersion: 'v1',
   };
   const created = new Map<string, any>();
   const deleted: string[] = [];

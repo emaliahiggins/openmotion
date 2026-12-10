@@ -218,10 +218,14 @@ The scheduler defaults every guest role to `RuntimeDefault`. Only the fixture
 runner, including its health Job, can use the optional scheduler environment
 variable `R1_RUNNER_SECCOMP_LOCALHOST_PROFILE`: the relative path of a reviewed,
 versioned JSON profile already installed beneath the kubelet seccomp root.
-Unset it to retain `RuntimeDefault`. Invalid paths are rejected; expectation
-and verifier Jobs always retain `RuntimeDefault`. The scheduler verifies the
-exact configured profile type and path in live Pod readback and rejects any
-container-level seccomp override. Profile distribution, node eligibility and
+Set `R1_RUNNER_SECCOMP_NODE_VERSION` alongside it to the matching version label
+value (for example, `v1`); only runner Jobs then require the
+`od.powerformer.net/seccomp-chromium-userns` node label. Unset both to retain
+`RuntimeDefault`. Invalid or partial configurations are rejected; expectation
+and verifier Jobs always retain `RuntimeDefault` and their original node
+selector. The scheduler verifies the exact configured profile type, path and
+node selector in live Pod readback and rejects any container-level seccomp
+override. Profile distribution, node eligibility and
 admission enforcement require separate reviewed Test infrastructure; the
 application neither installs profiles nor activates them by default. The
 runner's Chromium 156 preflight requires the exact namespace, PID, network,
