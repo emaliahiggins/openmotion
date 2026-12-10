@@ -1,6 +1,6 @@
 import type { WebLoginStage } from '../../tracking/tool-fields.ts';
 import { createHmac, randomUUID } from 'node:crypto';
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { isCloudError } from '../contracts/errors.ts';
 import { sanitizeBrowserDeviceId, sanitizeEntryId, sanitizeHookId, type CloudTrackingHandle } from '../cloud-tracking.ts';
 import type { AppConfig } from '../infra/config.ts';
@@ -514,6 +514,14 @@ function parseAuthAttributionCookie(raw: string | undefined): {
   }
 }
 
+// Apply to the final response, including raw redirects, middleware rejections and Hono's error responses.
+export const authNoStore: MiddlewareHandler<AuthEnv> = async (c, next) => {
+  await next();
+  if (c.res.headers.get('Cache-Control') !== 'no-store') {
+    c.header('Cache-Control', 'no-store');
+  }
+};
+
 /**
  * Mounts:
  * - `/auth/login`, `/auth/callback`, `/auth/logout`, `/auth/me`
@@ -533,6 +541,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
       host.origin, new OidcService(oidcConfigFromAppConfig(deps.config, host), oidcCache),
     ]),
   );
+  app.use('/auth/*', authNoStore);
   app.use('/auth/*', async (c, next) => {
     const host = resolveBrowserAuthHost(deps.config, c.req.raw);
     if (!host) return c.json({ code: 'FORBIDDEN', error: 'Untrusted browser host' }, 403);

@@ -148,6 +148,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       headers: { Origin: PUBLIC_ORIGIN },
     });
     assert.equal(devRes.status, 404);
+    assert.equal(devRes.headers.get('cache-control'), 'no-store');
 
     const noAmrApp = new Hono<AuthEnv>();
     noAmrApp.route('/', createAuthRoutes({ config: makeConfig(), store }));
@@ -156,6 +157,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       headers: { Origin: PUBLIC_ORIGIN },
     });
     assert.equal(noAmrRes.status, 404);
+    assert.equal(noAmrRes.headers.get('cache-control'), 'no-store');
   });
 
   async function verifyOneTapFlow(origin: string) {
@@ -285,6 +287,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       body: JSON.stringify({ attemptId: 'att-bad' }),
     });
     assert.equal(badOriginChallenge.status, 403);
+    assert.equal(badOriginChallenge.headers.get('cache-control'), 'no-store');
     assert.equal(((await badOriginChallenge.json()) as { code: string }).code, 'ORIGIN_NOT_ALLOWED');
 
     // 2. Valid challenge request
@@ -294,6 +297,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       body: JSON.stringify({ attemptId: 'att-1' }),
     });
     assert.equal(challengeRes.status, 200);
+    assert.equal(challengeRes.headers.get('cache-control'), 'no-store');
     const challengeBody = (await challengeRes.json()) as {
       challengeId: string;
       nonce: string;
@@ -328,6 +332,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       body: JSON.stringify({ challengeId: 'otc_motion_123', idToken: 'google.id.token.jwt' }),
     });
     assert.equal(missingCookieRes.status, 400);
+    assert.equal(missingCookieRes.headers.get('cache-control'), 'no-store');
     assert.equal(((await missingCookieRes.json()) as { code: string }).code, 'CHALLENGE_INVALID');
 
     // 4. Valid exchange issues om_session, clears per-challenge cookie, and forwards full odEntry contract
@@ -362,6 +367,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       }),
     });
     assert.equal(exchangeRes.status, 200);
+    assert.equal(exchangeRes.headers.get('cache-control'), 'no-store');
     const exchangeCookies = exchangeRes.headers.getSetCookie();
     for (const cookie of exchangeCookies) assert.doesNotMatch(cookie, /(?:^|;)\s*Domain=/i);
     const sessionToken = extractCookieValue(exchangeCookies, SESSION_COOKIE_NAME)!;
@@ -389,6 +395,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       headers: { Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}` },
     });
     assert.equal(meRes.status, 200);
+    assert.equal(meRes.headers.get('cache-control'), 'no-store');
     const meBody = (await meRes.json()) as { user: { id: string; appUserId: string | null } };
     assert.equal(meBody.user.id, exchangePayload.user.id);
     assert.equal(meBody.user.appUserId, 'usr_app_777');
@@ -475,6 +482,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       });
 
       assert.equal(res.status, tc.status, `Unexpected status for ${tc.label}`);
+      assert.equal(res.headers.get('cache-control'), 'no-store', tc.label);
       const payload = (await res.json()) as { code: string; message: string; reason: string; upstreamStatus?: number };
       assert.equal(payload.code, tc.code, `Unexpected code for ${tc.label}`);
       assert.equal(payload.reason, tc.networkThrow ? 'upstream_network_error' : 'upstream_http_error');
@@ -531,6 +539,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
         clearTimeout(keepAlive);
       }
       assert.equal(res.status, 503, tc.kind);
+      assert.equal(res.headers.get('cache-control'), 'no-store', tc.kind);
       const body = await res.json() as { reason: string; upstreamStatus?: number; code: string };
       assert.equal(body.reason, tc.reason);
       assert.equal(body.upstreamStatus, tc.upstreamStatus);
@@ -631,11 +640,13 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
     // 1. Unauthenticated non-public target -> 401; guest public Pricing -> 302 to site root /pricing or /zh/pricing
     const unauth = await app.request('/auth/upgrade-handoff');
     assert.equal(unauth.status, 401);
+    assert.equal(unauth.headers.get('cache-control'), 'no-store');
 
     const guestEnPricing = await app.request(
       '/auth/upgrade-handoff?targetPath=%2Fpricing&od_origin=openmotion&od_entry_source=openmotion_manage_subscription&od_entry_id=guest-1',
     );
     assert.equal(guestEnPricing.status, 302);
+    assert.equal(guestEnPricing.headers.get('cache-control'), 'no-store');
     const guestEnDest = new URL(guestEnPricing.headers.get('location')!);
     assert.equal(guestEnDest.origin, 'https://open-design.ai');
     assert.equal(guestEnDest.pathname, '/pricing');
@@ -645,6 +656,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       '/auth/upgrade-handoff?targetPath=%2Fzh%2Fpricing&od_origin=openmotion&od_entry_source=openmotion_manage_subscription&od_entry_id=guest-zh-1',
     );
     assert.equal(guestZhPricing.status, 302);
+    assert.equal(guestZhPricing.headers.get('cache-control'), 'no-store');
     const guestZhDest = new URL(guestZhPricing.headers.get('location')!);
     assert.equal(guestZhDest.origin, 'https://open-design.ai');
     assert.equal(guestZhDest.pathname, '/zh/pricing');
@@ -663,6 +675,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       headers: { Authorization: `Bearer ${pat.token}` },
     });
     assert.equal(patRes.status, 403);
+    assert.equal(patRes.headers.get('cache-control'), 'no-store');
 
     // 3. Authenticated browser session -> 302 to AMR handoffUrl with attribution preserved in targetPath
     const okRes = await app.request(
@@ -670,6 +683,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       { headers: { Cookie: `${SESSION_COOKIE_NAME}=${session.token}` } },
     );
     assert.equal(okRes.status, 302);
+    assert.equal(okRes.headers.get('cache-control'), 'no-store');
     assert.equal(okRes.headers.get('location'), `${AMR_API_URL}/api/auth/one-tap/handoff?ticket=ht_valid_123`);
     const ticketBody = capturedTicketBodies.at(-1);
     assert.equal(ticketBody?.authUserId, 'ba_usr_upgrade');
@@ -685,6 +699,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       { headers: { Cookie: `${SESSION_COOKIE_NAME}=${session.token}` } },
     );
     assert.equal(okZhPricing.status, 302);
+    assert.equal(okZhPricing.headers.get('cache-control'), 'no-store');
     assert.equal(okZhPricing.headers.get('location'), `${AMR_API_URL}/api/auth/one-tap/handoff?ticket=ht_valid_123`);
     assert.match(String(capturedTicketBodies.at(-1)?.targetPath), /^\/zh\/pricing\?.*utm_medium=header/);
 
@@ -695,12 +710,14 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       { headers: { Cookie: `${SESSION_COOKIE_NAME}=${session.token}` } },
     );
     assert.equal(fallbackInitRes.status, 303);
+    assert.equal(fallbackInitRes.headers.get('cache-control'), 'no-store');
     const boundUnavailableLoc = fallbackInitRes.headers.get('location')!;
     assert.match(boundUnavailableLoc, /^\/auth\/upgrade-handoff\?.*requireAuth=1.*expectedSession=.*unavailable=1/);
     const fallbackRes = await app.request(boundUnavailableLoc, {
       headers: { Cookie: `${SESSION_COOKIE_NAME}=${session.token}` },
     });
     assert.equal(fallbackRes.status, 503);
+    assert.equal(fallbackRes.headers.get('cache-control'), 'no-store');
     assert.equal(fallbackRes.headers.get('location'), null);
     assert.match(await fallbackRes.text(), /Unable to verify billing handoff/);
 
@@ -710,12 +727,14 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       headers: { Cookie: `${SESSION_COOKIE_NAME}=${session.token}` },
     });
     assert.equal(untrustedInitRes.status, 303);
+    assert.equal(untrustedInitRes.headers.get('cache-control'), 'no-store');
     const untrustedBoundLoc = untrustedInitRes.headers.get('location')!;
     assert.match(untrustedBoundLoc, /^\/auth\/upgrade-handoff\?.*expectedSession=/);
     const untrustedRes = await app.request(untrustedBoundLoc, {
       headers: { Cookie: `${SESSION_COOKIE_NAME}=${session.token}` },
     });
     assert.equal(untrustedRes.status, 503);
+    assert.equal(untrustedRes.headers.get('cache-control'), 'no-store');
     assert.equal(untrustedRes.headers.get('location'), null);
   });
 
@@ -1010,6 +1029,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
           body: JSON.stringify({ attemptId: `att-proof-${challengeSeq + 1}` }),
         });
         assert.equal(challengeRes.status, 200);
+        assert.equal(challengeRes.headers.get('cache-control'), 'no-store');
         const { challengeId } = (await challengeRes.json()) as { challengeId: string };
         const ctxCookieName = oneTapChallengeCookieName(challengeId);
         const ctxToken = extractCookieValue(challengeRes.headers.getSetCookie(), ctxCookieName)!;
@@ -1023,6 +1043,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
           body: JSON.stringify({ challengeId, idToken: 'google.id.token.jwt' }),
         });
         assert.equal(exchangeRes.status, 200);
+        assert.equal(exchangeRes.headers.get('cache-control'), 'no-store');
         const sessionToken = extractCookieValue(exchangeRes.headers.getSetCookie(), SESSION_COOKIE_NAME);
         assert.ok(sessionToken);
         return sessionToken;
@@ -1255,6 +1276,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       body: JSON.stringify({ challengeId: tab2Challenge.challengeId, idToken: 'bad_token' }),
     });
     assert.equal(tab2Fail.status, 400);
+    assert.equal(tab2Fail.headers.get('cache-control'), 'no-store');
 
     // Tab 1 still succeeds with challenge 1 from the shared jar
     const tab1Ok = await app.request('/auth/one-tap', {
@@ -1267,6 +1289,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       body: JSON.stringify({ challengeId: tab1Challenge.challengeId, idToken: 'good_token' }),
     });
     assert.equal(tab1Ok.status, 200);
+    assert.equal(tab1Ok.headers.get('cache-control'), 'no-store');
     const sessionToken = extractCookieValue(tab1Ok.headers.getSetCookie(), SESSION_COOKIE_NAME)!;
 
     // Logout clears om_session and every om_onetap_ctx* cookie
@@ -1278,6 +1301,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       },
     });
     assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.headers.get('cache-control'), 'no-store');
     const logoutCookies = logoutRes.headers.getSetCookie();
     assert.ok(logoutCookies.some((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`) && c.includes('Max-Age=0')));
     assert.ok(logoutCookies.some((c) => c.startsWith(`${tab2CookieName}=`) && c.includes('Max-Age=0')));
@@ -1552,11 +1576,13 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       },
     });
     assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.headers.get('cache-control'), 'no-store');
 
     // Release slow AMR S2S response -> Tab 1 MUST be rejected and MUST NOT mint om_session
     releaseExchange();
     const inFlightRes = await inFlightExchangePromise;
     assert.equal(inFlightRes.status, 409);
+    assert.equal(inFlightRes.headers.get('cache-control'), 'no-store');
     assert.equal(((await inFlightRes.json()) as { code: string }).code, 'CHALLENGE_INVALID');
     const inFlightCookies = inFlightRes.headers.getSetCookie();
     assert.equal(
@@ -1601,6 +1627,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       }),
     });
     assert.equal(c2ExchangeRes.status, 200);
+    assert.equal(c2ExchangeRes.headers.get('cache-control'), 'no-store');
     assert.ok(extractCookieValue(c2ExchangeRes.headers.getSetCookie(), SESSION_COOKIE_NAME));
   });
 
@@ -1682,6 +1709,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       },
     });
     assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.headers.get('cache-control'), 'no-store');
     const logoutPayload = (await logoutRes.json()) as { ok: boolean; endSessionUrl?: string };
     assert.equal(logoutPayload.ok, true);
     assert.equal(logoutPayload.endSessionUrl, undefined);
@@ -1873,6 +1901,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
         headers: { Origin: PUBLIC_ORIGIN, Cookie: `${SESSION_COOKIE_NAME}=${sessionB}` },
       });
       assert.equal(logoutRes.status, 200);
+      assert.equal(logoutRes.headers.get('cache-control'), 'no-store');
       const promptAfterLogout = promptAttempt('att-after-logout', true);
       assert.equal(await postBatch(sessionB, [promptAfterLogout], 'guest-device-0003'), 1);
 
@@ -2081,6 +2110,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
         body: JSON.stringify({ challengeId: cBody.challengeId, idToken: 'tok_race' }),
       });
       assert.equal(raceRes.status, 409);
+      assert.equal(raceRes.headers.get('cache-control'), 'no-store');
       const raceCookies = raceRes.headers.getSetCookie();
       assert.equal(extractCookieValue(raceCookies, SESSION_COOKIE_NAME), null, 'No om_session cookie may be emitted');
       // Verify all sessions created in store were revoked
@@ -2233,6 +2263,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
         }),
       });
       assert.equal(proofRaceRes.status, 409);
+      assert.equal(proofRaceRes.headers.get('cache-control'), 'no-store');
       assert.equal(extractCookieValue(proofRaceRes.headers.getSetCookie(), SESSION_COOKIE_NAME), null);
       assert.equal([...store.sessions.values()].filter((s) => s.revokedAt === null).length, 0);
 
@@ -2246,12 +2277,14 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       });
       store.findActiveSessionByTokenHash = originalFindSession;
       assert.equal(dbErrInitRes.status, 303);
+      assert.equal(dbErrInitRes.headers.get('cache-control'), 'no-store');
       const dbErrBoundUrl = dbErrInitRes.headers.get('location')!;
       assert.match(dbErrBoundUrl, /^\/auth\/upgrade-handoff\?.*requireAuth=1.*expectedSession=.*unavailable=1/);
       const dbErrRes = await appProofRace.request(dbErrBoundUrl, {
         headers: { Cookie: `${SESSION_COOKIE_NAME}=some_valid_length_session_token_0123456789` },
       });
       assert.equal(dbErrRes.status, 503);
+      assert.equal(dbErrRes.headers.get('cache-control'), 'no-store');
       assert.equal(dbErrRes.headers.get('location'), null);
 
       // 5. Post-response logout barrier: even if /auth/logout commits AFTER POST /auth/one-tap returns 200,
@@ -2321,6 +2354,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
       });
       amrWithProof.verifyAndEnrichAuthContext = origVerify;
       assert.equal(upstream401Res.status, 401);
+      assert.equal(upstream401Res.headers.get('cache-control'), 'no-store');
       assert.equal(upstream401Res.headers.get('location'), null);
       assert.equal(extractCookieValue(upstream401Res.headers.getSetCookie(), SESSION_COOKIE_NAME), null);
 
@@ -2329,6 +2363,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
         headers: { Cookie: `${SESSION_COOKIE_NAME}=${lateSessionTok}` },
       });
       assert.equal(revokedCookieHandoff.status, 401);
+      assert.equal(revokedCookieHandoff.headers.get('cache-control'), 'no-store');
       assert.equal(revokedCookieHandoff.headers.get('location'), null);
 
       // 8. Transient Redis read error & transient Postgres revoke error in resolveBrowserSession MUST fail closed
@@ -2640,6 +2675,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
         '/auth/upgrade-handoff?targetPath=%2Fpricing&od_origin=openmotion&od_entry_id=no-amr-1',
       );
       assert.equal(fallbackPricing.status, 302);
+      assert.equal(fallbackPricing.headers.get('cache-control'), 'no-store');
       assert.equal(
         fallbackPricing.headers.get('location'),
         'https://open-design.ai/pricing?od_origin=openmotion&od_entry_id=no-amr-1',
@@ -2649,6 +2685,7 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
         '/auth/upgrade-handoff?targetPath=%2Fdashboard&billing=plan&od_origin=openmotion',
       );
       assert.equal(fallbackDashboard.status, 302);
+      assert.equal(fallbackDashboard.headers.get('cache-control'), 'no-store');
       assert.equal(
         fallbackDashboard.headers.get('location'),
         'https://open-design.ai/cloud/dashboard?billing=plan&od_origin=openmotion',

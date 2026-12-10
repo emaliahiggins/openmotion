@@ -3686,6 +3686,7 @@ describe('Cloud API Entrypoint — Unified Config & Cookie-less Preview Subdomai
         },
       });
       assert.equal(res.status, 403, `expected 403 on preview host for ${entry.method} ${entry.path}`);
+      if (entry.path.startsWith('/auth/')) assert.equal(res.headers.get('cache-control'), 'no-store');
       const body = (await res.json()) as { code: string };
       assert.equal(body.code, 'PREVIEW_ORIGIN_ISOLATED');
       assert.equal(

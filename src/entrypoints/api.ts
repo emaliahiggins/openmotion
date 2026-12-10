@@ -72,6 +72,7 @@ import {
   InMemoryAuthCache,
   OidcService,
   amrIdentityClientFromAppConfig,
+  authNoStore,
   buildOAuth21Config,
   createAuthMiddleware,
   createAuthRoutes,
@@ -2571,6 +2572,9 @@ export function createApiApp(deps: CreateApiAppDeps): {
     });
     return c.json({ code: 'INTERNAL_ERROR', error: 'Internal server error' }, 500);
   });
+
+  // Cover responses that short-circuit before the auth router (legacy host redirects and isolated hosts).
+  app.use('/auth/*', authNoStore);
 
   // Structured audit/access log for API, Auth, OAuth & MCP traffic (spec §验收 2).
   app.use('*', async (c, next) => {
