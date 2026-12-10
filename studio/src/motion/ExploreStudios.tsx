@@ -21,6 +21,7 @@ import { Select } from "../components/ui/Select";
 import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
 import { ExplorePosterContext, useExploreReturn } from "./exploreReturn";
 import { ExploreCoverImage } from "./ExploreCoverImage";
+import { ExploreFlagProbe } from "./ExploreFlagProbe";
 import { RemixIcon } from "../icons/RemixIcons";
 import { discord, feishu } from "./runtime/CommunityLink";
 import { GITHUB_REPOSITORY } from "./runtime/githubRepository";
@@ -77,7 +78,6 @@ import { ExploreFableSlot, loadFableSpotlight } from "./ExploreFableSlot";
 import "./sceneDiscovery.css";
 
 const LazyFableSpotlight = lazy(loadFableSpotlight);
-
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (
   area: ExploreArea,
@@ -1398,7 +1398,6 @@ function ExploreCollection({
     </>
   );
 }
-
 export function ExploreStudios(props: ExploreProps) {
   const { t, locale } = useI18n();
   const { openLibrary, openSkills } = useWorkspaceChrome();
@@ -1435,6 +1434,7 @@ export function ExploreStudios(props: ExploreProps) {
               : "om-discovery-heading"
           }
         >
+          <ExploreFlagProbe active={props.active} />
           {!showBlackFridayHero && (
             <h1 className="om-explore-title">
               {t(
