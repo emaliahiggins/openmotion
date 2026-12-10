@@ -48,14 +48,21 @@ export function createStudioLoadGeneration() {
   };
 }
 
+/** Electron may report an empty error code for a canceled overlapping load. */
+export function isElectronNavigationAbort(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && 'errno' in error && error.errno === -3) return true;
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  return message.startsWith('ERR_ABORTED (-3)');
+}
+
 /** A canceled navigation is not a load failure when its trusted document remains available. */
 export function isRetainedDocumentLoadAbort(options: {
-  message: string;
+  error: unknown;
   previousUrl: string;
   currentUrl: string;
   studioOrigin: string;
 }): boolean {
-  if (!options.message.startsWith('ERR_ABORTED (-3)')) return false;
+  if (!isElectronNavigationAbort(options.error)) return false;
   if (!options.previousUrl || options.previousUrl !== options.currentUrl) return false;
   try {
     const previous = new URL(options.previousUrl);
