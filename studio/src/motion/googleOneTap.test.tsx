@@ -1376,9 +1376,21 @@ it('reports cancellation after credential without treating it as an exchange fai
   expect(onError).not.toHaveBeenCalled();
 });
 
-it.each(['success', 'timeout', 'cancel'] as const)('supports %s without newer AbortSignal static methods', async outcome => {
+it.each([
+  { outcome: 'success', legacyReason: false },
+  { outcome: 'timeout', legacyReason: false },
+  { outcome: 'cancel', legacyReason: false },
+  { outcome: 'timeout', legacyReason: true },
+  { outcome: 'cancel', legacyReason: true },
+] as const)('supports $outcome without newer AbortSignal static methods (legacy reason: $legacyReason)', async ({ outcome, legacyReason }) => {
   const any = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
   const timeout = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout');
+  const reason = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'reason');
+  if (legacyReason) {
+    const nativeAbort = AbortController.prototype.abort;
+    vi.spyOn(AbortController.prototype, 'abort').mockImplementation(function (this: AbortController) { nativeAbort.call(this); });
+    Object.defineProperty(AbortSignal.prototype, 'reason', { configurable: true, get: () => undefined });
+  }
   Object.defineProperty(AbortSignal, 'any', { configurable: true, value: undefined });
   Object.defineProperty(AbortSignal, 'timeout', { configurable: true, value: undefined });
   try {
@@ -1416,5 +1428,9 @@ it.each(['success', 'timeout', 'cancel'] as const)('supports %s without newer Ab
     else Reflect.deleteProperty(AbortSignal, 'any');
     if (timeout) Object.defineProperty(AbortSignal, 'timeout', timeout);
     else Reflect.deleteProperty(AbortSignal, 'timeout');
+    if (legacyReason) {
+      if (reason) Object.defineProperty(AbortSignal.prototype, 'reason', reason);
+      else Reflect.deleteProperty(AbortSignal.prototype, 'reason');
+    }
   }
 });

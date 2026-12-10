@@ -211,7 +211,12 @@ async function requestOneTapJson<T>(
   const cancel = () => controller.abort(parentSignal.reason);
   parentSignal.addEventListener('abort', cancel, { once: true });
   if (parentSignal.aborted) cancel();
-  const timer = setTimeout(() => controller.abort(timeoutReason), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    if (signal.aborted) return;
+    timedOut = true;
+    controller.abort(timeoutReason);
+  }, timeoutMs);
   let httpStatus: number | undefined;
   const diagnostics = (failureReason?: OneTapRequestFailureReason, data?: OneTapFailure): RequestDiagnostics => ({
     stage,
@@ -267,7 +272,7 @@ async function requestOneTapJson<T>(
     });
     return { ok: true, data: data as T, diagnostics: details, serverDateMs };
   } catch (error) {
-    if ((signal.aborted && signal.reason === timeoutReason) || isErrorNamed(error, 'TimeoutError')) {
+    if (timedOut || isErrorNamed(error, 'TimeoutError')) {
       return fail('browser_timeout', 'NETWORK_TIMEOUT');
     }
     if (parentSignal.aborted || isErrorNamed(error, 'AbortError')) {
