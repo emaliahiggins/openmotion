@@ -28,6 +28,7 @@ import {
   type StaticGameDeployManifest,
   type StaticGameManifestEntry,
 } from '../shared/game-static-play.ts';
+import { prepareGooseStaticPlay } from './prepare-goose-static-play.ts';
 import { readProjectZip } from '../shared/project-zip.ts';
 import { boundedMediaBody } from '../shared/repository-media.ts';
 import { collectInRepoTemplateFiles, readGameDownloadsManifest } from './package-in-repo-game-templates.ts';
@@ -426,6 +427,7 @@ export async function deployStaticGamePlay(options: DeployStaticGamePlayOptions)
       bundleBytes = item.lock.bytes;
     }
 
+    prepareGooseStaticPlay(item.id, bundleSha256, fileMap);
     const rawIndex = fileMap.get('index.html');
     assert(rawIndex, `Template ${item.id} is missing index.html`);
     const prepared = prepareStaticPlayHtml(rawIndex, item.id);
