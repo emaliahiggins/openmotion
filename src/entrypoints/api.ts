@@ -2636,7 +2636,9 @@ export function createApiApp(deps: CreateApiAppDeps): {
           status: method === 'GET' || method === 'HEAD' ? 301 : 308,
           headers: {
             Location: destination.href,
-            'Cache-Control': 'public, max-age=300',
+            // The normalized path may be an auth endpoint even when the original path did not match /auth/*.
+            'Cache-Control': destination.pathname === '/auth' || destination.pathname.startsWith('/auth/')
+              ? 'no-store' : 'public, max-age=300',
             Vary: 'Host',
           },
         });

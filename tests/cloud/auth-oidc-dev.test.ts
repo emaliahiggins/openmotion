@@ -100,6 +100,9 @@ describe('Auth response cache policy', () => {
     app.route('/', createAuthRoutes({ config, store }));
     for (const [method, path, status] of [
       ['GET', '/auth/me', 401],
+      ['HEAD', '/auth/me', 401],
+      ['GET', '/auth/not-found', 404],
+      ['OPTIONS', '/auth/login', 404],
       ['GET', '/auth/login', 503],
       ['GET', '/auth/login?prompt=none', 503],
       ['GET', '/auth/callback', 503],
@@ -656,6 +659,7 @@ describe('OAuth 2.1 Proxy & Delegated Modes (RFC 9728, RFC 8414, DCR, PKCE S256,
     // RFC 8414 Authorization Server Metadata
     const asmRes = await app.request('/.well-known/oauth-authorization-server');
     assert.equal(asmRes.status, 200);
+    assert.equal(asmRes.headers.get('cache-control'), 'public, max-age=300');
     const asm = (await asmRes.json()) as {
       code_challenge_methods_supported: string[];
       registration_endpoint: string;

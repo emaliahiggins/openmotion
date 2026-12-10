@@ -319,6 +319,12 @@ describe('OpenGame Stage 1 — Official Templates, 4 Kits, Blacklist & Public Gu
       gamePlayPublicOrigin: 'https://play.opengame.example',
     });
 
+    const isolatedAuth = await app.request('https://play.opengame.example/auth/me', {
+      headers: { Host: 'play.opengame.example' },
+    });
+    assert.equal(isolatedAuth.status, 403);
+    assert.equal(isolatedAuth.headers.get('cache-control'), 'no-store');
+
     // Unauthenticated guest GET /motion-api/games returns 200 (zero 401/500)
     const listRes = await app.request('/motion-api/games');
     assert.equal(listRes.status, 200);
@@ -937,6 +943,7 @@ describe('OpenGame Stage 1 — OAuth Consent De-Biasing, WorkBuddy OAuth, Redire
     assert.equal(hostRedirect.headers.get('cache-control'), 'public, max-age=300');
     for (const [method, path, status] of [
       ['GET', '/auth/callback', 301],
+      ['GET', '//auth/callback', 301],
       ['POST', '/auth/logout', 308],
     ] as const) {
       const redirect = await app.request(`https://app.open-design.ai${path}`, {

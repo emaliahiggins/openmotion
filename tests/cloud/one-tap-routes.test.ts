@@ -290,6 +290,14 @@ describe('Same-Origin Google One Tap & Upgrade Handoff Routes', () => {
     assert.equal(badOriginChallenge.headers.get('cache-control'), 'no-store');
     assert.equal(((await badOriginChallenge.json()) as { code: string }).code, 'ORIGIN_NOT_ALLOWED');
 
+    const invalidChallenge = await app.request(origin + '/auth/one-tap/challenge', {
+      method: 'POST',
+      headers: { Origin: origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ attemptId: '' }),
+    });
+    assert.equal(invalidChallenge.status, 400);
+    assert.equal(invalidChallenge.headers.get('cache-control'), 'no-store');
+
     // 2. Valid challenge request
     const challengeRes = await app.request(origin + '/auth/one-tap/challenge', {
       method: 'POST',

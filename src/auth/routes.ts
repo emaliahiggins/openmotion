@@ -1,6 +1,6 @@
 import type { WebLoginStage } from '../../tracking/tool-fields.ts';
 import { createHmac, randomUUID } from 'node:crypto';
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono } from 'hono';
 import { isCloudError } from '../contracts/errors.ts';
 import { sanitizeBrowserDeviceId, sanitizeEntryId, sanitizeHookId, type CloudTrackingHandle } from '../cloud-tracking.ts';
 import type { AppConfig } from '../infra/config.ts';
@@ -20,7 +20,7 @@ import {
   mountDesktopHandoffRoutes,
   parseDesktopStartReturnTo,
 } from './desktop-handoff.ts';
-import { createAuthMiddleware, getAuthContext, type AuthEnv, type AuthMiddlewareDeps } from './middleware.ts';
+import { authNoStore, createAuthMiddleware, getAuthContext, type AuthEnv, type AuthMiddlewareDeps } from './middleware.ts';
 import {
   buildAuthorizationServerMetadata,
   buildOAuth21Config,
@@ -513,14 +513,6 @@ function parseAuthAttributionCookie(raw: string | undefined): {
     return {};
   }
 }
-
-// Apply to the final response, including raw redirects, middleware rejections and Hono's error responses.
-export const authNoStore: MiddlewareHandler<AuthEnv> = async (c, next) => {
-  await next();
-  if (c.res.headers.get('Cache-Control') !== 'no-store') {
-    c.header('Cache-Control', 'no-store');
-  }
-};
 
 /**
  * Mounts:

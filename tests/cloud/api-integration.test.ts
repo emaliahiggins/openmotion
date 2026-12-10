@@ -1464,6 +1464,23 @@ describe('Cloud API Entrypoint — Health Probes', () => {
 // ---------------------------------------------------------------------------
 
 describe('Cloud API Entrypoint — Auth Isolation & First-Access Welcome Bootstrap', () => {
+  it('prevents caching of structured and unexpected auth errors from the API error handler', async (t) => {
+    const { app, authStore } = createApiFixture({ config: { AUTH_MODE: 'dev' } });
+    let failure: Error = new CloudError('SERVICE_UNAVAILABLE', 'fixture unavailable');
+    t.mock.method(authStore, 'listUserWorkspaces', async () => { throw failure; });
+
+    for (const [error, status, code] of [
+      [failure, 503, 'SERVICE_UNAVAILABLE'],
+      [new Error('fixture failure'), 500, 'INTERNAL_ERROR'],
+    ] as const) {
+      failure = error;
+      const response = await app.request('/auth/me');
+      assert.equal(response.status, status);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal((await response.json() as { code: string }).code, code);
+    }
+  });
+
   it('enforces AUTH_MODE=oidc on protected APIs, rejects browser cookie on /mcp, and accepts PAT Bearer', async () => {
     const fixture = createApiFixture({ config: { AUTH_MODE: 'oidc' } });
     const { app, authStore, pgClient } = fixture;
@@ -3671,6 +3688,7 @@ describe('Cloud API Entrypoint — Unified Config & Cookie-less Preview Subdomai
     const blockedRequests: Array<{ method: string; path: string; hostHeader: Record<string, string> }> = [
       { method: 'GET', path: '/motion-api/projects', hostHeader: { Host: 'preview.openmotion.test' } },
       { method: 'GET', path: '/auth/me', hostHeader: { Host: 'preview.openmotion.test' } },
+      { method: 'POST', path: '/auth/logout', hostHeader: { Host: 'preview.openmotion.test' } },
       { method: 'POST', path: '/oauth/token', hostHeader: { Host: 'preview.openmotion.test' } },
       { method: 'POST', path: '/mcp', hostHeader: { 'X-Forwarded-Host': 'preview.openmotion.test' } },
       { method: 'GET', path: `/api/projects/${projectA}/files/index.html`, hostHeader: { Host: 'preview.openmotion.test' } },
