@@ -15,8 +15,9 @@ function routeNamespace(path: string) {
   if (under(path, '/auth')) return 'auth';
   if (under(path, '/api') || under(path, '/motion-api')) return 'motion_api';
   if (isSpaRoutePath(path) || under(path, '/connect') || under(path, '/games') ||
-      path === '/install.md' || path === '/__hyperframes_config') return 'motion_web';
-  if (path === '/favicon.svg' || ['/assets', '/editor-assets', '/guide-assets', '/design-system', '/web', '/mcp-ui'].some(p => under(path, p))) return 'assets';
+      path === '/index.html' || path === '/install.md' || path === '/__hyperframes_config') return 'motion_web';
+  if (['/favicon.svg', '/preview-browser-export.js', '/manifest.json'].includes(path) ||
+      ['/assets', '/editor-assets', '/guide-assets', '/design-system', '/web', '/mcp-ui', '/icons'].some(p => under(path, p))) return 'assets';
   return 'other_unmatched';
 }
 
@@ -60,16 +61,27 @@ export function requestLogFields(c: Context, authMethod?: AuthMethod) {
   const namespace = routeNamespace(path);
   // Match registration even if auth or another middleware short-circuited.
   // Never log c.req.path, query strings, or parameter values.
-  const template = matchedRoutes(c).find(route =>
+  const routes = matchedRoutes(c);
+  let template = routes.find(route =>
     route.path.startsWith('/') && route.path !== '/*' &&
     (route.method !== 'ALL' || ALL_ENDPOINTS.has(route.path)),
   )?.path ?? null;
+  let routeId = template ?? 'unmatched';
+  const terminal = routes[c.req.routeIndex];
+  if (!template && terminal?.method === 'GET' && ['*', '/*'].includes(terminal.path) &&
+      c.res.status >= 200 && c.res.status < 400) {
+    // A successful terminal Studio fallback served a document or an existing
+    // static file. The same wildcard returns 404 for unknown paths.
+    template = terminal.path;
+    const document = isSpaRoutePath(path) || path === '/index.html';
+    routeId = document ? 'shell.document' : 'shell.asset';
+  }
   const expected = EXPECTED_ROUTES.find(([verb, , pattern]) =>
     (verb === '*' || verb === method || (verb === 'GET' && method === 'HEAD')) && pattern.test(path),
   )?.[1] ?? ((method === 'GET' || method === 'HEAD') && SPA_ROUTE_PREFIXES.some(p => p === path) ? 'shell.document' : null);
   const protocolIntent = namespace === 'mcp' ? 'mcp'
     : namespace === 'motion_api' ? 'api'
-    : namespace === 'motion_web' || namespace === 'assets' ? 'web'
+    : namespace === 'motion_web' || namespace === 'assets' || routeId === 'shell.asset' ? 'web'
     : namespace === 'auth' || namespace === 'oauth' ? namespace : 'unknown';
   const authKind = requestAuthKind(authMethod);
   return {
@@ -77,7 +89,7 @@ export function requestLogFields(c: Context, authMethod?: AuthMethod) {
     event: 'http_request_completed',
     method: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].includes(method) ? method : 'other',
     path: new RouteLogPath(template),
-    route_id: template ?? 'unmatched',
+    route_id: routeId,
     route_template: template,
     route_namespace: namespace,
     route_matched: template !== null,

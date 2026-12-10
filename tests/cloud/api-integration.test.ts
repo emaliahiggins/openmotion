@@ -1448,6 +1448,19 @@ it('classifies public route families and excludes routine API health probes', as
     assert.equal(record.route_namespace, namespace);
     assert.equal(record.protocol_intent, 'web');
   }
+  if (existsSync(path.join(REPO_ROOT, 'studio/build/index.html'))) {
+    for (const [url, routeId] of [
+      ['/', 'shell.document'], ['/explore', 'shell.document'], ['/preview-browser-export.js', 'shell.asset'],
+      ['/unregistered-fixture-path', 'unmatched'],
+    ] as const) {
+      const response = await app.request(url);
+      const record = lines.map(line => JSON.parse(line)).filter(log => log.event === 'http_request_completed').at(-1);
+      assert.equal(record.route_id, routeId);
+      assert.equal(record.route_matched, routeId !== 'unmatched');
+      assert.equal(record.status, response.status);
+      assert.ok(!JSON.stringify(record).includes('unregistered-fixture-path'));
+    }
+  }
   const count = lines.length;
   await app.request('/api/health/live');
   assert.equal(lines.length, count);
