@@ -3,6 +3,7 @@ import curatedChineseCopy from "./community/curated-zh.json";
 import { motionLocalStorage } from "../motion/storage";
 import { GAME_INSTRUCTIONS_KEY } from "../motion/storageKeys";
 import { gameMediaPath } from "../../../shared/game-contract";
+import { parseSafeHttpUrl } from "../../../shared/opendesign-urls";
 import {
   TOP_EARNING_GAME_TAG,
   compareGameCatalogOrder,
@@ -437,7 +438,7 @@ export const bundledGames: GameCardWithMeta[] = Object.entries(bundledMeta)
 /** A bundled page that loads sibling files (./assets/...) cannot run from a blob URL. */
 const needsGameService = (html: string) => /["'(]\.?\/?assets\//.test(html);
 
-/** Resolve a playable URL. Official templates use the independent cookieless static play domain when configured. */
+/** Resolve a playable URL. Mounted templates must stay on the configured isolated play origin. */
 export async function playableUrl(
   game: GameCardWithMeta,
   playOrigin: string | null | undefined,
@@ -445,7 +446,12 @@ export async function playableUrl(
 ) {
   if (requireIsolatedPlay && game.source === "template") {
     if (playOrigin === null) throw new Error("No isolated game play origin");
-    return playOrigin ? buildStaticPlayableUrl(game.id, playOrigin) : null;
+    if (!playOrigin) return null;
+    // New catalogs return an immutable artifact entry URL, not the legacy static path.
+    // Preserve the validated isolated origin boundary when consuming that URL.
+    const catalogUrl = parseSafeHttpUrl(game.playUrl);
+    if (catalogUrl?.origin === playOrigin) return catalogUrl.href;
+    return buildStaticPlayableUrl(game.id, playOrigin);
   }
   if (game.external) return game.external.url;
   if (game.playUrl && /^https?:\/\//i.test(game.playUrl)) return game.playUrl;
