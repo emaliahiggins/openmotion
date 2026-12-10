@@ -525,6 +525,7 @@ export function GameAgentLaunchModal({
               </summary>
 
               <div className="om-game-launch-setup-body">
+                <p className="om-muted">{t('You can keep using local OpenMotion. Check for existing MCP entries before applying this setup. Back up existing settings and replace a same-name conflict only with your explicit consent. Keep plugins installed; use a separate profile if tools conflict.')}</p>
                 {clientId === 'cursor' && (
                   <>
                     {configs.cursorInstallDeeplink && (
@@ -557,9 +558,6 @@ export function GameAgentLaunchModal({
 
                 {clientId === 'codex' && (
                   <>
-                    <p className="om-muted">
-                      {t('Run the commands below in your terminal, or let Codex configure itself via the prompt above. Switching from local OpenMotion only removes the conflicting local stdio MCP entry — local projects and unrelated skills stay intact.')}
-                    </p>
                     <pre className="om-game-launch-code">{configs.codexCli}</pre>
                     <div className="om-game-launch-setup-actions">
                       <Button type="button" variant="plain" className="om-game-launch-cta-secondary" onClick={() => void handleCopyConfig(configs.codexCli, t('Codex commands'))}>

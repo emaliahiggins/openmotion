@@ -747,10 +747,12 @@ it.each(['en', 'zh-CN'] as const)('shows local-to-cloud migration guidance on /m
 
   // Codex (default tab) shows hero upgrade hint + manual migration note + cloud FAQ entry.
   const heroHint = document.querySelector('[data-mcp-local-migration-hint]');
-  expect(heroHint?.textContent).toContain(locale === 'en' ? 'legacy local MCP/plugin' : '旧本地 MCP/插件');
+  expect(heroHint?.textContent).toContain(locale === 'en' ? 'keep using local OpenMotion' : '继续使用本地版 OpenMotion');
   await act(async () => button(locale === 'en' ? 'Manual setup' : '手动配置').click());
   const manualNote = document.querySelector('[data-mcp-manual-migration-note]');
-  expect(manualNote?.textContent).toContain('codex mcp remove openmotion');
+  expect(manualNote?.textContent).toContain(locale === 'en' ? 'explicit consent' : '明确同意');
+  expect(manualNote?.textContent).toContain(locale === 'en' ? 'Back up' : '备份');
+  expect(manualNote?.textContent).not.toContain('mcp remove');
 
   const faqItem = [...document.querySelectorAll<HTMLDetailsElement>('#mcp-faq .om-mcp-faq-acc')]
     .find(item => item.querySelector('summary')?.textContent?.includes(

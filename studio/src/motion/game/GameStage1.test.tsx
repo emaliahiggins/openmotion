@@ -211,6 +211,7 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
       } else {
         expect(prompt).toContain(ask);
       }
+      expect(prompt.length).toBeLessThanOrEqual(MAX_PROTOCOL_PROMPT_CHARS);
       const action = buildClientLaunchAction('codex', prompt);
       expect(action?.degradedToEmptySession).toBe(false);
       expect(new URL(action!.uri).searchParams.get('prompt')).toBe(prompt);
@@ -244,6 +245,8 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
     expect(connect).toContain('信任');
     expect(connect).toContain('https://staging.example.test/mcp-setup');
     expect(connect).not.toContain('apps.open-design.ai');
+    expect(connect).toContain('获得用户明确同意');
+    expect(connect).toContain('确认备份可恢复');
 
     const newGame = buildNewGamePrompt({
       mcpUrl: 'https://staging.example.test/mcp',
@@ -257,6 +260,8 @@ describe('OpenGame Stage 1 — Cursor HTTP fix & client prompt builders', () => 
       locale: 'en',
     });
     expect(newGame).toContain('Playable Ad');
+    expect(newGame).toContain('explicit user consent');
+    expect(newGame).toContain('verifying a restorable backup');
     expect(newGame).toContain('opendesign://workflow/game/start');
   });
 });

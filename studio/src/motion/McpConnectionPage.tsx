@@ -557,7 +557,7 @@ export function McpConnectionPage({
                 {httpTransport && client.host !== 'chatgpt' && !desktop && !isWorkbuddy && !isDoubao && (
                   <p className="om-mcp-hero-note" data-mcp-local-migration-hint>
                     <RemixIcon name="information-line" size={14} aria-hidden="true" />
-                    <span>{t('Upgrading from local OpenMotion? Paste the instruction above—your Agent removes only the conflicting legacy local MCP/plugin entry (local project files and unrelated skills stay intact) and skips video onboarding for game tasks.')}</span>
+                    <span>{t('You can keep using local OpenMotion. Check for existing MCP entries before applying this setup. Back up existing settings and replace a same-name conflict only with your explicit consent. Keep plugins installed; use a separate profile if tools conflict.')}</span>
                   </p>
                 )}
 
@@ -577,6 +577,12 @@ export function McpConnectionPage({
                 <Collapsible.Root open={manualOpen}>
                   <Collapsible.Panel id={manualPanelId} className="om-mcp-manual-reveal" inert={!manualOpen}>
                     <div className="om-mcp-manual-pop">
+                      {httpTransport && client.host !== 'chatgpt' && (
+                        <div className="om-mcp-manual-note" data-mcp-manual-migration-note>
+                          <span>{t('You can keep using local OpenMotion. Check for existing MCP entries before applying this setup. Back up existing settings and replace a same-name conflict only with your explicit consent. Keep plugins installed; use a separate profile if tools conflict.')}</span>
+                        </div>
+                      )}
+
                       {failed ? (
                         <SettingsError retry={retry} />
                       ) : !info ? (
@@ -623,12 +629,6 @@ export function McpConnectionPage({
                             </Button>
                           )}
                         </McpManualConfiguration>
-                      )}
-
-                      {httpTransport && client.host !== 'chatgpt' && (
-                        <div className="om-mcp-manual-note" data-mcp-manual-migration-note>
-                          <span>{t('Switching from local OpenMotion? Remove any legacy local stdio MCP entry or local Codex plugin first (for example, codex mcp remove openmotion) before applying the setup above. Local project files stay intact.')}</span>
-                        </div>
                       )}
 
                       {!httpTransport && client.host === 'deepseek' && (
