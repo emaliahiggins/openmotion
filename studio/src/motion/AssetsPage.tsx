@@ -1,4 +1,4 @@
-import { getPrivateCacheEpoch, subscribePrivateCacheInvalidation } from './swrCache';
+import { getPrivateCacheEpoch, getPrivateCacheSignal, subscribePrivateCacheInvalidation } from './swrCache';
 import { Button } from 'open-design-ui/button';
 import * as tracking from './pageTracking';
 import { destinationTarget, reportCreativePageView } from './exploreTracking';
@@ -292,16 +292,18 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
     const targetId = newVersion ? selected?.id : undefined, parentVersionId = newVersion ? versionId : undefined, request = selectionRequest.current;
     if (newVersion && !targetId) return;
     if (uploadingRef.current || !files.length) return;
+    const ownerSignal = getPrivateCacheSignal();
     uploadingRef.current = true;
     setUploading(true);
     const summary: AssetUploadSummary = { uploaded: 0, failed: 0, unknown: 0, reasons: new Set() };
     let attempted = 0;
     try {
       for (const file of files) {
-        if (!mountedRef.current || (shouldContinue && !shouldContinue())) break;
+        if (ownerSignal.aborted || !mountedRef.current || (shouldContinue && !shouldContinue())) break;
         attempted++;
         try { const asset = await uploadLibraryAsset(file, { assetId: targetId, parentVersionId }); summary.uploaded++; if (mountedRef.current && request === selectionRequest.current) onImported?.(asset); if (newVersion && mountedRef.current && request === selectionRequest.current && selectedAsset.current?.id === targetId) open(asset); }
         catch (error) {
+          if (ownerSignal.aborted) return;
           if (error instanceof AssetUploadError && error.outcome === 'rejected') {
             summary.failed++; if (error.reason) summary.reasons.add(error.reason);
             if ((error.reason === 'unsupported' || error.reason === 'unreadable') && (
@@ -311,7 +313,7 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
           } else summary.unknown++;
         }
       }
-      if (!mountedRef.current) return;
+      if (ownerSignal.aborted || !mountedRef.current) return;
       if (summary.uploaded || summary.unknown) refresh();
       if (attempted > 0 && (!shouldContinue || shouldContinue())) {
         toast.showToast(assetUploadMessage(summary), summary.failed || summary.unknown ? 'error' : 'info');
@@ -550,6 +552,7 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
       for (const key of attachedInBatch) if (!liveKeys.has(key)) pendingDistinct++;
       return { count: liveKeys.size + pendingDistinct, liveKeys, attachLimit: ctx.attachLimit };
     };
+    const ownerSignal = getPrivateCacheSignal();
     uploadingRef.current = true;
     setUploading(true);
     const summary: AssetUploadSummary = { uploaded: 0, failed: 0, unknown: 0, reasons: new Set() };
@@ -571,7 +574,7 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
           else unsupportedCount++;
           continue;
         }
-        if (!shouldContinue()) break;
+        if (ownerSignal.aborted || !shouldContinue()) break;
         const beforeUpload = currentEffectiveCount();
         if (beforeUpload.count >= beforeUpload.attachLimit) { truncated = true; break; }
         attempted++;
@@ -594,13 +597,14 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
             return { ...current, references: [...current.references, item] };
           });
         } catch (error) {
+          if (ownerSignal.aborted) return;
           if (error instanceof AssetUploadError && error.outcome === 'rejected') {
             summary.failed++; if (error.reason) summary.reasons.add(error.reason);
             if (error.reason === 'unsupported' || error.reason === 'unreadable') summary.imageFormatHelp = true;
           } else summary.unknown++;
         }
       }
-      if (!mountedRef.current) return;
+      if (ownerSignal.aborted || !mountedRef.current) return;
       if (summary.uploaded || summary.unknown) refresh();
       if (attempted > 0) {
         toast.showToast(assetUploadMessage(summary), summary.failed || summary.unknown ? 'error' : 'info');

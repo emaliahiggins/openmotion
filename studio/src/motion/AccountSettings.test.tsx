@@ -743,7 +743,7 @@ it('does not publish a pending account summary after a remote identity transitio
   const pending = refreshAccountSummary(false);
   try {
     localStorage.setItem('om:swr:v1:private-scope', 'fixture-b:workspace');
-    localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-remote-change', signedOut: false }));
+    localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-remote-change', scope: 'fixture-b:workspace', signedOut: false }));
     await act(async () => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'om:account-change', storageArea: localStorage }));
       summary.resolve({ authenticated: true, user: { id: 'fixture-a' }, activeWorkspace: { id: 'workspace' } });

@@ -164,6 +164,7 @@ async function uploadDirectFallback(
   });
   if (response.status === 413) throw uploadResponseError(413);
   const data = await response.json();
+  signal.throwIfAborted();
   if (!response.ok) throw uploadResponseError(response.status, data);
   if (!isValidLibraryAsset(data?.asset, modality)) throw new AssetUploadError('unknown');
   return data.asset as LibraryAsset;
@@ -254,6 +255,7 @@ export async function uploadLibraryAsset(
 
     return await resolveCommittedAsset(uploadId, confirmData, requestId, signal, parentVersionId, modality);
   } catch (error) {
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     if (error instanceof AssetUploadError) throw error;
     throw new AssetUploadError('unknown');
   }

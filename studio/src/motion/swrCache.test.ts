@@ -6,7 +6,7 @@ import {
   getPrivateCacheEpoch,
   getPrivateCacheSignal,
   getPrivateSwrIdentity,
-  subscribeRemoteAccountChange,
+  subscribeAccountBoundaryChange,
   readSwrCache,
   setPrivateSwrIdentity,
   setSwrCacheEnabledForTests,
@@ -92,13 +92,13 @@ describe('swrCache', () => {
     const epoch = getPrivateCacheEpoch();
     const signal = getPrivateCacheSignal();
     const remote = vi.fn();
-    const unsubscribe = subscribeRemoteAccountChange(remote);
+    const unsubscribe = subscribeAccountBoundaryChange(remote);
     try {
       localStorage.removeItem('om:swr:v1:private:fixture-a:workspace:catalog');
       localStorage.setItem('om:swr:v1:private-scope', 'fixture-b:workspace');
       const newKey = 'om:swr:v1:private:fixture-b:workspace:catalog';
       localStorage.setItem(newKey, JSON.stringify({ v: 1, savedAt: Date.now(), expiresAt: Date.now() + 5000, data: { items: ['new'] } }));
-      localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-change', signedOut: false }));
+      localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-change', scope: 'fixture-b:workspace', signedOut: false }));
       window.dispatchEvent(new StorageEvent('storage', { key: 'om:swr:v1:private-scope', storageArea: localStorage }));
       window.dispatchEvent(new StorageEvent('storage', { key: 'om:account-change', storageArea: localStorage }));
       expect(getPrivateCacheEpoch()).toBe(epoch + 1);
@@ -115,15 +115,59 @@ describe('swrCache', () => {
     setPrivateSwrIdentity({ userId: 'fixture', workspaceId: 'workspace' });
     writeSwrCache('private', 'catalog', { items: ['fixture'] });
     const remote = vi.fn();
-    const unsubscribe = subscribeRemoteAccountChange(remote);
+    const unsubscribe = subscribeAccountBoundaryChange(remote);
     try {
       localStorage.removeItem('om:swr:v1:private-scope');
-      localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-logout', signedOut: true }));
+      localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-logout', scope: null, signedOut: true }));
       window.dispatchEvent(new StorageEvent('storage', { key: 'om:account-change', storageArea: localStorage }));
       expect(remote).toHaveBeenCalledWith(true);
       expect(getPrivateSwrIdentity()).toBeNull();
       expect(readSwrCache('private', 'catalog')).toBeNull();
     } finally { unsubscribe(); }
+  });
+
+
+  it('uses the complete remote logout marker before the compatibility scope mirror changes', () => {
+    setPrivateSwrIdentity({ userId: 'fixture-a', workspaceId: 'workspace' });
+    const onBoundary = vi.fn();
+    const unsubscribe = subscribeAccountBoundaryChange(onBoundary);
+    try {
+      localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-logout-first', scope: null, signedOut: true }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'om:account-change', storageArea: localStorage }));
+      expect(getPrivateSwrIdentity()).toBeNull();
+      expect(onBoundary).toHaveBeenCalledWith(true);
+      localStorage.removeItem('om:swr:v1:private-scope');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'om:swr:v1:private-scope', storageArea: localStorage }));
+      expect(onBoundary).toHaveBeenCalledTimes(1);
+    } finally { unsubscribe(); }
+  });
+
+  it('adopts an already-published matching identity without purging shared snapshots or echoing the marker', () => {
+    setPrivateSwrIdentity({ userId: 'fixture-a', workspaceId: 'workspace' });
+    const marker = JSON.stringify({ revision: 'fixture-other-tab', scope: 'fixture-b:workspace', signedOut: false });
+    localStorage.setItem('om:account-change', marker);
+    localStorage.setItem('om:swr:v1:private-scope', 'fixture-b:workspace');
+    const key = 'om:swr:v1:private:fixture-b:workspace:catalog';
+    localStorage.setItem(key, JSON.stringify({ v: 1, savedAt: Date.now(), expiresAt: Date.now() + 5000, data: 'new' }));
+    expect(setPrivateSwrIdentity({ userId: 'fixture-b', workspaceId: 'workspace' })).toBe(true);
+    expect(localStorage.getItem('om:account-change')).toBe(marker);
+    expect(readSwrCache('private', 'catalog')).toBe('new');
+  });
+
+  it('reconciles local session loss without treating it as a confirmed logout', () => {
+    setPrivateSwrIdentity({ userId: 'fixture-a', workspaceId: 'workspace' });
+    const onBoundary = vi.fn();
+    const unsubscribe = subscribeAccountBoundaryChange(onBoundary);
+    const accountChanged = vi.fn();
+    window.addEventListener('motion:account-changed', accountChanged);
+    try {
+      clearPrivateSwrCache('unauthorized');
+      expect(onBoundary).toHaveBeenCalledWith(false);
+      expect(accountChanged).toHaveBeenCalledTimes(1);
+      expect(getPrivateSwrIdentity()).toBeNull();
+      clearPrivateSwrCache('unauthorized');
+      expect(accountChanged).toHaveBeenCalledTimes(1);
+    } finally { unsubscribe(); window.removeEventListener('motion:account-changed', accountChanged); }
   });
 
 });

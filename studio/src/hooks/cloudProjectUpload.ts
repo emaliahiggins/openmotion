@@ -482,6 +482,7 @@ async function waitForMediaCommitJob(
   onProgress?: (update: CloudFileUploadProgress) => void,
   signal?: AbortSignal,
 ): Promise<{ state: "completed" | "failed" | "timeout"; projectPath?: string; sha256?: string; error?: string }> {
+  if (signal?.aborted) return { state: "failed", error: "Upload cancelled" };
   const maxWaitMs = 300_000;
   const deadline = Date.now() + maxWaitMs;
 
@@ -510,8 +511,10 @@ async function waitForMediaCommitJob(
       const onAbort = () => finish({ done: false });
       const timeoutId = window.setTimeout(() => finish({ done: false }), maxWaitMs);
       signal?.addEventListener("abort", onAbort, { once: true });
+      if (signal?.aborted) { onAbort(); return; }
 
       es.addEventListener("progress", (evt) => {
+        if (settled || signal?.aborted) return;
         try {
           const data = JSON.parse((evt as MessageEvent).data) as {
             state?: string;
@@ -547,6 +550,7 @@ async function waitForMediaCommitJob(
       };
     });
 
+    if (signal?.aborted) return { state: "failed", error: "Upload cancelled" };
     if (sseOutcome.done) {
       return {
         state: sseOutcome.state,
@@ -619,7 +623,8 @@ export async function uploadCloudProjectFile(params: {
     onProgress,
     signal: callerSignal,
   } = params;
-  const signal = callerSignal ? AbortSignal.any([callerSignal, getPrivateCacheSignal()]) : getPrivateCacheSignal();
+  const ownerSignal = getPrivateCacheSignal();
+  const signal = callerSignal ? AbortSignal.any([callerSignal, ownerSignal]) : ownerSignal;
 
   if (file.size === 0) {
     return {
@@ -787,8 +792,8 @@ export async function uploadCloudProjectFile(params: {
       signal,
     });
     if (!mpOutcome.ok) {
-      if (signal?.aborted) {
-        clearSavedMultipartSession(storageKey);
+      if (signal?.aborted) clearSavedMultipartSession(storageKey);
+      if (callerSignal?.aborted && !ownerSignal.aborted) {
         void studioApiFetch(`/motion-api/assets/uploads/${encodeURIComponent(uploadId)}`, {
           method: "DELETE",
         }).catch(() => {});

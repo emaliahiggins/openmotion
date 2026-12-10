@@ -129,15 +129,18 @@ export async function loadGateway(options?: { refresh?: boolean }): Promise<{ st
   const suffix = refresh ? '?refresh=true' : '';
   const generation = cacheGeneration;
   const epoch = getPrivateCacheEpoch();
+  const current = () => { if (epoch !== getPrivateCacheEpoch()) throw new DOMException('Aborted', 'AbortError'); };
+  const loadCapabilities = () => { current(); return gatewayRequest<Partial<GatewayStatus>>('models/capabilities'); };
+  const loadFallbackModels = () => { current(); return loadModels(refresh ? { refresh: true } : undefined); };
   const run = Promise.all([
     gatewayRequest<Partial<GatewayStatus>>(`models/status${suffix}`)
-      .then(res => (Array.isArray(res?.providers) ? res : gatewayRequest<Partial<GatewayStatus>>('models/capabilities').catch(() => res)))
-      .catch(() => gatewayRequest<Partial<GatewayStatus>>('models/capabilities')),
+      .then(res => (Array.isArray(res?.providers) ? res : loadCapabilities().catch(() => res)))
+      .catch(loadCapabilities),
     gatewayRequest<{ models?: Model[]; mode?: 'opendesign' | 'mock' }>(`models/catalog${suffix}`)
-      .then(async res => (Array.isArray(res?.models) ? res : { models: await loadModels(refresh ? { refresh: true } : undefined), mode: res?.mode }))
-      .catch(async () => ({ models: await loadModels(refresh ? { refresh: true } : undefined), mode: undefined })),
+      .then(async res => (Array.isArray(res?.models) ? res : { models: await loadFallbackModels(), mode: res?.mode }))
+      .catch(async () => ({ models: await loadFallbackModels(), mode: undefined })),
   ]).then(([rawStatus, catalog]) => {
-    if (epoch !== getPrivateCacheEpoch()) throw new DOMException('Aborted', 'AbortError');
+    current();
     const result = {
       status: normalizeStatus(rawStatus),
       models: Array.isArray(catalog.models) ? catalog.models : [],

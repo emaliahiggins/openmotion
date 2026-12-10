@@ -21,7 +21,7 @@ let testModeOverride: boolean | null = null;
 let privateCacheEpoch = 0;
 let privateCacheController = new AbortController();
 const privateCacheListeners = new Set<() => void>();
-const remoteAccountListeners = new Set<(signedOut: boolean) => void>();
+const accountBoundaryListeners = new Set<(signedOut: boolean) => void>();
 
 /** A tab-local generation shared by private caches and asynchronous reads. */
 export function getPrivateCacheEpoch(): number { return privateCacheEpoch; }
@@ -32,9 +32,17 @@ export function subscribePrivateCacheInvalidation(listener: () => void): () => v
   return () => { privateCacheListeners.delete(listener); };
 }
 
-export function subscribeRemoteAccountChange(listener: (signedOut: boolean) => void): () => void {
-  remoteAccountListeners.add(listener);
-  return () => { remoteAccountListeners.delete(listener); };
+/** Remote transitions and local session loss require account-summary reconciliation. */
+export function subscribeAccountBoundaryChange(listener: (signedOut: boolean) => void): () => void {
+  accountBoundaryListeners.add(listener);
+  return () => { accountBoundaryListeners.delete(listener); };
+}
+
+function notifyAccountBoundary(signedOut: boolean): void {
+  for (const listener of [...accountBoundaryListeners]) {
+    try { listener(signedOut); } catch { /* Continue notifying other account stores. */ }
+  }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('motion:account-changed'));
 }
 
 function invalidatePrivateCaches(remote = false): void {
@@ -77,11 +85,31 @@ function readAccountChange(): string | null {
 
 let lastAccountChange = readAccountChange();
 
-function broadcastAccountChange(signedOut: boolean): void {
+type AccountChange = { revision: string; scope: string | null; signedOut: boolean };
+
+function parseAccountChange(raw: string | null): AccountChange | null {
   try {
-    lastAccountChange = JSON.stringify({ revision: crypto.randomUUID(), signedOut });
-    getStorage()?.setItem(ACCOUNT_CHANGE_STORAGE_KEY, lastAccountChange);
+    const change = JSON.parse(raw ?? 'null') as Partial<AccountChange> | null;
+    if (change && typeof change.revision === 'string' && (change.scope === null || typeof change.scope === 'string') && typeof change.signedOut === 'boolean') {
+      return change as AccountChange;
+    }
+  } catch { /* Ignore malformed markers. */ }
+  return null;
+}
+
+function persistAccountChange(scope: string | null, signedOut: boolean): void {
+  const storage = getStorage();
+  if (!storage) return;
+  // Publish the complete boundary first. The old scope key remains a startup mirror
+  // and a compatibility signal for tabs running a previous Studio release.
+  try {
+    lastAccountChange = JSON.stringify({ revision: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, scope, signedOut });
+    storage.setItem(ACCOUNT_CHANGE_STORAGE_KEY, lastAccountChange);
   } catch { /* Local invalidation still holds when storage is unavailable. */ }
+  try {
+    if (scope) storage.setItem(PRIVATE_SCOPE_STORAGE_KEY, scope);
+    else storage.removeItem(PRIVATE_SCOPE_STORAGE_KEY);
+  } catch { /* Ignore storage write failures. */ }
 }
 
 export function getPrivateSwrIdentity(): string | null {
@@ -91,8 +119,11 @@ export function getPrivateSwrIdentity(): string | null {
   const storage = getStorage();
   if (!storage) return null;
   try {
-    const persisted = storage.getItem(PRIVATE_SCOPE_STORAGE_KEY);
-    activePrivateScope = persisted && persisted.trim() ? persisted.trim() : null;
+    const persisted = persistedScope();
+    const published = parseAccountChange(readAccountChange());
+    // An interrupted or in-progress compatibility-mirror write must not restore
+    // another identity's private snapshots on a new page load.
+    activePrivateScope = published && published.scope !== persisted ? null : persisted;
     return activePrivateScope;
   } catch {
     return null;
@@ -112,24 +143,20 @@ export function setPrivateSwrIdentity(
   const workspacePart = identity?.workspaceId?.trim() || '';
   const nextScope = userPart ? `${userPart}:${workspacePart}` : null;
   const currentScope = getPrivateSwrIdentity();
-  if (currentScope === nextScope) {
-    return false;
+  // Another tab may have already published exactly the identity this request verified,
+  // while its storage event is still queued. Adopt it without purging or echoing it.
+  const raw = readAccountChange();
+  const observed = parseAccountChange(raw);
+  if (raw !== lastAccountChange && observed && !observed.signedOut && observed.scope === nextScope) {
+    activePrivateScope = nextScope;
+    lastAccountChange = raw;
+    invalidatePrivateCaches(true);
+    return true;
   }
+  if (currentScope === nextScope) return false;
   activePrivateScope = nextScope;
   invalidatePrivateCaches();
-  const storage = getStorage();
-  if (storage) {
-    try {
-      if (nextScope) {
-        storage.setItem(PRIVATE_SCOPE_STORAGE_KEY, nextScope);
-      } else {
-        storage.removeItem(PRIVATE_SCOPE_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage write failures.
-    }
-  }
-  broadcastAccountChange(false);
+  persistAccountChange(nextScope, false);
   return true;
 }
 
@@ -241,15 +268,10 @@ export function clearPrivateSwrCache(reason: 'transition' | 'logout' | 'unauthor
   const hadScope = getPrivateSwrIdentity() !== null;
   activePrivateScope = null;
   invalidatePrivateCaches();
-  const storage = getStorage();
-  if (storage) {
-    try {
-      storage.removeItem(PRIVATE_SCOPE_STORAGE_KEY);
-    } catch {
-      // Ignore storage removal errors.
-    }
-  }
-  if (reason !== 'unauthorized' || hadScope) broadcastAccountChange(reason === 'logout');
+  if (reason !== 'unauthorized' || hadScope) persistAccountChange(null, reason === 'logout');
+  // The receiving tabs already reconcile their account and editor; the tab that
+  // detected session loss must retire the same mounted state without treating it as a user logout.
+  if (reason === 'unauthorized' && hadScope) notifyAccountBoundary(false);
 }
 
 export function clearAllSwrCache(): void {
@@ -263,20 +285,16 @@ if (typeof window !== 'undefined') {
   window.addEventListener('storage', event => {
     if (event.storageArea && event.storageArea !== getStorage()) return;
     if (event.key !== PRIVATE_SCOPE_STORAGE_KEY && event.key !== ACCOUNT_CHANGE_STORAGE_KEY && event.key !== null) return;
-    const nextScope = persistedScope();
     const marker = readAccountChange();
-    const scopeChanged = activePrivateScope !== nextScope;
     const markerChanged = marker !== lastAccountChange;
+    if (!markerChanged && event.key === ACCOUNT_CHANGE_STORAGE_KEY) return;
+    const change = markerChanged ? parseAccountChange(marker) : null;
+    const nextScope = change ? change.scope : persistedScope();
+    const scopeChanged = activePrivateScope !== nextScope;
     if (!scopeChanged && !markerChanged && event.key !== null) return;
     activePrivateScope = nextScope;
     lastAccountChange = marker;
-    let signedOut = false;
-    try { signedOut = markerChanged && nextScope === null && JSON.parse(marker ?? 'null')?.signedOut === true; }
-    catch { /* A malformed marker is still an invalidation, not a sign-out. */ }
     invalidatePrivateCaches(true);
-    for (const listener of [...remoteAccountListeners]) {
-      try { listener(signedOut); } catch { /* Continue notifying other account stores. */ }
-    }
-    window.dispatchEvent(new Event('motion:account-changed'));
+    notifyAccountBoundary(nextScope === null && change?.signedOut === true);
   });
 }

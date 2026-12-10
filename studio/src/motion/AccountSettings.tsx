@@ -16,7 +16,7 @@ import { useToast } from '../hooks/useToast';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { gatewayRequest, type CloudApiError } from './gatewayClient';
 import { notifyProvidersChanged } from './useProviderDirectory';
-import { clearPrivateSwrCache, getPrivateCacheEpoch, setPrivateSwrIdentity, subscribeRemoteAccountChange } from './swrCache';
+import { clearPrivateSwrCache, getPrivateCacheEpoch, setPrivateSwrIdentity, subscribeAccountBoundaryChange } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
 import { isOdSilentSignInOptedOut, markOdSilentSignInResolved, optOutOfOdSilentSignIn, resetOdSilentSignInAfterSignIn, startOdSilentSignInIfEligible } from './odSilentSignIn';
 import { activeAccountOffer, buildSubscriptionUrl, MULTIMODAL_CAPABILITIES, resolveDefaultConsoleUrl, subscriptionEntryId } from './accountOffer';
@@ -283,7 +283,7 @@ export function resetAccountSummaryCacheForTest(): void {
   publishAccountSummary(null);
 }
 
-subscribeRemoteAccountChange(signedOut => {
+subscribeAccountBoundaryChange(signedOut => {
   if (signedOut) {
     suppressOneTapAfterConfirmedLogout();
     optOutOfOdSilentSignIn();
@@ -652,9 +652,16 @@ export function AccountSettings({
     switchInFlight.current = true;
     setSwitchingWorkspace(true);
     try {
+      const epoch = getPrivateCacheEpoch();
       await gatewayRequest('account/workspaces/switch', 'POST', { workspaceId });
-      clearPrivateSwrCache();
-      await state.refresh(true, { notifyAccountChanged: true });
+      if (epoch !== getPrivateCacheEpoch()) return;
+      // The server has committed the target workspace. Publish that known identity
+      // directly rather than broadcasting a temporary guest scope to sibling tabs.
+      const target = workspaces.find(ws => ws.id === workspaceId)!;
+      setPrivateSwrIdentity({ userId: account?.userId ?? account?.user?.email, workspaceId });
+      if (account) state.setAccount({ ...account, activeWorkspace: target, balance: undefined, quota: undefined, billingUnavailable: true });
+      window.dispatchEvent(new CustomEvent('motion:account-changed', { detail: { accountSynced: true } }));
+      await state.refresh(true);
       notifyProvidersChanged();
       toast.showToast(t('Workspace switched'), 'info');
     } catch (error) {

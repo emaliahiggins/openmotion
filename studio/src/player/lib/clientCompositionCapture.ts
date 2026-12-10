@@ -1096,6 +1096,7 @@ async function captureIsolatedOrigin(
     if (canReuseWarm) {
       duration = slot.loaded!.duration;
     } else {
+      if (signal.aborted) throw abortError();
       duration = await new Promise<number>((resolve, reject) => {
         const timeout = setTimeout(() => {
           cleanup();
@@ -1135,6 +1136,7 @@ async function captureIsolatedOrigin(
         signal.addEventListener("abort", onAbort, { once: true });
         iframe.src = isolatedUrl.href;
       });
+      if (signal.aborted) throw abortError();
       slot.loaded = {
         docKey,
         projectId: input.projectId,
@@ -1155,6 +1157,7 @@ async function captureIsolatedOrigin(
     const streamedBlobs: Array<Blob | undefined> = new Array(times.length);
     let streamedCount = 0;
 
+    if (signal.aborted) throw abortError();
     const payload = await new Promise<{
       frames?: ArrayBuffer[];
       streamed?: boolean;
