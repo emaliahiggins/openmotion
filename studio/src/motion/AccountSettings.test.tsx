@@ -3,10 +3,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { I18nProvider, type Locale } from '../i18n/I18n';
-import { AccountSettings, buildLoginUrl, type CloudAccountSummary, type PersonalAccessTokenRecord } from './AccountSettings';
+import { AccountSettings, buildLoginUrl, refreshAccountSummary, resetAccountSummaryCacheForTest, type CloudAccountSummary, type PersonalAccessTokenRecord } from './AccountSettings';
 import { BLACK_FRIDAY_ENDS_AT, BLACK_FRIDAY_STARTS_AT } from './campaignAttribution';
 import { getBrowserTrackingDeviceId, resetBrowserTrackingDeviceIdForTests } from './trackingDeviceId';
-import { getPrivateSwrIdentity } from './swrCache';
+import { clearPrivateSwrCache, getPrivateSwrIdentity, setPrivateSwrIdentity } from './swrCache';
 import { notifyProvidersChanged } from './useProviderDirectory';
 
 const hooks = vi.hoisted(() => ({
@@ -730,4 +730,27 @@ it('does not show the Upgrade to Plus guide when the active workspace already ha
   expect(page.textContent).not.toContain('当前暂无可用媒体模型');
   expect(page.textContent).toContain('Plus');
   expect(page.textContent).toContain('$223.41');
+});
+
+
+it('does not publish a pending account summary after a remote identity transition', async () => {
+  act(() => {
+    resetAccountSummaryCacheForTest();
+    setPrivateSwrIdentity({ userId: 'fixture-a', workspaceId: 'workspace' });
+  });
+  const summary = Promise.withResolvers<unknown>();
+  hooks.request.mockReset().mockResolvedValue({ authenticated: true, user: { id: 'fixture-b' }, activeWorkspace: { id: 'workspace' } }).mockReturnValueOnce(summary.promise);
+  const pending = refreshAccountSummary(false);
+  try {
+    localStorage.setItem('om:swr:v1:private-scope', 'fixture-b:workspace');
+    localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-remote-change', signedOut: false }));
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'om:account-change', storageArea: localStorage }));
+      summary.resolve({ authenticated: true, user: { id: 'fixture-a' }, activeWorkspace: { id: 'workspace' } });
+    });
+    expect(await pending).toBeUndefined();
+    expect(getPrivateSwrIdentity()).toBe('fixture-b:workspace');
+  } finally {
+    act(() => { clearPrivateSwrCache(); resetAccountSummaryCacheForTest(); });
+  }
 });

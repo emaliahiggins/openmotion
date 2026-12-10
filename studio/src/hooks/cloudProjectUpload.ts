@@ -1,3 +1,4 @@
+import { getPrivateCacheSignal } from "../motion/swrCache";
 import { MAX_ASSET_BYTES } from "../../../shared/asset-limits";
 import { computeFileSha256 } from "../utils/streamingSha256";
 import { studioApiFetch, studioProjectUrl } from "../utils/studioApiFetch";
@@ -616,8 +617,9 @@ export async function uploadCloudProjectFile(params: {
     targetPath,
     multipartThresholdBytes = MULTIPART_THRESHOLD_BYTES,
     onProgress,
-    signal,
+    signal: callerSignal,
   } = params;
+  const signal = callerSignal ? AbortSignal.any([callerSignal, getPrivateCacheSignal()]) : getPrivateCacheSignal();
 
   if (file.size === 0) {
     return {

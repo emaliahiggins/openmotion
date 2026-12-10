@@ -16,7 +16,7 @@ import { useToast } from '../hooks/useToast';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { gatewayRequest, type CloudApiError } from './gatewayClient';
 import { notifyProvidersChanged } from './useProviderDirectory';
-import { clearPrivateSwrCache, setPrivateSwrIdentity } from './swrCache';
+import { clearPrivateSwrCache, getPrivateCacheEpoch, setPrivateSwrIdentity, subscribeRemoteAccountChange } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
 import { isOdSilentSignInOptedOut, markOdSilentSignInResolved, optOutOfOdSilentSignIn, resetOdSilentSignInAfterSignIn, startOdSilentSignInIfEligible } from './odSilentSignIn';
 import { activeAccountOffer, buildSubscriptionUrl, MULTIMODAL_CAPABILITIES, resolveDefaultConsoleUrl, subscriptionEntryId } from './accountOffer';
@@ -283,6 +283,18 @@ export function resetAccountSummaryCacheForTest(): void {
   publishAccountSummary(null);
 }
 
+subscribeRemoteAccountChange(signedOut => {
+  if (signedOut) {
+    suppressOneTapAfterConfirmedLogout();
+    optOutOfOdSilentSignIn();
+    markAuthenticatedSession(false);
+    resetMotionTrackingIdentity();
+    publishAccountSummary({ state: 'signed-out', consoleUrl: resolveDefaultConsoleUrl(), authMode: 'oidc' });
+  } else {
+    publishAccountSummary(null);
+  }
+});
+
 function retryAccountAfterSilentSignIn(): void {
   if (silentSignInRetry) return;
   silentSignInRetry = (async () => {
@@ -305,8 +317,9 @@ export async function refreshAccountSummary(billing: boolean, options?: {
   isCurrent?: () => boolean;
 }): Promise<CloudAccountSummary | undefined> {
   const request = ++accountRequestSequence;
+  const epoch = getPrivateCacheEpoch();
   // Consumers share one account and private cache identity. Compare reads across all of them.
-  const obsolete = () => request < lastPublishedRequest || options?.isCurrent?.() === false;
+  const obsolete = () => epoch !== getPrivateCacheEpoch() || request < lastPublishedRequest || options?.isCurrent?.() === false;
   let raw: CloudSummaryApiResponse;
   try {
     raw = await gatewayRequest<CloudSummaryApiResponse>('account/summary' + (billing ? '?refresh=true' : ''));
@@ -322,9 +335,11 @@ export async function refreshAccountSummary(billing: boolean, options?: {
       const result = await silentSync;
       return recheckAfterSilentSignIn(billing, options?.notifyAccountChanged, result === 'complete');
     }
-    setPrivateSwrIdentity(null);
+    const wasSignedIn = cachedAccountSummary?.state === 'signed-in';
+    const scopeChanged = setPrivateSwrIdentity(null);
     const signedOut = { state: 'signed-out', consoleUrl: resolveDefaultConsoleUrl(), authMode: 'oidc' } as const;
     publishAccountSummary(signedOut, request);
+    if (scopeChanged || wasSignedIn) window.dispatchEvent(new CustomEvent('motion:account-changed', { detail: { accountSynced: true } }));
     return signedOut;
   }
   if (obsolete()) return;
@@ -334,12 +349,13 @@ export async function refreshAccountSummary(billing: boolean, options?: {
     markAuthenticatedSession(true);
     resetOdSilentSignInAfterSignIn();
   }
+  const accountStateChanged = cachedAccountSummary?.state === 'signed-in' && account.state === 'signed-out';
   const scopeChanged = setPrivateSwrIdentity(account.state === 'signed-in' ? {
-    userId: account.userId ?? account.user?.email ?? 'signed-in',
+    userId: account.userId ?? account.user?.email,
     workspaceId: account.activeWorkspace?.id ?? 'default',
   } : null);
   publishAccountSummary(account, request);
-  if (scopeChanged || options?.notifyAccountChanged) {
+  if (scopeChanged || accountStateChanged || options?.notifyAccountChanged) {
     window.dispatchEvent(new CustomEvent('motion:account-changed', { detail: { accountSynced: true } }));
   }
   return account;
@@ -607,7 +623,7 @@ export function AccountSettings({
       markAuthenticatedSession(false);
       // Publish signed-out before clearing private data so the page switches in one render (no sign-out flash).
       state.setAccount({ state: 'signed-out', consoleUrl: account?.consoleUrl || resolveDefaultConsoleUrl(), authMode: account?.authMode ?? 'oidc' });
-      clearPrivateSwrCache();
+      clearPrivateSwrCache('logout');
       resetMotionTrackingIdentity();
       notifyProvidersChanged();
       window.dispatchEvent(new Event('motion:account-changed'));

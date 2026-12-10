@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearAllSwrCache,
   clearPrivateSwrCache,
+  getPrivateCacheEpoch,
+  getPrivateCacheSignal,
+  getPrivateSwrIdentity,
+  subscribeRemoteAccountChange,
   readSwrCache,
   setPrivateSwrIdentity,
   setSwrCacheEnabledForTests,
@@ -12,11 +16,13 @@ import {
 describe('swrCache', () => {
   beforeEach(() => {
     setSwrCacheEnabledForTests(true);
+    clearPrivateSwrCache();
     clearAllSwrCache();
     localStorage.clear();
   });
 
   afterEach(() => {
+    clearPrivateSwrCache();
     clearAllSwrCache();
     localStorage.clear();
     setSwrCacheEnabledForTests(null);
@@ -78,4 +84,46 @@ describe('swrCache', () => {
     expect(readSwrCache('public', 'corrupt')).toBeNull();
     expect(localStorage.getItem('om:swr:v1:public:corrupt')).toBeNull();
   });
+
+  it('reconciles a remote account boundary once and preserves the new account storage', () => {
+    setPrivateSwrIdentity({ userId: 'fixture-a', workspaceId: 'workspace' });
+    writeSwrCache('private', 'catalog', { items: ['old'] });
+    writeSwrCache('public', 'catalog', { items: ['public'] });
+    const epoch = getPrivateCacheEpoch();
+    const signal = getPrivateCacheSignal();
+    const remote = vi.fn();
+    const unsubscribe = subscribeRemoteAccountChange(remote);
+    try {
+      localStorage.removeItem('om:swr:v1:private:fixture-a:workspace:catalog');
+      localStorage.setItem('om:swr:v1:private-scope', 'fixture-b:workspace');
+      const newKey = 'om:swr:v1:private:fixture-b:workspace:catalog';
+      localStorage.setItem(newKey, JSON.stringify({ v: 1, savedAt: Date.now(), expiresAt: Date.now() + 5000, data: { items: ['new'] } }));
+      localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-change', signedOut: false }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'om:swr:v1:private-scope', storageArea: localStorage }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'om:account-change', storageArea: localStorage }));
+      expect(getPrivateCacheEpoch()).toBe(epoch + 1);
+      expect(signal.aborted).toBe(true);
+      expect(remote).toHaveBeenCalledTimes(1);
+      expect(getPrivateSwrIdentity()).toBe('fixture-b:workspace');
+      expect(readSwrCache('private', 'catalog')).toEqual({ items: ['new'] });
+      expect(localStorage.getItem(newKey)).not.toBeNull();
+      expect(readSwrCache('public', 'catalog')).toEqual({ items: ['public'] });
+    } finally { unsubscribe(); }
+  });
+
+  it('clears resident private snapshots and signals confirmed remote sign-out', () => {
+    setPrivateSwrIdentity({ userId: 'fixture', workspaceId: 'workspace' });
+    writeSwrCache('private', 'catalog', { items: ['fixture'] });
+    const remote = vi.fn();
+    const unsubscribe = subscribeRemoteAccountChange(remote);
+    try {
+      localStorage.removeItem('om:swr:v1:private-scope');
+      localStorage.setItem('om:account-change', JSON.stringify({ revision: 'fixture-logout', signedOut: true }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'om:account-change', storageArea: localStorage }));
+      expect(remote).toHaveBeenCalledWith(true);
+      expect(getPrivateSwrIdentity()).toBeNull();
+      expect(readSwrCache('private', 'catalog')).toBeNull();
+    } finally { unsubscribe(); }
+  });
+
 });

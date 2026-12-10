@@ -1,4 +1,5 @@
 import type { GatewayStatus, Model, GenerationJob, GenerateInput } from '../../../shared/gateway';
+import { getPrivateCacheEpoch, subscribePrivateCacheInvalidation } from './swrCache';
 import { classifyAuthHttpError, notifyAuthRecovery } from './authRecoveryStore';
 export type { GatewayStatus, Model, GenerationJob, GenerateInput, Modality, GeneratedAsset } from '../../../shared/gateway';
 
@@ -24,6 +25,8 @@ export function invalidateGatewayCache(): void {
   inflightModels = null;
   inflightGateway = null;
 }
+
+subscribePrivateCacheInvalidation(invalidateGatewayCache);
 
 function ensureGatewayInvalidationListener(): void {
   if (gatewayListenerRegistered || typeof window === 'undefined') return;
@@ -82,6 +85,7 @@ export async function gatewayRequest<T>(
 export async function loadModels(options?: { refresh?: boolean }): Promise<Model[]> {
   ensureGatewayInvalidationListener();
   if (!options?.refresh && inflightModels) return inflightModels;
+  const epoch = getPrivateCacheEpoch();
   const run = (async () => {
     const models: Model[] = [];
     let offset: number | null = 0;
@@ -89,6 +93,7 @@ export async function loadModels(options?: { refresh?: boolean }): Promise<Model
       const query = new URLSearchParams({ offset: String(offset) });
       if (options?.refresh) query.set('refresh', 'true');
       const page: { models?: Model[]; nextOffset?: number | null } = await gatewayRequest(`models?${query.toString()}`);
+      if (epoch !== getPrivateCacheEpoch()) throw new DOMException('Aborted', 'AbortError');
       if (Array.isArray(page.models)) models.push(...page.models);
       offset = typeof page.nextOffset === 'number' ? page.nextOffset : null;
     } while (offset !== null && models.length < 5000);
@@ -123,6 +128,7 @@ export async function loadGateway(options?: { refresh?: boolean }): Promise<{ st
   }
   const suffix = refresh ? '?refresh=true' : '';
   const generation = cacheGeneration;
+  const epoch = getPrivateCacheEpoch();
   const run = Promise.all([
     gatewayRequest<Partial<GatewayStatus>>(`models/status${suffix}`)
       .then(res => (Array.isArray(res?.providers) ? res : gatewayRequest<Partial<GatewayStatus>>('models/capabilities').catch(() => res)))
@@ -131,6 +137,7 @@ export async function loadGateway(options?: { refresh?: boolean }): Promise<{ st
       .then(async res => (Array.isArray(res?.models) ? res : { models: await loadModels(refresh ? { refresh: true } : undefined), mode: res?.mode }))
       .catch(async () => ({ models: await loadModels(refresh ? { refresh: true } : undefined), mode: undefined })),
   ]).then(([rawStatus, catalog]) => {
+    if (epoch !== getPrivateCacheEpoch()) throw new DOMException('Aborted', 'AbortError');
     const result = {
       status: normalizeStatus(rawStatus),
       models: Array.isArray(catalog.models) ? catalog.models : [],
