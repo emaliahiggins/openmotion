@@ -1,6 +1,7 @@
 import { decodedUrlPath } from "@hyperframes/parsers";
 import { buildProjectApiPath } from "../../utils/projectRouting";
 import { MAX_VISIBLE_THUMBNAIL_FRAMES } from "../lib/timelineViewportBudgets";
+import { isolatedPreviewOrigin } from "../lib/previewOrigin";
 
 export interface ThumbnailStripLayout {
   /** Width of a single tile, in CSS px. */
@@ -120,7 +121,9 @@ export function encodePreviewPath(relativePath: string): string {
  * (parent) document. Composition-relative paths (e.g. "assets/image.png") are
  * routed through the project preview endpoint with each segment encoded.
  *
- * External http(s), `data:`, and `blob:` URLs pass through untouched. A
+ * External http(s), `data:`, and `blob:` URLs pass through untouched, except
+ * an isolated preview asset lease for this project, which the parent Studio
+ * reads through its own authenticated project API. A
  * same-origin absolute URL outside the project preview endpoint is the browser's
  * resolved form of a root-relative authored path, so route it back through the
  * active project instead of accidentally fetching the Studio shell.
@@ -142,8 +145,23 @@ export function resolveMediaPreviewUrl(
     } catch {
       return src;
     }
-    if (!studioOrigin || parsed.origin !== studioOrigin) return src;
+    if (!studioOrigin) return src;
+    if (parsed.origin !== studioOrigin &&
+      (parsed.origin !== isolatedPreviewOrigin() || parsed.username || parsed.password)) return src;
     const previewPath = new URL(buildProjectApiPath(projectId, `/preview/`), studioOrigin).pathname;
+    if (parsed.origin !== studioOrigin) {
+      // A source discovered outside the accepted preview-manifest message can
+      // still carry its isolated asset-lease URL. Do not fetch it across the
+      // preview boundary; the Studio already has its own project session.
+      if (!parsed.pathname.startsWith(previewPath)) return src;
+      const leasedPath = /^~assets\/[^/]+\/(.+)$/.exec(parsed.pathname.slice(previewPath.length))?.[1];
+      if (!leasedPath) return src;
+      const local = new URL(previewPath + leasedPath, studioOrigin);
+      local.search = parsed.search;
+      local.searchParams.delete("pt");
+      local.hash = parsed.hash;
+      return local.href;
+    }
     if (parsed.pathname.startsWith(previewPath)) return src;
     if (parsed.pathname.startsWith("/api/")) return src;
     try {
