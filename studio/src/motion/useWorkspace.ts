@@ -43,8 +43,11 @@ export async function motionApi<T>(path: string, init?: MotionApiRequestInit, pr
   } catch {
     // Non-JSON error body.
   }
+  // Responses belong to the account that initiated the request, including
+  // successful mutation receipts and authentication failures.
+  if (epoch !== getPrivateCacheEpoch()) throw new DOMException('Aborted', 'AbortError');
   if (!response.ok) {
-    if (response.status === 401 && epoch === getPrivateCacheEpoch() && getPrivateSwrIdentity()) clearPrivateSwrCache('unauthorized');
+    if (response.status === 401 && getPrivateSwrIdentity()) clearPrivateSwrCache('unauthorized');
     const message = typeof data.error === 'string' ? data.error : 'Workspace connection failed';
     const error = new Error(message) as Error & {
       status?: number;
@@ -462,10 +465,13 @@ export function useWorkspace(
   const renameItem = useCallback(async (id: string, title: string, kind: 'projects' | 'sessions') => {
     if (acting.current) return false;
     acting.current = true; setBusy(true); setError('');
+    const epoch = getPrivateCacheEpoch();
     try {
-      updateCatalog(await motionApi<ProjectCatalog>(`/${kind}/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody({ title }) }));
+      const catalog = await motionApi<ProjectCatalog>(`/${kind}/${encodeURIComponent(id)}`, { method: 'PATCH', ...jsonBody({ title }) });
+      if (epoch !== getPrivateCacheEpoch()) return false;
+      updateCatalog(catalog);
       return true;
-    } catch (err) { setError((err as Error).message); return false; }
+    } catch (err) { if (epoch === getPrivateCacheEpoch()) setError((err as Error).message); return false; }
     finally { acting.current = false; setBusy(false); }
   }, [updateCatalog]);
   const rename = useCallback((id: string, title: string) => renameItem(id, title, 'projects'), [renameItem]);

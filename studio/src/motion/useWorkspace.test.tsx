@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { observeStudioSavedAt } from '../utils/studioSaveState';
 import { useWorkspace } from './useWorkspace';
+import { clearPrivateSwrCache, readSwrCache, setPrivateSwrIdentity, setSwrCacheEnabledForTests } from './swrCache';
 import { notifyProjectActivity } from './workspaceRefresh';
 import { I18nProvider, useI18n } from '../i18n/I18n';
 import { languages, translate } from '../i18n/messages';
@@ -560,4 +561,34 @@ it('does not fall back on 404 status when editing an active project route', asyn
   expect(onStaleProjectId).not.toHaveBeenCalled();
   expect(workspace.status).toBeNull();
   expect(workspace.connectionError).toContain('not found');
+});
+
+
+it('discards a retired rename receipt instead of publishing it to the new workspace catalog', async () => {
+  setSwrCacheEnabledForTests(true);
+  setPrivateSwrIdentity({ userId: 'fixture-a', workspaceId: 'workspace' });
+  const receipt = Promise.withResolvers<Response>();
+  let catalog = { activeId: first, projects: [{ id: first, title: 'First' }] };
+  fetcher.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') return receipt.promise;
+    return Response.json(url.endsWith('/projects') ? catalog : { ...status, projectId: catalog.activeId });
+  });
+  try {
+    await mount(async () => {});
+    let renamed!: Promise<boolean>;
+    await act(async () => { renamed = workspace.rename(first, 'Renamed'); });
+    catalog = { activeId: second, projects: [{ id: second, title: 'Second' }] };
+    await act(async () => { setPrivateSwrIdentity({ userId: 'fixture-b', workspaceId: 'workspace' }); });
+    await act(async () => { await workspace.retryConnection(); });
+    expect(workspace.projects.map(project => project.title)).toEqual(['Second']);
+    await act(async () => {
+      receipt.resolve(Response.json({ activeId: first, projects: [{ id: first, title: 'Renamed' }] }));
+      expect(await renamed).toBe(false);
+    });
+    expect(workspace.projects.map(project => project.title)).toEqual(['Second']);
+    expect(readSwrCache('private', 'workspace-catalog')).toMatchObject({ activeId: second, projects: [{ id: second, title: 'Second' }] });
+  } finally {
+    act(() => clearPrivateSwrCache());
+    setSwrCacheEnabledForTests(null);
+  }
 });
