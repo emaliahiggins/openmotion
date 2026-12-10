@@ -78,7 +78,6 @@ import { ExploreFableSlot, loadFableSpotlight } from "./ExploreFableSlot";
 import "./sceneDiscovery.css";
 
 const LazyFableSpotlight = lazy(loadFableSpotlight);
-
 type ExploreArea = Parameters<typeof reportCreativeClick>[1];
 const track = (
   area: ExploreArea,
@@ -1399,7 +1398,6 @@ function ExploreCollection({
     </>
   );
 }
-
 export function ExploreStudios(props: ExploreProps) {
   const { t, locale } = useI18n();
   const { openLibrary, openSkills } = useWorkspaceChrome();
@@ -1429,7 +1427,6 @@ export function ExploreStudios(props: ExploreProps) {
         <campaign.ExploreBlackFridayHero active={props.active} onExpire={expire} />
       )}
       <div className="om-discovery-page">
-        <ExploreFlagProbe active={props.active} />
         <header
           className={
             showBlackFridayHero
@@ -1437,6 +1434,7 @@ export function ExploreStudios(props: ExploreProps) {
               : "om-discovery-heading"
           }
         >
+          <ExploreFlagProbe active={props.active} />
           {!showBlackFridayHero && (
             <h1 className="om-explore-title">
               {t(

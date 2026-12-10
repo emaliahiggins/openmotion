@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { useSessionClient } from "./sessionSdk";
+import { useSessionClient, useStandaloneSession } from "./sessionSdk";
+import { diagnosticFetch } from "./runtime/diagnosticRequests";
 
-const origin = "https://apps-test.powerformer.net";
 const nodeId = "motion.platform.flag-probe";
-const pollMs = 5_000;
-const deadlineMs = 5_000;
+const intervalMs = 5_000;
 
 function isAllowed(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
@@ -29,6 +28,7 @@ function TestFlagProbe() {
     let request: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
+    let unsupported = false;
 
     function cancel() {
       clearTimeout(timer);
@@ -37,33 +37,38 @@ function TestFlagProbe() {
     }
 
     async function poll() {
-      if (disposed || document.visibilityState !== "visible") return;
+      if (disposed || unsupported || document.visibilityState !== "visible") return;
       const controller = new AbortController();
       request = controller;
-      function finish(allowed: boolean) {
+      function finish(allowed: boolean, missing = false) {
         if (request !== controller || disposed) return;
-        cancel();
+        clearTimeout(timer);
+        request = undefined;
         setAllowedSession(allowed ? session : undefined);
-        timer = setTimeout(poll, pollMs);
+        unsupported = missing;
+        if (!unsupported) timer = setTimeout(poll, intervalMs);
       }
-      timer = setTimeout(() => finish(false), deadlineMs);
+      timer = setTimeout(() => {
+        controller.abort();
+        finish(false);
+      }, intervalMs);
       try {
-        const response = await fetch(`/__od/features/v1/${nodeId}`, {
+        const response = await diagnosticFetch(`/__od/features/v1/${nodeId}`, {
           method: "GET",
           credentials: "same-origin",
           mode: "same-origin",
           cache: "no-store",
+          headers: { Accept: "application/json" },
           redirect: "error",
           signal: controller.signal,
         });
-        finish(response.ok && isAllowed(await response.json()));
+        finish(response.ok && isAllowed(await response.json()), response.status === 404);
       } catch {
         finish(false);
       }
     }
 
-    // A session event invalidates both the marker and any in-flight decision.
-    // The event payload (including identity) is never read.
+    // Drop decisions on session changes without reading the event payload.
     function restart() {
       cancel();
       setAllowedSession(undefined);
@@ -88,5 +93,7 @@ function TestFlagProbe() {
 }
 
 export function ExploreFlagProbe({ active }: { active: boolean }) {
-  return active && window.location.origin === origin ? <TestFlagProbe /> : null;
+  // Only fixed Test mounts this platform route; a 404 ends polling.
+  const standalone = useStandaloneSession();
+  return active && !standalone ? <TestFlagProbe /> : null;
 }
