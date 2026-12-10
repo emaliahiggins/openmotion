@@ -21,6 +21,7 @@ import { Select } from "../components/ui/Select";
 import { CoverPlaceholder } from "../components/ui/CoverPlaceholder";
 import { ExplorePosterContext, useExploreReturn } from "./exploreReturn";
 import { ExploreCoverImage } from "./ExploreCoverImage";
+import { ExploreFlagProbe } from "./ExploreFlagProbe";
 import { RemixIcon } from "../icons/RemixIcons";
 import { discord, feishu } from "./runtime/CommunityLink";
 import { GITHUB_REPOSITORY } from "./runtime/githubRepository";
@@ -1428,6 +1429,7 @@ export function ExploreStudios(props: ExploreProps) {
         <campaign.ExploreBlackFridayHero active={props.active} onExpire={expire} />
       )}
       <div className="om-discovery-page">
+        <ExploreFlagProbe active={props.active} />
         <header
           className={
             showBlackFridayHero
