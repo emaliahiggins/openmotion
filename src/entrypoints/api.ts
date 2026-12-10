@@ -2576,7 +2576,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
   // Observe the final Hono response, including auth failures and unmatched routes.
   app.use('*', async (c, next) => {
     // Preserve the existing probe exclusion; monitor traffic is counted separately.
-    if (c.req.path === '/api/health' || c.req.path.startsWith('/api/health/')) {
+    if (c.req.path.startsWith('/api/health')) {
       await next();
       return;
     }
@@ -2584,10 +2584,19 @@ export function createApiApp(deps: CreateApiAppDeps): {
     await next();
     const auth = c.get('auth');
     const durationMs = Date.now() - startedAt;
+    const path = c.req.path;
+    // Preserve existing audit fields only within their previous coverage.
+    const legacyAudited = path.startsWith('/motion-api/') || path.startsWith('/api/') ||
+      path === '/mcp' || path.startsWith('/mcp/') || path.startsWith('/auth/') || path.startsWith('/oauth/');
     logger.info('HTTP request completed', {
       ...requestLogFields(c, auth?.authMethod),
       durationMs,
       duration_ms: durationMs,
+      ...(legacyAudited && auth ? {
+        userId: auth.userId, workspaceId: auth.workspaceId, authMethod: auth.authMethod,
+        ...(auth.entry ? { entry: auth.entry } : {}),
+        ...(auth.clientId ? { clientId: auth.clientId } : {}),
+      } : {}),
     });
   });
 

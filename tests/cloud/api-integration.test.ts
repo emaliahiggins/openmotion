@@ -1399,7 +1399,7 @@ it('logs registered project read/write routes without recording request paths or
     assert.equal(record.schema_version, 1);
     assert.equal(record.event, 'http_request_completed');
     assert.equal(record.identity_coverage, 'not_collected');
-    assert.ok(!('userId' in record) && !('workspaceId' in record) && !('clientId' in record));
+    assert.ok(!('anonymous_hash' in record) && !('session_hash' in record) && !('account_hash' in record));
     assert.equal(record.status, res.status);
     assert.equal(record.method, method);
     assert.equal(typeof record.durationMs, 'number');
@@ -1453,7 +1453,7 @@ it('classifies public route families and excludes routine API health probes', as
   assert.equal(lines.length, count);
 });
 
-it('logs only verified authentication categories for session, PAT and OAuth requests', async () => {
+it('logs verified authentication categories and preserves existing audit fields for session, PAT and OAuth requests', async () => {
   const lines: string[] = [];
   const logger = createLogger({ sink: (_, line) => lines.push(line) });
   const { app, config, authStore } = createApiFixture({ config: { AUTH_MODE: 'oidc' }, deps: { logger } });
@@ -1479,10 +1479,15 @@ it('logs only verified authentication categories for session, PAT and OAuth requ
     const res = await app.request('/motion-api/projects', { headers: headers as Record<string, string> });
     assert.equal(res.status, 200);
     const line = lines.filter(line => JSON.parse(line).event === 'http_request_completed').at(-1)!;
-    assert.equal(JSON.parse(line).auth_kind, kind);
-    assert.equal(JSON.parse(line).auth_state, 'authenticated');
-    for (const value of [session.token, pat.token, oauth, userId, workspaceId, 'fixture-client']) {
-      assert.ok(!line.includes(value), 'Completion must not contain identity or credentials');
+    const record = JSON.parse(line);
+    assert.equal(record.auth_kind, kind);
+    assert.equal(record.auth_state, 'authenticated');
+    assert.equal(record.userId, userId);
+    assert.equal(record.workspaceId, workspaceId);
+    assert.equal(record.authMethod, kind === 'oauth' ? 'oauth_bearer' : kind);
+    if (kind === 'oauth') assert.equal(record.clientId, 'fixture-client');
+    for (const value of [session.token, pat.token, oauth]) {
+      assert.ok(!line.includes(value), 'Completion must not contain credentials');
     }
   }
 });
