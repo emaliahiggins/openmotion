@@ -50,6 +50,16 @@ Read-only checks by host:
 - **Cursor / Claude Desktop / other MCP clients**: inspect effective configuration and existing connectors, including `claude_desktop_config.json` where applicable.
 - **DeepSeek Harness (DSH)**: inspect the existing `mcp-openmotion` entry and any plugin adapters.
 
+### Consented same-name replacement (only after the backup and explicit approval)
+
+Only enter this branch after Step 1's inspection, verified private backup, and the user's explicit consent to the **specific same-name entry and scope**. Re-read the entry immediately before editing; if it has changed, stop and obtain fresh approval. Never use this branch for a plugin or a different server name.
+
+- **Codex**: for a verified user-level standalone entry, use the matching `codex mcp add` command below to replace only that entry. Do not remove plugins or other aliases.
+- **Claude Code**: its add command rejects an existing same-name entry. For an explicitly approved user-level `openmotion` replacement, run `claude mcp remove --scope user openmotion` followed by `claude mcp add --transport http --scope user openmotion '{{ORIGIN}}/mcp'`. If the approved entry is in local scope, use `--scope local` for both commands; substitute the actual approved server name consistently. Do not change a repository `.mcp.json` as a side effect of this flow. Skip the add command in the table if this replacement succeeded.
+- **File-based clients**: edit only the approved server entry in the backed-up file, changing its transport and URL while retaining every other entry and setting. If that client cannot safely replace only the selected entry, stop and preserve the local connection.
+
+If a replacement fails or the resulting configuration cannot be verified, stop cloud setup and restore the affected entry from the verified backup without discarding unrelated changes. Verify the restored transport, origin and scope before reporting the failure. Never retry by deleting other registrations.
+
 The commands and snippets below use `openmotion` as an example name. Use **only** the row matching the current host, and only after resolving the checks above. Do not run an add command, merge a snippet, or open an install deeplink that would overwrite an existing entry without a verified backup and explicit consent. Skip adding if the selected entry already points to `{{ORIGIN}}/mcp` via Streamable HTTP and its tools are unambiguous.
 
 | Host | Add MCP server | Auth method & notes |
