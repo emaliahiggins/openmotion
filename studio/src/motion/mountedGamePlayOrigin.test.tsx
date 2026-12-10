@@ -22,17 +22,35 @@ async function flush() {
   });
 }
 
-it.each(["descriptor", "older catalog", "same host", "retry"] as const)(
+it.each([
+  "descriptor",
+  "older catalog",
+  "versioned catalog",
+  "versioned descriptor first",
+  "wrong URL origin",
+  "same host",
+  "retry",
+] as const)(
   "handles the %s origin on a mounted cloud game deep link",
   async (source) => {
     const { default: GameStudio } = await loadGameStudio();
     const descriptor = Promise.withResolvers<Response>();
     const catalog = Promise.withResolvers<Response>();
     const origin = "https://play.example.test";
+    const versionedUrl = `${origin}/motion-api/games/${template.id}/play/v/${"a".repeat(64)}/index.html`;
+    const versioned = source === "versioned catalog" || source === "versioned descriptor first";
     const catalogResponse = (playOrigin: string) =>
       Response.json({
         games: [
-          { ...template, source: "template", playUrl: `/game-media/${template.id}/index.html` },
+          {
+            ...template,
+            source: "template",
+            playUrl: versioned
+              ? versionedUrl
+              : source === "wrong URL origin"
+                ? `https://unrelated.example.test/motion-api/games/${template.id}/play/index.html`
+                : `/game-media/${template.id}/index.html`,
+          },
         ],
         playOrigin,
       });
@@ -80,20 +98,25 @@ it.each(["descriptor", "older catalog", "same host", "retry"] as const)(
           ? new Response(null, { status: 503 })
           : Response.json({
               gamePlayOrigin:
-                source === "descriptor"
+                source === "descriptor" || source === "versioned descriptor first"
                   ? origin
                   : source === "same host"
                     ? location.origin
                     : undefined,
             }),
       );
-      if (source !== "descriptor") {
-        catalog.resolve(
-          source === "retry"
-            ? new Response(null, { status: 503 })
-            : catalogResponse(source === "older catalog" ? origin : location.origin),
-        );
+      if (source === "descriptor" || source === "versioned descriptor first") {
+        await flush();
+        // The runtime descriptor alone must not launch a guessed static path.
+        expect(document.querySelector(".om-game-stage iframe")).toBeNull();
       }
+      catalog.resolve(
+        source === "retry"
+          ? new Response(null, { status: 503 })
+          : catalogResponse(
+              source === "same host" || source === "descriptor" ? location.origin : origin,
+            ),
+      );
       await flush();
       if (source === "retry") {
         expect(document.querySelector(".om-game-stage iframe")).toBeNull();
@@ -108,7 +131,11 @@ it.each(["descriptor", "older catalog", "same host", "retry"] as const)(
         expect(descriptorRequests).toBe(2);
       }
       expect(document.querySelector<HTMLIFrameElement>(".om-game-stage iframe")?.src).toBe(
-        source === "same host" ? undefined : `${origin}/games/${template.id}/index.html`,
+        source === "same host"
+          ? undefined
+          : versioned
+            ? versionedUrl
+            : `${origin}/games/${template.id}/index.html`,
       );
       if (source === "same host") {
         expect(document.querySelector(".om-game-stage")?.textContent).toContain(

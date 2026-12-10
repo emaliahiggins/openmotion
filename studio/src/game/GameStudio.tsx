@@ -109,8 +109,12 @@ export function GameStudio({
   const [runtimePlayOrigin, setRuntimePlayOrigin] = useState<string | null>();
   const [playOriginAttempt, setPlayOriginAttempt] = useState(0);
   const playOriginPending = runtimePlayOrigin === undefined || catalogPlayOrigin === undefined;
+  // Wait for the catalog before resolving bundled cards: the runtime origin may serve
+  // versioned catalog URLs rather than the legacy static /games path.
   const mountedPlayOrigin =
-    runtimePlayOrigin ?? catalogPlayOrigin ?? (playOriginPending ? undefined : null);
+    catalogPlayOrigin === undefined
+      ? undefined
+      : (runtimePlayOrigin ?? catalogPlayOrigin ?? (playOriginPending ? undefined : null));
   const standalonePlayOrigin =
     catalogPlayOrigin === undefined ? legacyPlayOrigin : catalogPlayOrigin;
   const playOrigin = requireIsolatedPlay ? mountedPlayOrigin : standalonePlayOrigin;
