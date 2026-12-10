@@ -2,6 +2,7 @@ import { decodedUrlPath } from "@hyperframes/parsers";
 import { buildProjectApiPath } from "../../utils/projectRouting";
 import { MAX_VISIBLE_THUMBNAIL_FRAMES } from "../lib/timelineViewportBudgets";
 import { isolatedPreviewOrigin } from "../lib/previewOrigin";
+import { canonicalProjectPreviewUrl } from "../lib/previewMediaUrl";
 
 export interface ThumbnailStripLayout {
   /** Width of a single tile, in CSS px. */
@@ -153,14 +154,7 @@ export function resolveMediaPreviewUrl(
       // A source discovered outside the accepted preview-manifest message can
       // still carry its isolated asset-lease URL. Do not fetch it across the
       // preview boundary; the Studio already has its own project session.
-      if (!parsed.pathname.startsWith(previewPath)) return src;
-      const leasedPath = /^~assets\/[^/]+\/(.+)$/.exec(parsed.pathname.slice(previewPath.length))?.[1];
-      if (!leasedPath) return src;
-      const local = new URL(previewPath + leasedPath, studioOrigin);
-      local.search = parsed.search;
-      local.searchParams.delete("pt");
-      local.hash = parsed.hash;
-      return local.href;
+      return canonicalProjectPreviewUrl(parsed, previewPath, studioOrigin, true) ?? src;
     }
     if (parsed.pathname.startsWith(previewPath)) return src;
     if (parsed.pathname.startsWith("/api/")) return src;
