@@ -48,7 +48,7 @@ import {
 } from './auth-handoff.ts';
 import { createElectronSafeSecretStore } from './safe-secret-store.ts';
 import { createDesktopSentryReporter, resolveDesktopSentryDsn } from './sentry.ts';
-import { classifyLoadFailure, createIncidentId, createStudioLoadGeneration, isRetainedDocumentLoadAbort, probeConnectivity } from './startup-health.ts';
+import { classifyLoadFailure, createIncidentId, createStudioLoadGeneration, isElectronNavigationAbort, isLocalStudioRefusal, isRetainedDocumentLoadAbort, probeConnectivity, studioLoadReportLevel } from './startup-health.ts';
 import { createSessionTracker, hasCrashDumpSince } from './session-health.ts';
 import { DesktopAnalyticsOutbox } from './analytics-outbox.ts';
 import { DesktopTelemetryCollector } from './telemetry.ts';
@@ -1518,10 +1518,13 @@ function recordStartupSuccess(finishedAt: number, stage: 'renderer_ready' | 'did
  * Reports a failed Studio load. The retry page is shown exactly when in-page
  * reporting cannot run, so this is the only signal such a failure produces.
  */
-function reportLoadFailure(info: { code?: string; detail?: string; incidentId: string }): void {
+function reportLoadFailure(info: { code?: string; detail?: string; incidentId: string; targetUrl?: string }): void {
   clearStartupDidFinishLoadFallback();
   const code = info.code ?? 'UNKNOWN';
   const failure = classifyLoadFailure(info.code);
+  const localRefusal = isLocalStudioRefusal({
+    code, targetUrl: info.targetUrl, activeStudioUrl: resolveStudioUrl(), channel: releaseChannel,
+  });
   const nowMs = Date.now();
   logger.error('main', 'Studio load failed', { code, incidentId: info.incidentId });
   desktopSentry.addBreadcrumb({
@@ -1543,13 +1546,14 @@ function reportLoadFailure(info: { code?: string; detail?: string; incidentId: s
   }
   void (async () => {
     const connectivity =
-      failure.network && app.isReady()
-        ? await probeConnectivity(CONNECTIVITY_REFERENCE_URL, (url, init) => net.fetch(url, init))
-        : 'not_checked';
-    // An offline machine is the user's network, not a product fault: keep it out of error alerts.
+      localRefusal ? 'local_unreachable'
+        : failure.network && app.isReady()
+          ? await probeConnectivity(CONNECTIVITY_REFERENCE_URL, (url, init) => net.fetch(url, init))
+          : 'not_checked';
+    // A missing local development server and an offline machine are not cloud outages.
     await desktopSentry.captureMessage(
       `Studio load failed: ${code}`,
-      connectivity === 'offline' ? 'warning' : 'error',
+      studioLoadReportLevel(connectivity),
       {
         area: 'load',
         tags: { load_failure_code: code, connectivity, incident_id: info.incidentId },
@@ -1565,6 +1569,7 @@ async function showRetryPage(info: {
   code?: string;
   message?: string;
   detail?: string;
+  targetUrl?: string;
   force?: boolean;
   /** Set by a caller that already reported this failure under the same reference. */
   incidentId?: string;
@@ -1572,8 +1577,10 @@ async function showRetryPage(info: {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
   if (showingRetryPage && !info.force) return;
+  const isCurrentGeneration = studioLoadGeneration.begin();
+  const isCurrentRetry = () => mainWindow === win && !win.isDestroyed() && isCurrentGeneration();
   const incidentId = info.incidentId ?? createIncidentId();
-  if (!info.incidentId) reportLoadFailure({ code: info.code, detail: info.detail, incidentId });
+  if (!info.incidentId) reportLoadFailure({ code: info.code, detail: info.detail, incidentId, targetUrl: info.targetUrl });
   clearStartupLoadWatchdog();
   clearUnresponsiveTimer();
   dismissBootOverlay({ immediate: true });
@@ -1600,9 +1607,26 @@ async function showRetryPage(info: {
   if (info.message) query.message = info.message;
   if (info.detail) query.detail = info.detail;
   query.incident = incidentId;
-  await win.loadFile(path.join(distDir, 'retry.html'), { query });
-  revealMainWindow();
-  refreshDesktopMenus();
+  const finishRetry = () => {
+    if (!isCurrentRetry() || !showingRetryPage || shuttingDown) return;
+    revealMainWindow();
+    refreshDesktopMenus();
+  };
+  try {
+    await win.loadFile(path.join(distDir, 'retry.html'), { query });
+  } catch (error) {
+    if (isElectronNavigationAbort(error)) {
+      // A newer Studio navigation can abort this local page. Electron can
+      // also reject the current load promise with another load's -3 event.
+      if (!isCurrentRetry() || shuttingDown) return;
+      if (win.webContents.isLoadingMainFrame()) {
+        win.webContents.once('did-finish-load', finishRetry);
+        return;
+      }
+    }
+    throw error;
+  }
+  finishRetry();
 }
 
 async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
@@ -1612,6 +1636,7 @@ async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
   const isCurrentLoad = () => mainWindow === win && isCurrentGeneration();
   const previousUrl = win.webContents.getURL();
   const previousRendererReady = rendererReady;
+  const previousWasLoading = win.webContents.isLoadingMainFrame();
   const previousAuthFallback = inWindowAuthFallbackActive;
   clearStartupLoadWatchdog();
   clearUnresponsiveTimer();
@@ -1679,15 +1704,19 @@ async function loadStudioIntoMainWindow(targetPath?: string): Promise<void> {
     // A superseded load may reject while the replacement still displays the
     // old document. It must not stop the new watchdog or restore old state.
     if (!isCurrentLoad()) return;
-    clearStartupLoadWatchdog();
     // If shutting down, window was destroyed, or `did-fail-load` already transitioned to retry.html
     // (which aborts the superseded `loadURL` promise with ERR_ABORTED -3), exit cleanly.
     if (shuttingDown || win.isDestroyed() || showingRetryPage) return;
+    // Electron can reject the new load promise for an earlier aborted
+    // navigation even while its main frame is still loading. Keep the active
+    // watchdog: actual network errors still reach did-fail-load or timeout.
+    if (isElectronNavigationAbort(error) && win.webContents.isLoadingMainFrame()) return;
+    clearStartupLoadWatchdog();
     const message = error instanceof Error ? error.message : String(error);
     if (
-      isOdShellPrototypeActive() &&
+      (isOdShellPrototypeActive() || previousRendererReady || !previousWasLoading) &&
       isRetainedDocumentLoadAbort({
-        message,
+        error,
         previousUrl,
         currentUrl: win.webContents.getURL(),
         studioOrigin: resolveStudioOrigin(),
@@ -2071,6 +2100,7 @@ function createMainWindow(): BrowserWindow {
     logger.error('main', 'Cloud Studio load failed', { errorCode, errorDescription, validatedURL });
     void showRetryPage({
       code: `NET_${errorCode}`,
+      targetUrl: validatedURL,
       message: 'OpenDesign Cloud could not be reached. Check your connection and try again.',
       detail: `${errorDescription} (${validatedURL})`,
     });

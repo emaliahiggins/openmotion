@@ -166,7 +166,7 @@ describe("preview errors", () => {
 
   it("retries a failed preview with a fresh player URL", async () => {
     const onPainted = vi.fn();
-    const { host, player } = await mountPlayer({ onPainted, showInitialLoading: true });
+    const { host, player } = await mountPlayer({ onPainted, showInitialLoading: true, trackAssets: true });
     expect(player.getAttribute("assets-loading-ui")).toBe("none");
 
     const finishLoad = async () => {
@@ -188,6 +188,7 @@ describe("preview errors", () => {
     });
 
     expect(host.querySelector('[data-testid="composition-preview-error"]')).not.toBeNull();
+    expect(host.querySelector('[data-preview-recovery]')).not.toBeNull();
     const retry = Array.from(host.querySelectorAll("button")).find(
       (button) => button.textContent === "Retry preview",
     );
@@ -200,6 +201,7 @@ describe("preview errors", () => {
     expect(player.getAttribute("assets-loading-ui")).toBe("none");
     expect(host.querySelector('[data-testid="composition-loading-overlay"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="composition-preview-error"]')).toBeNull();
+    expect(host.querySelector('[data-preview-recovery]')).toBeNull();
 
     await finishLoad();
     expect(onPainted.mock.calls.map(([details]) => details.loadId)).toEqual([1, 2]);

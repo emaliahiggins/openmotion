@@ -38,10 +38,10 @@ function mountPlayer({ suppressLoadingOverlay = false, trackAssets = false, defe
   const painted = vi.fn();
   const readyToShow = vi.fn();
   const compositionLoading = vi.fn();
-  const render = (parked = false) => act(() => root.render(
-    <IsolatedPlayer parked={parked} projectId="p" origin={origin} onLoad={ready} onPreviewError={error}
+  const render = (parked = false, active = trackAssets, inert = false) => act(() => root.render(
+    <IsolatedPlayer parked={parked} inert={inert} projectId="p" origin={origin} onLoad={ready} onPreviewError={error}
       onPainted={painted} onReadyToShowChange={readyToShow} onCompositionLoadingChange={compositionLoading}
-      showInitialLoading suppressLoadingOverlay={suppressLoadingOverlay} trackAssets={trackAssets} />,
+      showInitialLoading suppressLoadingOverlay={suppressLoadingOverlay} trackAssets={active} />,
   ));
   render();
   const frame = host.querySelector("iframe")!;
@@ -177,6 +177,25 @@ it("publishes timeline metadata while waiting for a decodable visible frame", ()
     advance(40);
     expect(player.ready).toHaveBeenCalledOnce();
     expect(loading()).toBeNull();
+  } finally { player.unmount(); }
+});
+
+it("marks a failed preview for overlay recovery only while it is active", () => {
+  const player = mountPlayer();
+  const recovery = () => player.host.querySelector("[data-preview-recovery]");
+  try {
+    player.notify("timeline-state", { firstFrame: "error" });
+    expect(recovery()).toBeNull();
+
+    player.render(false, true);
+    expect(recovery()).not.toBeNull();
+    player.render(false, true, true);
+    expect(recovery()).toBeNull();
+
+    player.render(false, true);
+    expect(recovery()).not.toBeNull();
+    act(() => recovery()?.querySelector("button")?.click());
+    expect(recovery()).toBeNull();
   } finally { player.unmount(); }
 });
 

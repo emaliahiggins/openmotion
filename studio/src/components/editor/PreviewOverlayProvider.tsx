@@ -73,7 +73,7 @@ export function PreviewOverlayProvider({ iframe, children }: PreviewOverlayProvi
 
   return (
     <PreviewOverlayContext.Provider value={contextValue}>
-      <div ref={overlayRef} className="pointer-events-none absolute inset-0">
+      <div ref={overlayRef} className="pointer-events-none absolute inset-0" data-preview-edit-overlays="">
         {children}
       </div>
     </PreviewOverlayContext.Provider>
