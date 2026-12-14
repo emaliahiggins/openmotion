@@ -4,7 +4,12 @@ Updated: 2026-12-10.
 
 ## Opt-in OpenRouter gateway (`MODEL_GATEWAY_MODE=openrouter`)
 
-Self-hosted deployments can set `MODEL_GATEWAY_MODE=openrouter` with `OPENROUTER_API_KEY` to route image (`POST /images`), video (`POST /videos`, `GET /videos/{id}`), and speech (`POST /audio/speech`, requiring `parameters.voice`) through OpenRouter. Requests send `HTTP-Referer` (default `https://github.com/nexu-io/openmotion`) and `X-Title` / `X-OpenRouter-Title` (default `OpenMotion`), configurable via `OPENROUTER_HTTP_REFERER` and `OPENROUTER_APP_TITLE`. Default remains `MODEL_GATEWAY_MODE=opendesign`.
+Self-hosted deployments can set `MODEL_GATEWAY_MODE=openrouter` with `OPENROUTER_API_KEY` to route image (`POST /images`), video (`POST /videos`, `GET /videos/{id}`), and speech (`POST /audio/speech`, requiring `parameters.voice`) through OpenRouter. Music generation and cloud transcription are not available in `openrouter` mode.
+
+- **Trust boundary & billing:** All authorized workspaces in that deployment share the single server-configured `OPENROUTER_API_KEY` (enforce workspace/spend limits on the OpenRouter key; status reports `Deployment OpenRouter key` rather than OpenDesign subscription credits).
+- **Attribution headers:** Requests send `HTTP-Referer` (default `https://github.com/nexu-io/openmotion`) and `X-Title` / `X-OpenRouter-Title` (default `OpenMotion`), configurable via `OPENROUTER_HTTP_REFERER` and `OPENROUTER_APP_TITLE`.
+- **Restart & retry safety:** `media-generate` persists a durable pre-submit marker before calling OpenRouter so worker restarts never resubmit a paid job. Video tasks resume polling via the saved OpenRouter task ID; synchronous image and speech responses live only in worker memory until consumed by `pollTask`, so a worker restart before polling fails as `request_state_unknown` rather than charging twice.
+- **Default unchanged:** Hosted deployments keep `MODEL_GATEWAY_MODE=opendesign`.
 
 
 本文维护当前能力、接口和运行限制。跨模块的产品目标、对象归属、D1–D11 设计取舍、时间轴交互和扩展准入条件见 [素材生成设计与架构决策](product/media-generation-design.md)，整体分层见 [产品架构](product/architecture.md#职责分层与依赖方向)。

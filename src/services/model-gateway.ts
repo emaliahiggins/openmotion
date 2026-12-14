@@ -313,6 +313,7 @@ export function buildGatewayStatus(
   models: readonly Model[],
   defaultModels: WorkspaceDefaultModels,
   billing?: GatewayBillingSummary | null,
+  mode?: 'opendesign' | 'mock' | 'openrouter',
 ): GatewayStatus {
   const modalities: readonly Modality[] = ['image', 'video', 'audio'];
   const capabilities = modalities.map((modality) => {
@@ -336,17 +337,21 @@ export function buildGatewayStatus(
   }
 
   const reason =
-    models.length > 0
-      ? 'Unified OpenDesign platform gateway'
-      : billing?.mediaEntitlement === 'not-included'
-        ? 'Your current OpenDesign plan does not include multimodal media models. Upgrade to Plus or higher.'
-        : 'No media models are currently available for this OpenDesign workspace. Upgrade your plan or sync models.';
+    mode === 'openrouter'
+      ? models.length > 0
+        ? 'Self-hosted OpenRouter gateway (deployment OPENROUTER_API_KEY)'
+        : 'No OpenRouter media models are currently available. Check OPENROUTER_API_KEY or sync models.'
+      : models.length > 0
+        ? 'Unified OpenDesign platform gateway'
+        : billing?.mediaEntitlement === 'not-included'
+          ? 'Your current OpenDesign plan does not include multimodal media models. Upgrade to Plus or higher.'
+          : 'No media models are currently available for this OpenDesign workspace. Upgrade your plan or sync models.';
 
   return {
     providers: [
       {
         id: 'opendesign',
-        label: 'OpenDesign',
+        label: mode === 'openrouter' ? 'OpenRouter (Gateway)' : 'OpenDesign',
         enabled: true,
         configured: true,
         available: models.length > 0,

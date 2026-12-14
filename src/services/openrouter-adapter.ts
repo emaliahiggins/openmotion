@@ -1,5 +1,7 @@
 import { Readable } from 'node:stream';
 import {
+  MAX_MEDIA_BYTES,
+  ProviderError,
   providerOrigin,
   publicProviderFetch,
   readCappedText,
@@ -11,6 +13,7 @@ import {
   GatewayError,
   buildGatewayPollError,
   normalizeGatewayErrorMessage,
+  type GatewayBillingSummary,
   type GatewayCallContext,
   type GatewaySubmitInput,
   type GatewayTaskOutput,
@@ -25,6 +28,17 @@ const MODEL_CACHE_TTL_SEC = 300;
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
 const MAX_REF_IMAGE_BYTES = 20 * 1024 * 1024;
 const VALID_MODEL_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,179}$/;
+
+const CATALOG_TIMEOUT_MS = 15_000;
+const SYNC_GENERATE_TIMEOUT_MS = 120_000;
+const VIDEO_OP_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 120_000;
+
+const MAX_STORED_REFS = 64;
+const REF_TTL_MS = 15 * 60_000;
+const MAX_SYNC_TASKS = 32;
+const SYNC_TASK_TTL_MS = 10 * 60_000;
+const MAX_JOB_TRACKING = 512;
 
 export interface OpenRouterGatewayOptions {
   apiUrl: string;
@@ -44,11 +58,44 @@ interface SyncTaskRecord {
   outputs?: GatewayTaskOutput[];
   errorCode?: string;
   errorMessage?: string;
+  createdAt: number;
 }
 
 interface StoredRef {
   dataUri: string;
   mimeType: string;
+  createdAt: number;
+}
+
+async function readCappedBuffer(response: Response, maxBytes: number): Promise<Buffer> {
+  const contentLength = response.headers.get('content-length');
+  const declaredLen = contentLength ? Number(contentLength) : NaN;
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    await response.body?.cancel();
+    throw new GatewayError('provider_error', 'OpenRouter media output exceeded size limit', { status: 413 });
+  }
+  if (!response.body) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw new GatewayError('provider_error', 'OpenRouter media output exceeded size limit', { status: 413 });
+    }
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new GatewayError('provider_error', 'OpenRouter media output exceeded size limit', { status: 413 });
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks, total);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -61,6 +108,11 @@ function stringList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const items = value.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
   return items.length > 0 ? items : undefined;
+}
+
+function withDeadline(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 }
 
 function normalizeImageCapabilities(row: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -108,16 +160,59 @@ function normalizeVideoCapabilities(row: Record<string, unknown>): Record<string
   if (row.generate_audio === true) {
     caps.audio = { values: ['on', 'off'], default: 'on' };
   }
-  const maxRefs = row.max_input_images;
-  if (typeof maxRefs === 'number' && Number.isInteger(maxRefs) && maxRefs > 0) {
-    caps.max_input_images = maxRefs;
+
+  let frameRoles: string[] | undefined;
+  if (Array.isArray(row.supported_frame_images)) {
+    frameRoles = stringList(row.supported_frame_images);
+  } else {
+    const frameObj = asRecord(row.supported_frame_images);
+    if (frameObj) {
+      const enabled = Object.entries(frameObj)
+        .filter(([, val]) => Boolean(val))
+        .map(([key]) => key);
+      if (enabled.length > 0) frameRoles = enabled;
+    }
   }
+  if (frameRoles) {
+    caps.frame_roles = frameRoles;
+  }
+
+  const explicitMaxRefs =
+    typeof row.max_input_images === 'number' && Number.isInteger(row.max_input_images) && row.max_input_images > 0
+      ? row.max_input_images
+      : asRecord(asRecord(row.supported_parameters)?.input_references)?.max;
+  if (typeof explicitMaxRefs === 'number' && Number.isInteger(explicitMaxRefs) && explicitMaxRefs > 0) {
+    caps.max_input_images = explicitMaxRefs;
+  } else if (frameRoles && frameRoles.length > 0) {
+    caps.max_input_images = frameRoles.length;
+  }
+
   return Object.keys(caps).length > 0 ? caps : undefined;
 }
 
 function normalizeSpeechCapabilities(row: Record<string, unknown>): Record<string, unknown> | undefined {
   const caps: Record<string, unknown> = {};
-  const voices = stringList(row.voices);
+  let voices = stringList(row.voices);
+
+  if (!voices) {
+    const directParamVoices = stringList(asRecord(asRecord(row.supported_parameters)?.voice)?.values);
+    if (directParamVoices) voices = directParamVoices;
+  }
+
+  if (!voices && Array.isArray(row.output_modalities)) {
+    const collected: string[] = [];
+    for (const entry of row.output_modalities) {
+      const rec = asRecord(entry);
+      const modalVoices = stringList(asRecord(asRecord(rec?.supported_parameters)?.voice)?.values);
+      if (modalVoices) {
+        for (const v of modalVoices) {
+          if (!collected.includes(v)) collected.push(v);
+        }
+      }
+    }
+    if (collected.length > 0) voices = collected;
+  }
+
   if (voices) {
     caps.voices = voices;
     caps.default_voice = voices[0];
@@ -188,11 +283,66 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     };
   }
 
-  private async fetchJson<T>(url: string, init: RequestInit, ctx: GatewayCallContext): Promise<T> {
+  private pruneRefs(): void {
+    const now = Date.now();
+    for (const [id, entry] of this.refs.entries()) {
+      if (now - entry.createdAt > REF_TTL_MS) {
+        this.refs.delete(id);
+      }
+    }
+    while (this.refs.size >= MAX_STORED_REFS) {
+      const oldest = this.refs.keys().next().value;
+      if (oldest === undefined) break;
+      this.refs.delete(oldest);
+    }
+  }
+
+  private recordJobTask(jobId: string, remoteTaskId: string): void {
+    if (this.jobToTask.has(jobId)) {
+      this.jobToTask.delete(jobId);
+    }
+    this.jobToTask.set(jobId, remoteTaskId);
+    while (this.jobToTask.size > MAX_JOB_TRACKING) {
+      const oldest = this.jobToTask.keys().next().value;
+      if (oldest === undefined) break;
+      this.jobToTask.delete(oldest);
+    }
+  }
+
+  private recordSyncTask(record: Omit<SyncTaskRecord, 'createdAt'>): void {
+    const now = Date.now();
+    for (const [id, entry] of this.syncTasks.entries()) {
+      if (now - entry.createdAt > SYNC_TASK_TTL_MS) {
+        this.syncTasks.delete(id);
+      }
+    }
+    while (this.syncTasks.size >= MAX_SYNC_TASKS) {
+      const oldest = this.syncTasks.keys().next().value;
+      if (oldest === undefined) break;
+      this.syncTasks.delete(oldest);
+    }
+    this.syncTasks.set(record.remoteTaskId, { ...record, createdAt: now });
+  }
+
+  private async fetchJson<T>(
+    url: string,
+    init: RequestInit,
+    ctx: GatewayCallContext,
+    timeoutMs: number,
+  ): Promise<T> {
     let response: Response;
     try {
-      response = await this.fetcher(url, { ...init, redirect: 'error', signal: ctx.signal });
-    } catch {
+      response = await this.fetcher(url, {
+        ...init,
+        redirect: 'error',
+        signal: withDeadline(ctx.signal, timeoutMs),
+      });
+    } catch (err) {
+      if (err instanceof ProviderError) {
+        throw new GatewayError('provider_error', 'OpenRouter request rejected by transport policy', {
+          status: err.status,
+        });
+      }
       throw new GatewayError(
         'request_state_unknown',
         'OpenRouter network request failed; inspect the original request before retrying',
@@ -217,6 +367,14 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     }
   }
 
+  async getBillingSummary(): Promise<GatewayBillingSummary> {
+    return {
+      plan: 'Deployment OpenRouter key',
+      mediaEntitlement: 'included',
+      unavailable: false,
+    };
+  }
+
   async listMediaModels(ctx: GatewayCallContext, options?: { refresh?: boolean }): Promise<Model[]> {
     const cacheKey = `om:openrouter:models`;
     if (!options?.refresh) {
@@ -238,16 +396,19 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         `${this.apiUrl}/images/models`,
         { method: 'GET', headers: this.authHeaders() },
         ctx,
+        CATALOG_TIMEOUT_MS,
       ),
       this.fetchJson<{ data?: Array<Record<string, unknown>> }>(
         `${this.apiUrl}/videos/models`,
         { method: 'GET', headers: this.authHeaders() },
         ctx,
+        CATALOG_TIMEOUT_MS,
       ),
       this.fetchJson<{ data?: Array<Record<string, unknown>> }>(
         `${this.apiUrl}/audio/speech/models`,
         { method: 'GET', headers: this.authHeaders() },
         ctx,
+        CATALOG_TIMEOUT_MS,
       ),
     ]);
 
@@ -321,10 +482,12 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     if (input.bytes.byteLength > this.maxRefImageBytes) {
       throw new GatewayError('asset_too_large', undefined, { status: 413 });
     }
+    this.pruneRefs();
     const id = `or-ref-${++this.refCounter}`;
     this.refs.set(id, {
       dataUri: `data:${input.mimeType};base64,${input.bytes.toString('base64')}`,
       mimeType: input.mimeType,
+      createdAt: Date.now(),
     });
     return { remoteAssetId: id };
   }
@@ -338,16 +501,28 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
 
     const existing = this.jobToTask.get(input.jobId);
     if (existing) {
+      for (const item of input.inputs) this.refs.delete(item.remoteAssetId);
       return { remoteTaskId: existing };
     }
 
     if (input.modality === 'image') {
       const remoteTaskId = `or-img-${input.jobId}`;
-      this.jobToTask.set(input.jobId, remoteTaskId);
+      this.recordJobTask(input.jobId, remoteTaskId);
 
-      const refs = input.inputs
-        .map((item) => this.refs.get(item.remoteAssetId))
-        .filter((r): r is StoredRef => r !== undefined);
+      const refs: StoredRef[] = [];
+      try {
+        for (const item of input.inputs) {
+          const ref = this.refs.get(item.remoteAssetId);
+          if (!ref) {
+            throw new GatewayError('invalid_request', 'Uploaded reference image is missing or expired.', {
+              status: 400,
+            });
+          }
+          refs.push(ref);
+        }
+      } finally {
+        for (const item of input.inputs) this.refs.delete(item.remoteAssetId);
+      }
 
       const body: Record<string, unknown> = {
         model: input.modelId,
@@ -363,14 +538,11 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       if (ratio) {
         body.aspect_ratio = ratio;
       }
-      const resOrSize =
-        typeof input.parameters.resolution === 'string'
-          ? input.parameters.resolution
-          : typeof input.parameters.size === 'string'
-            ? input.parameters.size
-            : undefined;
-      if (resOrSize) {
-        body.size = resOrSize;
+      if (typeof input.parameters.resolution === 'string') {
+        body.resolution = input.parameters.resolution;
+      }
+      if (typeof input.parameters.size === 'string') {
+        body.size = input.parameters.size;
       }
       if (typeof input.parameters.quality === 'string') {
         body.quality = input.parameters.quality;
@@ -391,29 +563,36 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
             body: JSON.stringify(body),
           },
           ctx,
+          SYNC_GENERATE_TIMEOUT_MS,
         );
         const first = res.data?.[0];
         if (first?.b64_json) {
-          this.syncTasks.set(remoteTaskId, {
-            remoteTaskId,
-            modality: 'image',
-            status: 'succeeded',
-            outputs: [
-              {
-                inlineBytes: Buffer.from(first.b64_json, 'base64'),
-                mimeType: first.media_type ?? 'image/png',
-              },
-            ],
-          });
+          const buf = Buffer.from(first.b64_json, 'base64');
+          if (buf.byteLength > MAX_MEDIA_BYTES) {
+            this.recordSyncTask({
+              remoteTaskId,
+              modality: 'image',
+              status: 'failed',
+              errorCode: 'provider_error',
+              errorMessage: 'OpenRouter returned an image exceeding size limits',
+            });
+          } else {
+            this.recordSyncTask({
+              remoteTaskId,
+              modality: 'image',
+              status: 'succeeded',
+              outputs: [{ inlineBytes: buf, mimeType: first.media_type ?? 'image/png' }],
+            });
+          }
         } else if (first?.url) {
-          this.syncTasks.set(remoteTaskId, {
+          this.recordSyncTask({
             remoteTaskId,
             modality: 'image',
             status: 'succeeded',
             outputs: [{ downloadUrl: first.url, mimeType: first.media_type ?? 'image/png' }],
           });
         } else {
-          this.syncTasks.set(remoteTaskId, {
+          this.recordSyncTask({
             remoteTaskId,
             modality: 'image',
             status: 'failed',
@@ -423,7 +602,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         }
       } catch (err) {
         const code = err instanceof GatewayError ? err.code : 'request_state_unknown';
-        this.syncTasks.set(remoteTaskId, {
+        this.recordSyncTask({
           remoteTaskId,
           modality: 'image',
           status: 'failed',
@@ -450,7 +629,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       }
 
       const remoteTaskId = `or-tts-${input.jobId}`;
-      this.jobToTask.set(input.jobId, remoteTaskId);
+      this.recordJobTask(input.jobId, remoteTaskId);
 
       try {
         const response = await this.fetcher(`${this.apiUrl}/audio/speech`, {
@@ -462,13 +641,13 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
             voice,
             response_format: 'mp3',
           }),
-          signal: ctx.signal,
+          signal: withDeadline(ctx.signal, SYNC_GENERATE_TIMEOUT_MS),
           redirect: 'error',
         });
         if (!response.ok) {
           const text = await readCappedText(response, MAX_JSON_BYTES);
           const mapped = mapErrorCode(response.status, text);
-          this.syncTasks.set(remoteTaskId, {
+          this.recordSyncTask({
             remoteTaskId,
             modality: 'audio',
             status: 'failed',
@@ -476,8 +655,8 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
             errorMessage: normalizeGatewayErrorMessage(mapped.code, response.status),
           });
         } else {
-          const bytes = Buffer.from(await response.arrayBuffer());
-          this.syncTasks.set(remoteTaskId, {
+          const bytes = await readCappedBuffer(response, MAX_MEDIA_BYTES);
+          this.recordSyncTask({
             remoteTaskId,
             modality: 'audio',
             status: 'succeeded',
@@ -492,12 +671,12 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         }
       } catch (err) {
         const code = err instanceof GatewayError ? err.code : 'request_state_unknown';
-        this.syncTasks.set(remoteTaskId, {
+        this.recordSyncTask({
           remoteTaskId,
           modality: 'audio',
           status: 'failed',
           errorCode: code,
-          errorMessage: err instanceof Error ? err.message : 'OpenRouter speech request failed',
+          errorMessage: 'OpenRouter speech request failed; inspect the original request before retrying',
         });
       }
       return { remoteTaskId };
@@ -533,20 +712,54 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       body.generate_audio = genAudio;
     }
 
+    const declaredFrameRoles = stringList(asRecord(input.model?.nativeOptions)?.frame_roles);
     const frameImages: Array<{ type: 'image_url'; image_url: { url: string }; frame_type: string }> = [];
-    for (const item of input.inputs) {
-      const ref = this.refs.get(item.remoteAssetId);
-      if (!ref) continue;
-      if (item.role === 'first_frame' || item.role === 'last_frame') {
-        frameImages.push({
-          type: 'image_url',
-          image_url: { url: ref.dataUri },
-          frame_type: item.role,
-        });
+    const inputReferences: Array<{ type: 'image_url'; image_url: { url: string } }> = [];
+
+    try {
+      for (const item of input.inputs) {
+        const ref = this.refs.get(item.remoteAssetId);
+        if (!ref) {
+          throw new GatewayError('invalid_request', 'Uploaded video reference image is missing or expired.', {
+            status: 400,
+          });
+        }
+        if (item.role === undefined || item.role === 'first_frame' || item.role === 'last_frame') {
+          const frameType = item.role ?? 'first_frame';
+          if (declaredFrameRoles && !declaredFrameRoles.includes(frameType)) {
+            throw new GatewayError(
+              'invalid_request',
+              `Model ${input.modelId} does not support frame role '${frameType}'.`,
+              { status: 400 },
+            );
+          }
+          frameImages.push({
+            type: 'image_url',
+            image_url: { url: ref.dataUri },
+            frame_type: frameType,
+          });
+        } else if (item.role === 'reference') {
+          inputReferences.push({
+            type: 'image_url',
+            image_url: { url: ref.dataUri },
+          });
+        } else {
+          throw new GatewayError(
+            'invalid_request',
+            `Unsupported video reference role '${String(item.role)}'.`,
+            { status: 400 },
+          );
+        }
       }
+    } finally {
+      for (const item of input.inputs) this.refs.delete(item.remoteAssetId);
     }
+
     if (frameImages.length > 0) {
       body.frame_images = frameImages;
+    }
+    if (inputReferences.length > 0) {
+      body.input_references = inputReferences;
     }
 
     const created = await this.fetchJson<{ id?: string }>(
@@ -557,13 +770,14 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         body: JSON.stringify(body),
       },
       ctx,
+      VIDEO_OP_TIMEOUT_MS,
     );
     if (!created.id) {
       throw new GatewayError('request_state_unknown', 'OpenRouter did not return a video task ID', {
         outcomeUnknown: true,
       });
     }
-    this.jobToTask.set(input.jobId, created.id);
+    this.recordJobTask(input.jobId, created.id);
     return { remoteTaskId: created.id };
   }
 
@@ -583,6 +797,8 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
           }),
         };
       }
+      // Consume and release buffered outputs once returned to the worker.
+      this.syncTasks.delete(input.remoteTaskId);
       if (record.status === 'succeeded') {
         return {
           remoteTaskId: input.remoteTaskId,
@@ -610,6 +826,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       `${this.apiUrl}/videos/${encodeURIComponent(input.remoteTaskId)}`,
       { method: 'GET', headers: this.authHeaders() },
       ctx,
+      VIDEO_OP_TIMEOUT_MS,
     );
 
     if (res.status === 'completed') {
@@ -650,18 +867,32 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       throw new GatewayError('provider_error', 'No output URL or bytes available to download');
     }
     const isOwnOrigin = new URL(url).origin === this.apiOrigin;
-    let response = await this.mediaStreamer(url, {
-      method: 'GET',
-      headers: isOwnOrigin ? this.authHeaders() : {},
-      redirect: isOwnOrigin ? 'manual' : 'follow',
-      signal: ctx.signal,
-    });
-    const location = response.headers.get('location');
-    if (isOwnOrigin && [301, 302, 303, 307, 308].includes(response.status) && location) {
+    const deadline = withDeadline(ctx.signal, DOWNLOAD_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await this.mediaStreamer(url, {
+        method: 'GET',
+        headers: isOwnOrigin ? this.authHeaders() : {},
+        redirect: isOwnOrigin ? 'manual' : 'follow',
+        signal: deadline,
+      });
+      const location = response.headers.get('location');
+      if (isOwnOrigin && [301, 302, 303, 307, 308].includes(response.status) && location) {
+        await response.body?.cancel();
+        response = await this.mediaStreamer(new URL(location, url).href, { signal: deadline });
+      }
+    } catch (err) {
+      if (err instanceof GatewayError) throw err;
+      throw new GatewayError('provider_error', 'OpenRouter media download failed');
+    }
+
+    const declaredLen = Number(response.headers.get('content-length') ?? NaN);
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_MEDIA_BYTES) {
       await response.body?.cancel();
-      response = await this.mediaStreamer(new URL(location, url).href, { signal: ctx.signal });
+      throw new GatewayError('provider_error', 'OpenRouter media output exceeded size limit', { status: 413 });
     }
     if (!response.ok || !response.body) {
+      await response.body?.cancel();
       throw new GatewayError('provider_error', `Failed to download output (HTTP ${response.status})`, {
         status: response.status,
       });

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPlatformModelGateway, type GatewayCallContext } from '../../src/services/model-gateway.ts';
+import {
+  buildGatewayStatus,
+  createPlatformModelGateway,
+  type GatewayCallContext,
+} from '../../src/services/model-gateway.ts';
 import { OpenRouterModelGateway } from '../../src/services/openrouter-adapter.ts';
-import { generationOptions } from '../../shared/generation-options.ts';
+import { generationOptions, modelDefaults } from '../../shared/generation-options.ts';
 import { parseConfig } from '../../src/infra/config.ts';
 
 const ctx: GatewayCallContext = {
@@ -52,7 +56,7 @@ test('config keeps opendesign default and requires OPENROUTER_API_KEY when openr
   assert.equal(gw.providerId, 'opendesign');
 });
 
-test('listMediaModels fetches image, video, and speech catalogues with attribution headers and caches for 5 minutes', async () => {
+test('listMediaModels normalizes real OpenRouter image, video frame-role, and speech voice schemas', async () => {
   const seen: Array<{ url: string; headers: Record<string, string> }> = [];
   const gw = new OpenRouterModelGateway({
     apiUrl: 'https://openrouter.ai/api/v1',
@@ -83,11 +87,12 @@ test('listMediaModels fetches image, video, and speech catalogues with attributi
           JSON.stringify({
             data: [
               {
-                id: 'x-ai/grok-imagine-video-1.5-lite',
-                name: 'Grok Video',
+                id: 'google/veo-3.1',
+                name: 'Veo 3.1',
                 supported_aspect_ratios: ['16:9', '9:16'],
                 supported_resolutions: ['480p', '720p'],
                 supported_durations: [4, 8],
+                supported_frame_images: ['first_frame', 'last_frame'],
                 generate_audio: true,
               },
             ],
@@ -97,7 +102,20 @@ test('listMediaModels fetches image, video, and speech catalogues with attributi
       }
       return new Response(
         JSON.stringify({
-          data: [{ id: 'hexgrad/kokoro-82m', name: 'Kokoro', voices: ['af_heart', 'bm_george'] }],
+          data: [
+            {
+              id: 'hexgrad/kokoro-82m',
+              name: 'Kokoro',
+              output_modalities: [
+                {
+                  type: 'audio',
+                  supported_parameters: {
+                    voice: { values: ['af_heart', 'bm_george'] },
+                  },
+                },
+              ],
+            },
+          ],
         }),
         { status: 200 },
       );
@@ -109,15 +127,28 @@ test('listMediaModels fetches image, video, and speech catalogues with attributi
   assert.equal(models[0]?.id, 'opendesign:google/gemini-3.1-flash-lite-image');
   assert.equal(models[0]?.maxInputImages, 4);
   assert.equal(models[1]?.modality, 'video');
+  assert.equal(models[1]?.maxInputImages, 2);
+  assert.deepEqual((models[1]?.nativeOptions as Record<string, unknown>)?.frame_roles, [
+    'first_frame',
+    'last_frame',
+  ]);
   assert.equal(models[2]?.modality, 'audio');
+  assert.deepEqual((models[2]?.nativeOptions as Record<string, unknown>)?.voices, ['af_heart', 'bm_george']);
   assert.equal((models[2]?.nativeOptions as Record<string, unknown>)?.default_voice, 'af_heart');
 
   const imgFields = generationOptions(models[0]!)?.fields.map((f) => f.key);
   assert.deepEqual(imgFields, ['aspect_ratio', 'resolution']);
   const vidFields = generationOptions(models[1]!)?.fields.map((f) => f.key);
   assert.deepEqual(vidFields, ['ratio', 'resolution', 'duration', 'generate_audio']);
-  const ttsFields = generationOptions(models[2]!)?.fields.map((f) => f.key);
-  assert.deepEqual(ttsFields, ['voice']);
+  const ttsField = generationOptions(models[2]!)?.fields[0];
+  assert.equal(ttsField?.key, 'voice');
+  assert.equal(ttsField?.kind, 'choice');
+  assert.equal(ttsField?.default, 'af_heart');
+  assert.deepEqual(
+    ttsField?.choices?.map((c) => c.value),
+    ['af_heart', 'bm_george'],
+  );
+  assert.deepEqual(modelDefaults(models[2]!), { voice: 'af_heart' });
 
   for (const call of seen) {
     assert.equal(call.headers.authorization, 'Bearer sk-or-test');
@@ -126,12 +157,18 @@ test('listMediaModels fetches image, video, and speech catalogues with attributi
     assert.equal(call.headers['x-openrouter-title'], 'OpenMotion');
   }
 
+  const billing = await gw.getBillingSummary();
+  assert.equal(billing.plan, 'Deployment OpenRouter key');
+  const status = buildGatewayStatus(models, {}, billing, 'openrouter');
+  assert.equal(status.providers[0]?.label, 'OpenRouter (Gateway)');
+  assert.match(status.providers[0]?.reason ?? '', /OPENROUTER_API_KEY/);
+
   // Second call uses cache
   await gw.listMediaModels(ctx);
   assert.equal(seen.length, 3);
 });
 
-test('image generation sends attribution headers, reference data URIs, and is idempotent per jobId', async () => {
+test('image generation sends resolution field, reference data URIs, releases refs/outputs, and is idempotent per jobId', async () => {
   let postCount = 0;
   let capturedBody: Record<string, unknown> = {};
   const gw = new OpenRouterModelGateway({
@@ -159,7 +196,7 @@ test('image generation sends attribution headers, reference data URIs, and is id
     mode: 'text-to-image',
     modelId: 'google/gemini-3.1-flash-lite-image',
     prompt: 'a lighthouse',
-    parameters: { ratio: '16:9', resolution: '1K' },
+    parameters: { aspect_ratio: '16:9', resolution: '1K' },
     inputs: [{ remoteAssetId: ref.remoteAssetId, role: 'reference' }],
   });
   const second = await gw.submitTask(ctx, {
@@ -168,21 +205,43 @@ test('image generation sends attribution headers, reference data URIs, and is id
     mode: 'text-to-image',
     modelId: 'google/gemini-3.1-flash-lite-image',
     prompt: 'a lighthouse',
-    parameters: { ratio: '16:9', resolution: '1K' },
+    parameters: { aspect_ratio: '16:9', resolution: '1K' },
     inputs: [{ remoteAssetId: ref.remoteAssetId, role: 'reference' }],
   });
 
   assert.equal(postCount, 1);
   assert.equal(first.remoteTaskId, second.remoteTaskId);
   assert.equal(capturedBody.aspect_ratio, '16:9');
+  assert.equal(capturedBody.resolution, '1K');
+  assert.equal(capturedBody.size, undefined);
   assert.equal((capturedBody.input_references as unknown[]).length, 1);
 
   const poll = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: first.remoteTaskId });
   assert.equal(poll.status, 'succeeded');
   assert.equal(poll.outputs?.[0]?.inlineBytes?.toString(), 'png-bytes');
+
+  // Synchronous payload is evicted once consumed by pollTask
+  const afterConsume = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: first.remoteTaskId });
+  assert.equal(afterConsume.status, 'failed');
+  assert.equal(afterConsume.error?.code, 'request_state_unknown');
+
+  // Consumed reference cannot be reused in another task
+  await assert.rejects(
+    () =>
+      gw.submitTask(ctx, {
+        jobId: 'job-img-2',
+        modality: 'image',
+        mode: 'text-to-image',
+        modelId: 'google/gemini-3.1-flash-lite-image',
+        prompt: 'another',
+        parameters: {},
+        inputs: [{ remoteAssetId: ref.remoteAssetId, role: 'reference' }],
+      }),
+    /missing or expired/,
+  );
 });
 
-test('speech generation requires text-to-speech mode and parameters.voice, and sends attribution headers', async () => {
+test('speech generation requires text-to-speech mode and parameters.voice, and rejects oversized responses', async () => {
   let capturedHeaders: Record<string, string> = {};
   const gw = new OpenRouterModelGateway({
     apiUrl: 'https://openrouter.ai/api/v1',
@@ -241,13 +300,15 @@ test('speech generation requires text-to-speech mode and parameters.voice, and s
   assert.equal(poll.outputs?.[0]?.inlineBytes?.toString(), 'mp3-bytes');
 });
 
-test('video submit, poll, and download strip Authorization on signed third-party storage URLs', async () => {
+test('video preserves omitted reference role as first_frame and strips Authorization on signed storage & redirects', async () => {
   let downloadHeaders: Record<string, string> = {};
+  let videoPostBody: Record<string, unknown> = {};
   const gw = new OpenRouterModelGateway({
     apiUrl: 'https://openrouter.ai/api/v1',
     apiKey: 'sk-or-test',
-    fetcher: async (url) => {
+    fetcher: async (url, init) => {
       if (String(url).endsWith('/videos')) {
+        videoPostBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
         return new Response(JSON.stringify({ id: 'vid-123' }), { status: 202 });
       }
       return new Response(
@@ -261,16 +322,35 @@ test('video submit, poll, and download strip Authorization on signed third-party
     },
   });
 
+  const frameRef = await gw.uploadReference(ctx, {
+    bytes: Buffer.from('frame-img'),
+    mimeType: 'image/png',
+    idempotencyKey: 'frame-1',
+  });
+  const extraRef = await gw.uploadReference(ctx, {
+    bytes: Buffer.from('extra-img'),
+    mimeType: 'image/png',
+    idempotencyKey: 'extra-1',
+  });
+
   const { remoteTaskId } = await gw.submitTask(ctx, {
     jobId: 'job-vid-1',
     modality: 'video',
     mode: 'text-to-video',
-    modelId: 'x-ai/grok-imagine-video-1.5-lite',
+    modelId: 'google/veo-3.1',
     prompt: 'a cloud',
     parameters: { ratio: '16:9', resolution: '480p', duration: 4 },
-    inputs: [],
+    inputs: [
+      { remoteAssetId: frameRef.remoteAssetId }, // omitted role defaults to first_frame
+      { remoteAssetId: extraRef.remoteAssetId, role: 'reference' },
+    ],
   });
   assert.equal(remoteTaskId, 'vid-123');
+  assert.deepEqual(
+    (videoPostBody.frame_images as Array<{ frame_type: string }>).map((f) => f.frame_type),
+    ['first_frame'],
+  );
+  assert.equal((videoPostBody.input_references as unknown[]).length, 1);
 
   const poll = await gw.pollTask(ctx, { modality: 'video', remoteTaskId });
   assert.equal(poll.status, 'succeeded');
