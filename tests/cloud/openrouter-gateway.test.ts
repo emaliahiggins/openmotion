@@ -718,3 +718,84 @@ test('createPlatformModelGateway scales sync capacity and stored refs from MEDIA
     { code: 'openrouter_capacity' },
   );
 });
+
+test('default concurrency stages max-size multi-megabyte references and enforces per-job reference cap', async () => {
+  const gw = createPlatformModelGateway(
+    parseConfig({
+      AUTH_MODE: 'dev',
+      DATABASE_URL: 'postgres://localhost/test',
+      REDIS_URL: 'redis://localhost:6379',
+      S3_ENDPOINT: 'http://localhost:9000',
+      S3_ACCESS_KEY_ID: 'key',
+      S3_SECRET_ACCESS_KEY: 'secret',
+      MODEL_GATEWAY_MODE: 'openrouter',
+      OPENROUTER_API_KEY: 'sk-or-test',
+    }),
+    {
+      openrouter: {
+        fetcher: async (url) => {
+          if (String(url).endsWith('/images/models')) {
+            return Response.json({
+              data: [{
+                id: 'vendor/many-refs',
+                name: 'Many Refs',
+                supported_parameters: { input_references: { max: 12 } },
+              }],
+            });
+          }
+          if (String(url).endsWith('/videos/models')) {
+            return Response.json({ data: [] });
+          }
+          if (String(url).endsWith('/audio/speech/models')) {
+            return Response.json({ data: [] });
+          }
+          return imageResponse('ok');
+        },
+      },
+    },
+  );
+
+  // Advertised max_input_images is capped to the per-job limit (4).
+  const models = await gw.listMediaModels(ctx);
+  assert.equal(models[0]?.maxInputImages, 4);
+
+  // Source images above 4 MiB are rejected as asset_too_large.
+  await assert.rejects(
+    gw.uploadReference(ctx, {
+      bytes: Buffer.alloc(4 * 1024 * 1024 + 1, 1),
+      mimeType: 'image/png',
+      idempotencyKey: 'too-big',
+    }),
+    { code: 'asset_too_large' },
+  );
+
+  // All 20 default-concurrency jobs can simultaneously stage 4 maximum-size (4 MiB) references (~853 MiB accounted).
+  const fourMiB = Buffer.alloc(4 * 1024 * 1024, 7);
+  const allRefs: Array<{ remoteAssetId: string }> = [];
+  for (let i = 0; i < 80; i += 1) {
+    allRefs.push(
+      await gw.uploadReference(ctx, {
+        bytes: fourMiB,
+        mimeType: 'image/png',
+        idempotencyKey: `mb-${i}`,
+      }),
+    );
+  }
+  assert.equal(allRefs.length, 80);
+
+  // Submitting more than 4 references for a single job fails with invalid_request.
+  await assert.rejects(
+    gw.submitTask(ctx, { ...imageRequest('too-many-refs'), inputs: allRefs.slice(0, 5) }),
+    { code: 'invalid_request' },
+  );
+
+  // All 20 jobs with 4 maximum-size references each submit without openrouter_capacity.
+  await Promise.all(
+    Array.from({ length: 20 }, (_, jobIdx) =>
+      gw.submitTask(ctx, {
+        ...imageRequest(`mb-job-${jobIdx}`),
+        inputs: allRefs.slice(jobIdx * 4, jobIdx * 4 + 4),
+      }),
+    ),
+  );
+});

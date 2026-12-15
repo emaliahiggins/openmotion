@@ -26,7 +26,8 @@ const DEFAULT_HTTP_REFERER = 'https://github.com/nexu-io/openmotion';
 const DEFAULT_APP_TITLE = 'OpenMotion';
 const MODEL_CACHE_TTL_SEC = 300;
 const MAX_JSON_BYTES = 16 * 1024 * 1024;
-const MAX_REF_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_REF_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_MIME_HEADER_CHARS = 64;
 const VALID_MODEL_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,179}$/;
 
 const CATALOG_TIMEOUT_MS = 15_000;
@@ -43,8 +44,11 @@ const MIN_STORED_REFS = 64;
 const MIN_STORED_REF_BYTES = 128 * 1024 * 1024;
 const MIN_SYNC_TASKS = 32;
 const MIN_SYNC_TASK_BYTES = 128 * 1024 * 1024;
-const DEFAULT_REF_BYTES_PER_SLOT = 8 * 1024 * 1024;
 const MAX_JOB_TRACKING = 512;
+
+function maxAccountedRefBytes(maxRefImageBytes: number): number {
+  return (MAX_MIME_HEADER_CHARS + 4 * Math.ceil(maxRefImageBytes / 3)) * 2;
+}
 
 export interface OpenRouterGatewayOptions {
   apiUrl: string;
@@ -262,6 +266,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   private readonly httpReferer: string;
   private readonly appTitle: string;
   private readonly maxRefImageBytes: number;
+  private readonly maxRefsPerJob: number;
   private readonly maxSyncTasks: number;
   private readonly maxSyncTaskBytes: number;
   private readonly maxStoredRefs: number;
@@ -286,15 +291,16 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     this.appTitle = options.appTitle || DEFAULT_APP_TITLE;
     this.maxRefImageBytes = options.maxRefImageBytes ?? MAX_REF_IMAGE_BYTES;
     const concurrency = Math.max(1, Math.floor(options.workerConcurrency ?? DEFAULT_WORKER_CONCURRENCY));
-    const refsPerJob = Math.max(1, Math.floor(options.maxRefsPerJob ?? DEFAULT_MAX_REFS_PER_JOB));
-    // Every configured concurrent job must be able to reserve a full-size output slot and stage its inputs.
+    this.maxRefsPerJob = Math.max(1, Math.floor(options.maxRefsPerJob ?? DEFAULT_MAX_REFS_PER_JOB));
+    // Every configured concurrent job must be able to reserve a full-size output slot and stage max-size inputs.
     const rawSyncTasks = Math.max(MIN_SYNC_TASKS, concurrency * 2);
     this.maxSyncTasks = Math.max(concurrency, options.maxSyncTasks !== undefined ? Math.floor(options.maxSyncTasks) : rawSyncTasks);
     const minSyncTaskBytes = concurrency * MAX_SYNC_OUTPUT_BYTES;
     this.maxSyncTaskBytes = Math.max(MIN_SYNC_TASK_BYTES, minSyncTaskBytes, options.maxSyncTaskBytes ?? minSyncTaskBytes);
-    const minStoredRefs = concurrency * refsPerJob;
+    const minStoredRefs = concurrency * this.maxRefsPerJob;
     this.maxStoredRefs = Math.max(MIN_STORED_REFS, minStoredRefs, options.maxStoredRefs !== undefined ? Math.floor(options.maxStoredRefs) : minStoredRefs);
-    this.maxStoredRefBytes = Math.max(MIN_STORED_REF_BYTES, options.maxStoredRefBytes ?? this.maxStoredRefs * DEFAULT_REF_BYTES_PER_SLOT);
+    const minStoredRefBytes = this.maxStoredRefs * maxAccountedRefBytes(this.maxRefImageBytes);
+    this.maxStoredRefBytes = Math.max(MIN_STORED_REF_BYTES, minStoredRefBytes, options.maxStoredRefBytes ?? minStoredRefBytes);
     this.fetcher = options.fetcher ?? ((url, init) => publicProviderFetch(url, init, 60_000, MAX_SYNC_OUTPUT_BYTES));
     this.mediaStreamer = options.mediaStreamer ?? ((url, init) => streamMedia(url, init));
     this.cache = options.cache;
@@ -533,8 +539,12 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       const slug = typeof row.id === 'string' ? row.id : '';
       if (!slug) continue;
       const nativeOptions = normalizeImageCapabilities(row);
-      const maxInputImages =
+      const advertisedMax =
         typeof nativeOptions?.max_input_images === 'number' ? nativeOptions.max_input_images : undefined;
+      const maxInputImages = advertisedMax ? Math.min(advertisedMax, this.maxRefsPerJob) : undefined;
+      if (nativeOptions && maxInputImages) {
+        nativeOptions.max_input_images = maxInputImages;
+      }
       models.push({
         id: `opendesign:${slug}`,
         modelId: slug,
@@ -552,8 +562,12 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       const slug = typeof row.id === 'string' ? row.id : '';
       if (!slug) continue;
       const nativeOptions = normalizeVideoCapabilities(row);
-      const maxInputImages =
+      const advertisedMax =
         typeof nativeOptions?.max_input_images === 'number' ? nativeOptions.max_input_images : undefined;
+      const maxInputImages = advertisedMax ? Math.min(advertisedMax, this.maxRefsPerJob) : undefined;
+      if (nativeOptions && maxInputImages) {
+        nativeOptions.max_input_images = maxInputImages;
+      }
       models.push({
         id: `opendesign:${slug}`,
         modelId: slug,
@@ -629,6 +643,13 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   }
 
   async submitTask(ctx: GatewayCallContext, input: GatewaySubmitInput): Promise<{ remoteTaskId: string }> {
+    if (input.inputs.length > this.maxRefsPerJob) {
+      throw new GatewayError(
+        'invalid_request',
+        `OpenRouter supports at most ${this.maxRefsPerJob} reference images per generation.`,
+        { status: 400 },
+      );
+    }
     const refs = new Map<string, StoredRef>();
     try {
       for (const { remoteAssetId } of input.inputs) {
