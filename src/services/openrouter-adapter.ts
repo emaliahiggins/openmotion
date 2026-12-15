@@ -35,8 +35,11 @@ const VIDEO_OP_TIMEOUT_MS = 30_000;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 const MAX_STORED_REFS = 64;
+const MAX_STORED_REF_BYTES = 128 * 1024 * 1024;
 const REF_TTL_MS = 15 * 60_000;
 const MAX_SYNC_TASKS = 32;
+const MAX_SYNC_OUTPUT_BYTES = MAX_JSON_BYTES;
+const MAX_SYNC_TASK_BYTES = 128 * 1024 * 1024;
 const SYNC_TASK_TTL_MS = 10 * 60_000;
 const MAX_JOB_TRACKING = 512;
 
@@ -52,19 +55,26 @@ export interface OpenRouterGatewayOptions {
 }
 
 interface SyncTaskRecord {
-  remoteTaskId: string;
-  modality: Modality;
   status: 'succeeded' | 'failed';
   outputs?: GatewayTaskOutput[];
   errorCode?: string;
   errorMessage?: string;
-  createdAt: number;
+}
+
+interface SyncTaskSlot {
+  modality: Modality;
+  bytes: number;
+  result?: SyncTaskRecord;
+  expiresAt?: number;
+  activeTokens: Set<string>;
 }
 
 interface StoredRef {
   dataUri: string;
-  mimeType: string;
+  workspaceId: string;
+  ownerToken?: string;
   createdAt: number;
+  inUse?: boolean;
 }
 
 async function readCappedBuffer(response: Response, maxBytes: number): Promise<Buffer> {
@@ -250,7 +260,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   private memModels: { expiresAt: number; models: Model[] } | null = null;
   private readonly refs = new Map<string, StoredRef>();
   private readonly jobToTask = new Map<string, string>();
-  private readonly syncTasks = new Map<string, SyncTaskRecord>();
+  private readonly syncTasks = new Map<string, SyncTaskSlot>();
   private refCounter = 0;
 
   constructor(options: OpenRouterGatewayOptions) {
@@ -262,7 +272,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     this.httpReferer = options.httpReferer || DEFAULT_HTTP_REFERER;
     this.appTitle = options.appTitle || DEFAULT_APP_TITLE;
     this.maxRefImageBytes = options.maxRefImageBytes ?? MAX_REF_IMAGE_BYTES;
-    this.fetcher = options.fetcher ?? publicProviderFetch;
+    this.fetcher = options.fetcher ?? ((url, init) => publicProviderFetch(url, init, 60_000, MAX_SYNC_OUTPUT_BYTES));
     this.mediaStreamer = options.mediaStreamer ?? ((url, init) => streamMedia(url, init));
     this.cache = options.cache;
   }
@@ -283,18 +293,10 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     };
   }
 
-  private pruneRefs(): void {
-    const now = Date.now();
-    for (const [id, entry] of this.refs.entries()) {
-      if (now - entry.createdAt > REF_TTL_MS) {
-        this.refs.delete(id);
-      }
-    }
-    while (this.refs.size >= MAX_STORED_REFS) {
-      const oldest = this.refs.keys().next().value;
-      if (oldest === undefined) break;
-      this.refs.delete(oldest);
-    }
+  private getReference(ctx: GatewayCallContext, id: string): StoredRef | undefined {
+    const ref = this.refs.get(id);
+    if (!ref || ref.workspaceId !== ctx.workspaceId || ref.ownerToken !== ctx.retentionToken) return undefined;
+    return ref.ownerToken || Date.now() - ref.createdAt < REF_TTL_MS ? ref : undefined;
   }
 
   private recordJobTask(jobId: string, remoteTaskId: string): void {
@@ -309,19 +311,109 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     }
   }
 
-  private recordSyncTask(record: Omit<SyncTaskRecord, 'createdAt'>): void {
+  private pruneSyncTasks(): void {
     const now = Date.now();
-    for (const [id, entry] of this.syncTasks.entries()) {
-      if (now - entry.createdAt > SYNC_TASK_TTL_MS) {
-        this.syncTasks.delete(id);
+    for (const [id, slot] of this.syncTasks) {
+      if (slot.expiresAt !== undefined && slot.expiresAt <= now) this.syncTasks.delete(id);
+    }
+  }
+
+  private reserveSyncTask(key: string, modality: Modality, retentionToken?: string): SyncTaskSlot {
+    this.pruneSyncTasks();
+    const reservedBytes = [...this.syncTasks.values()].reduce((total, slot) => total + slot.bytes, 0);
+    if (this.syncTasks.size >= MAX_SYNC_TASKS || reservedBytes + MAX_SYNC_OUTPUT_BYTES > MAX_SYNC_TASK_BYTES) {
+      throw new GatewayError('openrouter_capacity', 'OpenRouter synchronous result capacity is full; no generation was submitted.', { status: 503 });
+    }
+    // Reserve the maximum before any await or paid POST; in-flight slots do not expire.
+    const slot: SyncTaskSlot = {
+      modality,
+      bytes: MAX_SYNC_OUTPUT_BYTES,
+      activeTokens: new Set(retentionToken ? [retentionToken] : []),
+    };
+    this.syncTasks.set(key, slot);
+    return slot;
+  }
+
+  private recordSyncTask(slot: SyncTaskSlot, result: SyncTaskRecord): void {
+    // Inline bytes are bounded by the response readers. Bound retained response metadata too.
+    const { outputs } = result;
+    let bytes = (result.errorCode?.length ?? 0) * 2 + (result.errorMessage?.length ?? 0) * 2;
+    for (const { inlineBytes, ...output } of outputs ?? []) {
+      bytes += (inlineBytes?.byteLength ?? 0) + JSON.stringify(output).length * 2;
+    }
+    if (bytes > MAX_SYNC_OUTPUT_BYTES) {
+      const errorCode = 'provider_error';
+      const errorMessage = 'OpenRouter synchronous output exceeded the retention limit';
+      result = {
+        status: 'failed',
+        errorCode,
+        errorMessage,
+      };
+      bytes = (errorCode.length + errorMessage.length) * 2;
+    }
+    slot.result = result;
+    slot.bytes = bytes;
+    if (slot.activeTokens.size === 0) {
+      slot.expiresAt = Date.now() + SYNC_TASK_TTL_MS;
+    }
+  }
+
+  private findSyncTaskSlot(
+    workspaceId: string,
+    target: { remoteTaskId?: string; jobId?: string },
+  ): { remoteTaskId: string; slot: SyncTaskSlot } | undefined {
+    if (target.remoteTaskId) {
+      const key = JSON.stringify([workspaceId, target.remoteTaskId]);
+      const slot = this.syncTasks.get(key);
+      if (slot) return { remoteTaskId: target.remoteTaskId, slot };
+    }
+    if (target.jobId) {
+      for (const prefix of ['or-img-', 'or-tts-']) {
+        const remoteTaskId = `${prefix}${target.jobId}`;
+        const slot = this.syncTasks.get(JSON.stringify([workspaceId, remoteTaskId]));
+        if (slot) return { remoteTaskId, slot };
       }
     }
-    while (this.syncTasks.size >= MAX_SYNC_TASKS) {
-      const oldest = this.syncTasks.keys().next().value;
-      if (oldest === undefined) break;
-      this.syncTasks.delete(oldest);
+    return undefined;
+  }
+
+  pinTaskResult(
+    ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>,
+    target: { jobId: string; remoteTaskId?: string },
+  ): string | undefined {
+    if (!ctx.retentionToken) return undefined;
+    this.pruneSyncTasks();
+    const found = this.findSyncTaskSlot(ctx.workspaceId, target);
+    if (!found) return undefined;
+    found.slot.expiresAt = undefined;
+    found.slot.activeTokens.add(ctx.retentionToken);
+    return found.remoteTaskId;
+  }
+
+  retainTaskResult(
+    ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>,
+    remoteTaskId: string,
+    target?: { jobId: string },
+  ): void {
+    const found = this.findSyncTaskSlot(ctx.workspaceId, {
+      ...(remoteTaskId ? { remoteTaskId } : {}),
+      ...(target?.jobId ? { jobId: target.jobId } : {}),
+    });
+    if (!found) return;
+    if (ctx.retentionToken && !found.slot.activeTokens.delete(ctx.retentionToken)) return;
+    if (found.slot.result && found.slot.activeTokens.size === 0) {
+      found.slot.expiresAt = Date.now() + SYNC_TASK_TTL_MS;
     }
-    this.syncTasks.set(record.remoteTaskId, { ...record, createdAt: now });
+  }
+
+  releaseTaskResult(ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>, remoteTaskId: string): void {
+    const key = JSON.stringify([ctx.workspaceId, remoteTaskId]);
+    const slot = this.syncTasks.get(key);
+    if (!slot?.result) return;
+    if (ctx.retentionToken) slot.activeTokens.delete(ctx.retentionToken);
+    // Another claim may still fail its save and require this result for retry_save,
+    // even if this claim committed completion or cancellation.
+    if (slot.activeTokens.size === 0) this.syncTasks.delete(key);
   }
 
   private async fetchJson<T>(
@@ -476,53 +568,87 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   }
 
   async uploadReference(
-    _ctx: GatewayCallContext,
+    ctx: GatewayCallContext,
     input: { bytes: Buffer; mimeType: string; idempotencyKey: string },
   ): Promise<{ remoteAssetId: string }> {
     if (input.bytes.byteLength > this.maxRefImageBytes) {
       throw new GatewayError('asset_too_large', undefined, { status: 413 });
     }
-    this.pruneRefs();
+    ctx.signal?.throwIfAborted();
+    let retainedBytes = 0;
+    const now = Date.now();
+    for (const [id, ref] of this.refs) {
+      if (!ref.inUse && !ref.ownerToken && now - ref.createdAt >= REF_TTL_MS) this.refs.delete(id);
+      else retainedBytes += ref.dataUri.length * 2;
+    }
+    const prefix = `data:${input.mimeType};base64,`;
+    const bytes = (prefix.length + 4 * Math.ceil(input.bytes.byteLength / 3)) * 2;
+    if (this.refs.size >= MAX_STORED_REFS || retainedBytes + bytes > MAX_STORED_REF_BYTES) {
+      throw new GatewayError('openrouter_capacity', 'OpenRouter reference capacity is full; no generation was submitted.', { status: 503 });
+    }
     const id = `or-ref-${++this.refCounter}`;
     this.refs.set(id, {
-      dataUri: `data:${input.mimeType};base64,${input.bytes.toString('base64')}`,
-      mimeType: input.mimeType,
-      createdAt: Date.now(),
+      dataUri: prefix + input.bytes.toString('base64'),
+      workspaceId: ctx.workspaceId,
+      ownerToken: ctx.retentionToken,
+      createdAt: now,
     });
     return { remoteAssetId: id };
   }
 
+  releaseReferences(ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>, remoteAssetIds: readonly string[]): void {
+    for (const id of remoteAssetIds) {
+      const ref = this.refs.get(id);
+      if (ref && !ref.inUse && ref.workspaceId === ctx.workspaceId && ref.ownerToken === ctx.retentionToken) {
+        this.refs.delete(id);
+      }
+    }
+  }
+
   async submitTask(ctx: GatewayCallContext, input: GatewaySubmitInput): Promise<{ remoteTaskId: string }> {
+    const refs = new Map<string, StoredRef>();
+    try {
+      for (const { remoteAssetId } of input.inputs) {
+        const ref = this.getReference(ctx, remoteAssetId);
+        if (ref && !ref.inUse) {
+          ref.inUse = true;
+          refs.set(remoteAssetId, ref);
+        }
+      }
+      return await this.submitWithReferences(ctx, input, refs);
+    } finally {
+      for (const id of refs.keys()) this.refs.delete(id);
+    }
+  }
+
+  private async submitWithReferences(
+    ctx: GatewayCallContext,
+    input: GatewaySubmitInput,
+    references: ReadonlyMap<string, StoredRef>,
+  ): Promise<{ remoteTaskId: string }> {
+    ctx.signal?.throwIfAborted();
     if (!VALID_MODEL_ID_REGEX.test(input.modelId)) {
       throw new GatewayError('invalid_request', `Invalid OpenRouter model ID: ${input.modelId}`, {
         status: 400,
       });
     }
 
-    const existing = this.jobToTask.get(input.jobId);
-    if (existing) {
-      for (const item of input.inputs) this.refs.delete(item.remoteAssetId);
-      return { remoteTaskId: existing };
-    }
+    const jobKey = JSON.stringify([ctx.workspaceId, input.jobId]);
+    const syncId = input.modality === 'image' ? `or-img-${input.jobId}` :
+      input.modality === 'audio' ? `or-tts-${input.jobId}` : undefined;
+    const existing = this.jobToTask.get(jobKey) ??
+      (syncId && this.syncTasks.has(JSON.stringify([ctx.workspaceId, syncId])) ? syncId : undefined);
+    if (existing) return { remoteTaskId: existing };
 
     if (input.modality === 'image') {
       const remoteTaskId = `or-img-${input.jobId}`;
-      this.recordJobTask(input.jobId, remoteTaskId);
-
-      const refs: StoredRef[] = [];
-      try {
-        for (const item of input.inputs) {
-          const ref = this.refs.get(item.remoteAssetId);
-          if (!ref) {
-            throw new GatewayError('invalid_request', 'Uploaded reference image is missing or expired.', {
-              status: 400,
-            });
-          }
-          refs.push(ref);
+      const refs = input.inputs.map(({ remoteAssetId }) => {
+        const ref = references.get(remoteAssetId);
+        if (!ref) {
+          throw new GatewayError('invalid_request', 'Uploaded reference image is missing or expired.', { status: 400 });
         }
-      } finally {
-        for (const item of input.inputs) this.refs.delete(item.remoteAssetId);
-      }
+        return ref;
+      });
 
       const body: Record<string, unknown> = {
         model: input.modelId,
@@ -554,6 +680,8 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         }));
       }
 
+      const slot = this.reserveSyncTask(JSON.stringify([ctx.workspaceId, remoteTaskId]), 'image', ctx.retentionToken);
+      this.recordJobTask(jobKey, remoteTaskId);
       try {
         const res = await this.fetchJson<{ data?: Array<{ b64_json?: string; url?: string; media_type?: string }> }>(
           `${this.apiUrl}/images`,
@@ -568,33 +696,25 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         const first = res.data?.[0];
         if (first?.b64_json) {
           const buf = Buffer.from(first.b64_json, 'base64');
-          if (buf.byteLength > MAX_MEDIA_BYTES) {
-            this.recordSyncTask({
-              remoteTaskId,
-              modality: 'image',
+          if (buf.byteLength > MAX_SYNC_OUTPUT_BYTES) {
+            this.recordSyncTask(slot, {
               status: 'failed',
               errorCode: 'provider_error',
               errorMessage: 'OpenRouter returned an image exceeding size limits',
             });
           } else {
-            this.recordSyncTask({
-              remoteTaskId,
-              modality: 'image',
+            this.recordSyncTask(slot, {
               status: 'succeeded',
               outputs: [{ inlineBytes: buf, mimeType: first.media_type ?? 'image/png' }],
             });
           }
         } else if (first?.url) {
-          this.recordSyncTask({
-            remoteTaskId,
-            modality: 'image',
+          this.recordSyncTask(slot, {
             status: 'succeeded',
             outputs: [{ downloadUrl: first.url, mimeType: first.media_type ?? 'image/png' }],
           });
         } else {
-          this.recordSyncTask({
-            remoteTaskId,
-            modality: 'image',
+          this.recordSyncTask(slot, {
             status: 'failed',
             errorCode: 'provider_error',
             errorMessage: 'OpenRouter returned no image output',
@@ -602,9 +722,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         }
       } catch (err) {
         const code = err instanceof GatewayError ? err.code : 'request_state_unknown';
-        this.recordSyncTask({
-          remoteTaskId,
-          modality: 'image',
+        this.recordSyncTask(slot, {
           status: 'failed',
           errorCode: code,
           errorMessage: err instanceof Error ? err.message : 'OpenRouter image request failed',
@@ -629,7 +747,8 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       }
 
       const remoteTaskId = `or-tts-${input.jobId}`;
-      this.recordJobTask(input.jobId, remoteTaskId);
+      const slot = this.reserveSyncTask(JSON.stringify([ctx.workspaceId, remoteTaskId]), 'audio', ctx.retentionToken);
+      this.recordJobTask(jobKey, remoteTaskId);
 
       try {
         const response = await this.fetcher(`${this.apiUrl}/audio/speech`, {
@@ -647,18 +766,14 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         if (!response.ok) {
           const text = await readCappedText(response, MAX_JSON_BYTES);
           const mapped = mapErrorCode(response.status, text);
-          this.recordSyncTask({
-            remoteTaskId,
-            modality: 'audio',
+          this.recordSyncTask(slot, {
             status: 'failed',
             errorCode: mapped.code,
             errorMessage: normalizeGatewayErrorMessage(mapped.code, response.status),
           });
         } else {
-          const bytes = await readCappedBuffer(response, MAX_MEDIA_BYTES);
-          this.recordSyncTask({
-            remoteTaskId,
-            modality: 'audio',
+          const bytes = await readCappedBuffer(response, MAX_SYNC_OUTPUT_BYTES);
+          this.recordSyncTask(slot, {
             status: 'succeeded',
             outputs: [
               {
@@ -671,9 +786,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         }
       } catch (err) {
         const code = err instanceof GatewayError ? err.code : 'request_state_unknown';
-        this.recordSyncTask({
-          remoteTaskId,
-          modality: 'audio',
+        this.recordSyncTask(slot, {
           status: 'failed',
           errorCode: code,
           errorMessage: 'OpenRouter speech request failed; inspect the original request before retrying',
@@ -716,43 +829,39 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     const frameImages: Array<{ type: 'image_url'; image_url: { url: string }; frame_type: string }> = [];
     const inputReferences: Array<{ type: 'image_url'; image_url: { url: string } }> = [];
 
-    try {
-      for (const item of input.inputs) {
-        const ref = this.refs.get(item.remoteAssetId);
-        if (!ref) {
-          throw new GatewayError('invalid_request', 'Uploaded video reference image is missing or expired.', {
-            status: 400,
-          });
-        }
-        if (item.role === undefined || item.role === 'first_frame' || item.role === 'last_frame') {
-          const frameType = item.role ?? 'first_frame';
-          if (declaredFrameRoles && !declaredFrameRoles.includes(frameType)) {
-            throw new GatewayError(
-              'invalid_request',
-              `Model ${input.modelId} does not support frame role '${frameType}'.`,
-              { status: 400 },
-            );
-          }
-          frameImages.push({
-            type: 'image_url',
-            image_url: { url: ref.dataUri },
-            frame_type: frameType,
-          });
-        } else if (item.role === 'reference') {
-          inputReferences.push({
-            type: 'image_url',
-            image_url: { url: ref.dataUri },
-          });
-        } else {
+    for (const item of input.inputs) {
+      const ref = references.get(item.remoteAssetId);
+      if (!ref) {
+        throw new GatewayError('invalid_request', 'Uploaded video reference image is missing or expired.', {
+          status: 400,
+        });
+      }
+      if (item.role === undefined || item.role === 'first_frame' || item.role === 'last_frame') {
+        const frameType = item.role ?? 'first_frame';
+        if (declaredFrameRoles && !declaredFrameRoles.includes(frameType)) {
           throw new GatewayError(
             'invalid_request',
-            `Unsupported video reference role '${String(item.role)}'.`,
+            `Model ${input.modelId} does not support frame role '${frameType}'.`,
             { status: 400 },
           );
         }
+        frameImages.push({
+          type: 'image_url',
+          image_url: { url: ref.dataUri },
+          frame_type: frameType,
+        });
+      } else if (item.role === 'reference') {
+        inputReferences.push({
+          type: 'image_url',
+          image_url: { url: ref.dataUri },
+        });
+      } else {
+        throw new GatewayError(
+          'invalid_request',
+          `Unsupported video reference role '${String(item.role)}'.`,
+          { status: 400 },
+        );
       }
-    } finally {
-      for (const item of input.inputs) this.refs.delete(item.remoteAssetId);
     }
 
     if (frameImages.length > 0) {
@@ -777,7 +886,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         outcomeUnknown: true,
       });
     }
-    this.recordJobTask(input.jobId, created.id);
+    this.recordJobTask(jobKey, created.id);
     return { remoteTaskId: created.id };
   }
 
@@ -786,8 +895,9 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     input: { modality: Modality; remoteTaskId: string },
   ): Promise<GatewayTaskPollResult> {
     if (input.modality === 'image' || input.modality === 'audio') {
-      const record = this.syncTasks.get(input.remoteTaskId);
-      if (!record) {
+      this.pruneSyncTasks();
+      const slot = this.syncTasks.get(JSON.stringify([ctx.workspaceId, input.remoteTaskId]));
+      if (!slot || slot.modality !== input.modality) {
         return {
           remoteTaskId: input.remoteTaskId,
           status: 'failed',
@@ -797,8 +907,13 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
           }),
         };
       }
-      // Consume and release buffered outputs once returned to the worker.
-      this.syncTasks.delete(input.remoteTaskId);
+      const record = slot.result;
+      if (!record) return { remoteTaskId: input.remoteTaskId, status: 'running' };
+      // Only a claim that can later release its pin may suspend idle expiry.
+      if (ctx.retentionToken) {
+        slot.expiresAt = undefined;
+        slot.activeTokens.add(ctx.retentionToken);
+      }
       if (record.status === 'succeeded') {
         return {
           remoteTaskId: input.remoteTaskId,

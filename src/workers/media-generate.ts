@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { MAX_MEDIA_BYTES, mediaType } from '../../gateway/network.ts';
 import type { AssetReference } from '../../shared/asset-library.ts';
 import type { Model } from '../../shared/gateway.ts';
@@ -36,6 +36,8 @@ import {
 
 export interface GatewayCallContext {
   readonly workspaceId: string;
+  /** Worker claim identity used to pin local results during a save attempt. */
+  readonly retentionToken?: string;
   readonly externalWorkspaceId?: string;
   readonly externalUserId?: string;
   readonly appUserId?: string;
@@ -93,11 +95,26 @@ export interface PlatformModelGateway {
     ctx: GatewayCallContext,
     input: { bytes: Buffer; mimeType: string; idempotencyKey: string },
   ): Promise<{ remoteAssetId: string }>;
+  /** Discard locally staged references owned by a finished worker attempt. */
+  releaseReferences?(ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>, remoteAssetIds: readonly string[]): void;
   submitTask(ctx: GatewayCallContext, input: GatewaySubmitInput): Promise<{ remoteTaskId: string }>;
   pollTask(
     ctx: GatewayCallContext,
     input: { modality: AssetModality; remoteTaskId: string },
   ): Promise<GatewayTaskPollResult>;
+  /** Pin an existing worker-local result for this job before a DB claim or poll. */
+  pinTaskResult?(
+    ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>,
+    target: { jobId: string; remoteTaskId?: string },
+  ): string | undefined;
+  /** Keep an uncommitted worker-local result temporarily available for save retries. */
+  retainTaskResult?(
+    ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>,
+    remoteTaskId: string,
+    target?: { jobId: string },
+  ): void;
+  /** Release a worker-local result after completion or cancellation is committed. */
+  releaseTaskResult?(ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>, remoteTaskId: string): void;
   downloadOutput(
     ctx: GatewayCallContext,
     output: GatewayTaskOutput,
@@ -330,11 +347,24 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
   let claimedJob: typeof jobs.$inferSelect | null = null;
   let terminalHandled = false;
   let savePending = retrySave;
+  const payloadRemoteId =
+    name === 'resume_generation'
+      ? (payload as MediaGeneratePayloadMap['resume_generation']).remoteId
+      : undefined;
+  let pinnedTaskResult: string | undefined;
+  let remoteId: string | null = null;
+  const uploadedInputs: GatewayUploadedInput[] = [];
   const startedMs = Date.now();
   let parsedModality: AssetModality | null = null;
   let parsedModelId: string | undefined;
   let actorUserId: string | undefined;
   let terminalResultTracked = false;
+
+  const releaseTaskResult = () => {
+    if (remoteId && (parsedModality === 'image' || parsedModality === 'audio')) {
+      deps.gateway.releaseTaskResult?.({ workspaceId, retentionToken: claimToken }, remoteId);
+    }
+  };
 
   const emitMediaResult = (
     jobState: 'completed' | 'failed' | 'cancelled',
@@ -378,6 +408,13 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
   };
 
   try {
+    if (retrySave || name === 'resume_generation') {
+      pinnedTaskResult = deps.gateway.pinTaskResult?.(
+        { workspaceId, retentionToken: claimToken },
+        { jobId, ...(payloadRemoteId ? { remoteTaskId: payloadRemoteId } : {}) },
+      );
+    }
+
     // 1. Atomic claim with fencing token (ensures single worker ownership).
     const now = new Date();
     const claimedRows = await deps.db
@@ -419,6 +456,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
     actorUserId = spec.appUserId ?? spec.externalUserId;
     const callCtx: GatewayCallContext = {
       workspaceId,
+      retentionToken: claimToken,
       externalWorkspaceId: spec.externalWorkspaceId,
       externalUserId: spec.externalUserId,
       appUserId: spec.appUserId,
@@ -430,7 +468,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
     };
 
     // 2. Submit once. Save retries read the original result through the persisted remote ID.
-    let remoteId: string | null =
+    remoteId =
       claimedJob.remoteId ??
       (name === 'resume_generation'
         ? (payload as MediaGeneratePayloadMap['resume_generation']).remoteId
@@ -442,7 +480,6 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
 
     if (!remoteId) {
       await publishProgress('running', 'uploading', 10);
-      const uploadedInputs: GatewayUploadedInput[] = [];
       for (const [index, ref] of spec.references.entries()) {
         abortController.signal.throwIfAborted();
         const refKey = workspaceBlobKey(workspaceId, ref.sha256);
@@ -635,6 +672,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
             )
             .returning();
           if (updatedCancelled.length > 0) {
+            releaseTaskResult();
             await publishProgress('cancelled', 'cancelled', 0);
             emitMediaResult('cancelled', 0);
             terminalHandled = true;
@@ -672,6 +710,8 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
     if (outputs.length === 0) {
       throw new CloudError('STORAGE_ERROR', 'Upstream generation completed without media outputs', { status: 502 });
     }
+    // A retained synchronous result can retry local saving even if preparation fails before CAS.
+    if (deps.gateway.mode === 'openrouter' && spec.modality !== 'video') savePending = true;
     // 4. Download outputs into ephemeral /tmp, probe, normalize SDR PNG, generate thumbnails, upload to CAS BEFORE PG tx.
     await mkdir(workDir, { recursive: true, mode: 0o700 });
     await publishProgress('running', 'downloading', 85);
@@ -898,6 +938,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
       }
     }
 
+    releaseTaskResult();
     if (committedResult.cancelled) {
       await publishProgress('cancelled', 'cancelled', 0);
       emitMediaResult('cancelled', 0);
@@ -918,7 +959,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
       const now = new Date();
       if (isCancelled) {
         try {
-          await deps.db
+          const updatedCancelled = await deps.db
             .update(jobs)
             .set(
               asUpdate(jobs, {
@@ -930,7 +971,14 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
                 updatedAt: now,
               }),
             )
-            .where(and(eq(jobs.id, jobId), eq(jobs.workspaceId, workspaceId), eq(jobs.claimToken, claimToken)));
+            .where(and(
+              eq(jobs.id, jobId),
+              eq(jobs.workspaceId, workspaceId),
+              eq(jobs.claimToken, claimToken),
+              inArray(jobs.state, ['running', 'cancelling']),
+            ))
+            .returning({ id: jobs.id });
+          if (updatedCancelled.length) releaseTaskResult();
         } catch {
           // Best-effort terminal persistence during cancellation.
         }
@@ -955,6 +1003,8 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
                 stage: 'failed',
                 failureStage: savePending ? 'saving' : 'generate',
                 savePending,
+                // This adapter error is raised before a paid POST, so there is no task to resume.
+                ...(errorCode === 'openrouter_capacity' ? { remoteId: null } : {}),
                 errorCode,
                 errorMessage,
                 terminalAt: now,
@@ -1001,6 +1051,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
           // Best-effort terminal persistence during failure handling.
         }
         if (finalizedState === 'cancelled') {
+          releaseTaskResult();
           await publishProgress('cancelled', 'cancelled', 0);
           emitMediaResult('cancelled', 0);
           return { jobId, state: 'cancelled' };
@@ -1017,6 +1068,21 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
     }
     throw error;
   } finally {
+    if (uploadedInputs.length) {
+      deps.gateway.releaseReferences?.(
+        { workspaceId, retentionToken: claimToken },
+        uploadedInputs.map((input) => input.remoteAssetId),
+      );
+    }
+    if (pinnedTaskResult) {
+      deps.gateway.retainTaskResult?.({ workspaceId, retentionToken: claimToken }, pinnedTaskResult);
+    }
+    if (remoteId && remoteId !== pinnedTaskResult && (parsedModality === 'image' || parsedModality === 'audio')) {
+      deps.gateway.retainTaskResult?.({ workspaceId, retentionToken: claimToken }, remoteId);
+    } else if (!remoteId && !pinnedTaskResult && (parsedModality === 'image' || parsedModality === 'audio')) {
+      // Submission may have reserved a result before throwing or returning a remote ID.
+      deps.gateway.retainTaskResult?.({ workspaceId, retentionToken: claimToken }, '', { jobId });
+    }
     if (unsubscribeCancel) {
       await unsubscribeCancel().catch(() => {});
     }

@@ -8,6 +8,8 @@ import { OpenRouterModelGateway, type OpenRouterGatewayOptions } from './openrou
 
 export interface GatewayCallContext {
   readonly workspaceId: string;
+  /** Worker claim identity used to pin local results during a save attempt. */
+  readonly retentionToken?: string;
   readonly externalWorkspaceId?: string | null;
   readonly externalUserId?: string | null;
   readonly appUserId?: string | null;
@@ -120,11 +122,26 @@ export interface PlatformModelGateway {
     ctx: GatewayCallContext,
     input: { bytes: Buffer; mimeType: string; idempotencyKey: string },
   ): Promise<{ remoteAssetId: string }>;
+  /** Discard locally staged references owned by a finished worker attempt. */
+  releaseReferences?(ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>, remoteAssetIds: readonly string[]): void;
   submitTask(ctx: GatewayCallContext, input: GatewaySubmitInput): Promise<{ remoteTaskId: string }>;
   pollTask(
     ctx: GatewayCallContext,
     input: { modality: Modality; remoteTaskId: string },
   ): Promise<GatewayTaskPollResult>;
+  /** Pin an existing worker-local result for this job before a DB claim or poll. */
+  pinTaskResult?(
+    ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>,
+    target: { jobId: string; remoteTaskId?: string },
+  ): string | undefined;
+  /** Keep an uncommitted worker-local result temporarily available for save retries. */
+  retainTaskResult?(
+    ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>,
+    remoteTaskId: string,
+    target?: { jobId: string },
+  ): void;
+  /** Release a worker-local result after completion or cancellation is committed. */
+  releaseTaskResult?(ctx: Pick<GatewayCallContext, 'workspaceId' | 'retentionToken'>, remoteTaskId: string): void;
   downloadOutput(
     ctx: GatewayCallContext,
     output: GatewayTaskOutput,

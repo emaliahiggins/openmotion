@@ -4,6 +4,7 @@ import {
   buildGatewayStatus,
   createPlatformModelGateway,
   type GatewayCallContext,
+  type GatewaySubmitInput,
 } from '../../src/services/model-gateway.ts';
 import { OpenRouterModelGateway } from '../../src/services/openrouter-adapter.ts';
 import { generationOptions, modelDefaults } from '../../shared/generation-options.ts';
@@ -220,10 +221,14 @@ test('image generation sends resolution field, reference data URIs, releases ref
   assert.equal(poll.status, 'succeeded');
   assert.equal(poll.outputs?.[0]?.inlineBytes?.toString(), 'png-bytes');
 
-  // Synchronous payload is evicted once consumed by pollTask
-  const afterConsume = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: first.remoteTaskId });
-  assert.equal(afterConsume.status, 'failed');
-  assert.equal(afterConsume.error?.code, 'request_state_unknown');
+  const otherWorkspace = { ...ctx, workspaceId: 'ws-2' };
+  const task = { modality: 'image', remoteTaskId: first.remoteTaskId } as const;
+  assert.equal((await gw.pollTask(otherWorkspace, task)).error?.code, 'request_state_unknown');
+  gw.releaseTaskResult(otherWorkspace, first.remoteTaskId);
+  assert.deepEqual(await gw.pollTask(ctx, task), poll);
+  gw.releaseTaskResult(ctx, first.remoteTaskId);
+  assert.equal((await gw.pollTask(ctx, task)).error?.code, 'request_state_unknown');
+  assert.equal(postCount, 1);
 
   // Consumed reference cannot be reused in another task
   await assert.rejects(
@@ -414,4 +419,260 @@ test('uncertain post-submit errors and missing sync tasks report request_state_u
   const restartedPoll = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: 'or-img-from-before-restart' });
   assert.equal(restartedPoll.status, 'failed');
   assert.equal(restartedPoll.error?.code, 'request_state_unknown');
+});
+
+function imageRequest(jobId: string): GatewaySubmitInput {
+  return {
+    jobId,
+    modality: 'image',
+    mode: 'text-to-image',
+    modelId: 'google/gemini-3.1-flash-lite-image',
+    prompt: jobId,
+    parameters: {},
+    inputs: [],
+  };
+}
+
+function imageResponse(bytes: string): Response {
+  return Response.json({ data: [{ b64_json: Buffer.from(bytes).toString('base64') }] });
+}
+
+test('reserves synchronous byte capacity before concurrent paid POSTs and never displaces their results', async () => {
+  const responses: Array<() => void> = [];
+  const gw = new OpenRouterModelGateway({
+    apiUrl: 'https://openrouter.ai/api/v1',
+    apiKey: 'sk-or-test',
+    fetcher: async (_url, init) => new Promise<Response>((resolve) => {
+      const { prompt } = JSON.parse(String(init?.body));
+      responses.push(() => resolve(imageResponse(prompt)));
+    }),
+  });
+  // 8 maximum-size reservations fill the byte budget, well below the result count limit.
+  const pending = Array.from({ length: 8 }, (_, i) => gw.submitTask(ctx, imageRequest(`active-${i}`)));
+  const overflow = imageRequest('overflow');
+  await assert.rejects(gw.submitTask(ctx, overflow), { code: 'openrouter_capacity' });
+  assert.equal(responses.length, 8, 'capacity failure must not issue a POST');
+  const firstId = 'or-img-active-0';
+  assert.equal((await gw.pollTask(ctx, { modality: 'image', remoteTaskId: firstId })).status, 'running');
+  for (const finish of responses) finish();
+  const tasks = await Promise.all(pending);
+  for (const [i, task] of tasks.entries()) {
+    const result = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: task.remoteTaskId });
+    assert.equal(result.outputs?.[0]?.inlineBytes?.toString(), `active-${i}`);
+  }
+  const admitted = gw.submitTask(ctx, overflow);
+  assert.equal(responses.length, 9, 'settlement returns unused reserved bytes');
+  responses[8]();
+  await admitted;
+});
+
+test('result and reference count pressure reject admission without evicting valid records', async () => {
+  let postCount = 0;
+  let sentBody: Record<string, unknown> = {};
+  const gw = new OpenRouterModelGateway({
+    apiUrl: 'https://openrouter.ai/api/v1',
+    apiKey: 'sk-or-test',
+    fetcher: async (_url, init) => {
+      postCount += 1;
+      sentBody = JSON.parse(String(init?.body));
+      return imageResponse(String(sentBody.prompt));
+    },
+  });
+  const upload = (index: number) => gw.uploadReference(ctx, {
+    bytes: Buffer.from(`ref-${index}`), mimeType: 'image/png', idempotencyKey: `ref-${index}`,
+  });
+  const refs = await Promise.all(Array.from({ length: 64 }, (_, i) => upload(i)));
+  await assert.rejects(upload(64), { code: 'openrouter_capacity' });
+  assert.equal(postCount, 0);
+  const first = await gw.submitTask(ctx, { ...imageRequest('first'), inputs: [refs[0]] });
+  assert.deepEqual(sentBody.input_references, [{
+    type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from('ref-0').toString('base64')}` },
+  }]);
+  for (let i = 1; i < 32; i += 1) await gw.submitTask(ctx, imageRequest(`result-${i}`));
+  await assert.rejects(gw.submitTask(ctx, imageRequest('full')), { code: 'openrouter_capacity' });
+  assert.equal(postCount, 32);
+  const poll = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: first.remoteTaskId });
+  assert.equal(poll.outputs?.[0]?.inlineBytes?.toString(), 'first');
+  gw.releaseTaskResult(ctx, first.remoteTaskId);
+  await gw.submitTask(ctx, { ...imageRequest('full'), inputs: [refs[1]] });
+  assert.equal(postCount, 33);
+});
+
+test('active save claims and in-flight references survive TTL and capacity pressure', async () => {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    let finish!: () => void;
+    let posts = 0;
+    const gw = new OpenRouterModelGateway({
+      apiUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or-test',
+      fetcher: async () => new Promise<Response>((resolve) => {
+        posts += 1;
+        finish = () => resolve(imageResponse('original'));
+      }),
+    });
+    const ref = await gw.uploadReference(ctx, { bytes: Buffer.from('in-flight'), mimeType: 'image/png', idempotencyKey: 'one' });
+    const pending = gw.submitTask(ctx, { ...imageRequest('active'), inputs: [ref] });
+    now += 16 * 60_000;
+    // The submitted reference remains in-flight even beyond its TTL.
+    for (let i = 0; i < 63; i += 1) {
+      await gw.uploadReference(ctx, { bytes: Buffer.from('x'), mimeType: 'image/png', idempotencyKey: `other-${i}` });
+    }
+    await assert.rejects(gw.uploadReference(ctx, { bytes: Buffer.from('x'), mimeType: 'image/png', idempotencyKey: 'full' }), { code: 'openrouter_capacity' });
+    finish();
+    const task = await pending;
+    const pollInput = { modality: 'image', remoteTaskId: task.remoteTaskId } as const;
+    const claim1 = { ...ctx, retentionToken: 'claim-1' };
+    const claim2 = { ...ctx, retentionToken: 'claim-2' };
+    await gw.pollTask(claim1, pollInput);
+    await gw.pollTask(claim2, pollInput);
+    gw.retainTaskResult(claim1, task.remoteTaskId);
+    now += 11 * 60_000;
+    assert.equal((await gw.pollTask(claim2, pollInput)).outputs?.[0]?.inlineBytes?.toString(), 'original');
+    gw.retainTaskResult(claim2, task.remoteTaskId);
+    now += 11 * 60_000;
+    assert.equal((await gw.pollTask(ctx, pollInput)).error?.code, 'request_state_unknown');
+    assert.equal(posts, 1);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('worker-owned staged references stay pinned before submit and only their owner can release them', async () => {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    let posts = 0;
+    let sentBody: Record<string, unknown> = {};
+    const gw = new OpenRouterModelGateway({
+      apiUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or-test',
+      fetcher: async (_url, init) => {
+        posts += 1;
+        sentBody = JSON.parse(String(init?.body));
+        return imageResponse('image');
+      },
+    });
+    const owner = { ...ctx, retentionToken: 'upload-owner' };
+    const other = { ...ctx, retentionToken: 'other-claim' };
+    const upload = (context: GatewayCallContext, name: string) => gw.uploadReference(context, {
+      bytes: Buffer.from(name), mimeType: 'image/png', idempotencyKey: name,
+    });
+    const first = await upload(owner, 'first');
+    now += 16 * 60_000;
+    // An unrelated upload runs pruning while the owner is still staging later inputs.
+    const otherRef = await upload(other, 'other');
+    const second = await upload(owner, 'second');
+    gw.releaseReferences(other, [first.remoteAssetId]);
+    gw.releaseReferences({ ...owner, workspaceId: 'other-workspace' }, [first.remoteAssetId]);
+    await assert.rejects(gw.submitTask(other, { ...imageRequest('other-job'), inputs: [first] }), /missing or expired/);
+    assert.equal(posts, 0);
+    await gw.submitTask(owner, { ...imageRequest('owned-job'), inputs: [first, second] });
+    assert.deepEqual(sentBody.input_references, ['first', 'second'].map((value) => ({
+      type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from(value).toString('base64')}` },
+    })));
+    assert.equal(posts, 1);
+    gw.releaseReferences(owner, [otherRef.remoteAssetId]);
+    await gw.submitTask(other, { ...imageRequest('other-job'), inputs: [otherRef] });
+    assert.equal(posts, 2);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('confirmed save defers result release until every overlapping claim stops using it', async () => {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    let posts = 0;
+    const gw = new OpenRouterModelGateway({
+      apiUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or-test',
+      fetcher: async () => { posts += 1; return imageResponse('paid'); },
+    });
+    const task = await gw.submitTask(ctx, imageRequest('overlapping'));
+    const input = { modality: 'image', remoteTaskId: task.remoteTaskId } as const;
+    const claimA = { ...ctx, retentionToken: 'claim-A' };
+    const claimB = { ...ctx, retentionToken: 'claim-B' };
+    await gw.pollTask(claimA, input);
+    await gw.pollTask(claimB, input);
+    gw.releaseTaskResult(claimA, task.remoteTaskId);
+    gw.retainTaskResult(claimA, task.remoteTaskId); // A's finally must not release B's pin.
+    now += 11 * 60_000;
+    assert.equal((await gw.pollTask(claimB, input)).outputs?.[0]?.inlineBytes?.toString(), 'paid');
+    // B's local save fails after A committed cancellation. Its retry must still see the paid result.
+    gw.retainTaskResult(claimB, task.remoteTaskId);
+    const retry = { ...ctx, retentionToken: 'retry' };
+    assert.equal((await gw.pollTask(retry, input)).outputs?.[0]?.inlineBytes?.toString(), 'paid');
+    gw.releaseTaskResult(retry, task.remoteTaskId);
+    assert.equal((await gw.pollTask(ctx, input)).error?.code, 'request_state_unknown');
+    assert.equal(posts, 1);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+
+test('tokenless polling does not extend an idle retained result lifetime', async () => {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    const gw = new OpenRouterModelGateway({
+      apiUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or-test',
+      fetcher: async () => imageResponse('paid'),
+    });
+    const task = await gw.submitTask(ctx, imageRequest('tokenless'));
+    const input = { modality: 'image', remoteTaskId: task.remoteTaskId } as const;
+    const claim = { ...ctx, retentionToken: 'claim' };
+    await gw.pollTask(claim, input);
+    gw.retainTaskResult(claim, task.remoteTaskId);
+    now += 9 * 60_000;
+    assert.equal((await gw.pollTask(ctx, input)).outputs?.[0]?.inlineBytes?.toString(), 'paid');
+    now += 2 * 60_000;
+    assert.equal((await gw.pollTask(ctx, input)).error?.code, 'request_state_unknown');
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+
+test('unpolled sync results expire after TTL and pre-poll pins survive release until unpinned', async () => {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    const gw = new OpenRouterModelGateway({
+      apiUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or-test',
+      fetcher: async () => imageResponse('paid'),
+    });
+
+    const unpolled = await gw.submitTask(ctx, imageRequest('unpolled'));
+    now += 11 * 60_000;
+    assert.equal(
+      (await gw.pollTask(ctx, { modality: 'image', remoteTaskId: unpolled.remoteTaskId })).error?.code,
+      'request_state_unknown',
+    );
+
+    const task = await gw.submitTask(ctx, imageRequest('pinned-before-poll'));
+    const input = { modality: 'image', remoteTaskId: task.remoteTaskId } as const;
+    const claimA = { ...ctx, retentionToken: 'claim-A' };
+    const claimB = { ...ctx, retentionToken: 'claim-B' };
+    await gw.pollTask(claimA, input);
+    gw.pinTaskResult(claimB, { jobId: 'pinned-before-poll' });
+    gw.releaseTaskResult(claimA, task.remoteTaskId);
+    now += 11 * 60_000;
+    assert.equal((await gw.pollTask(claimB, input)).outputs?.[0]?.inlineBytes?.toString(), 'paid');
+    gw.retainTaskResult(claimB, '', { jobId: 'pinned-before-poll' });
+    now += 11 * 60_000;
+    assert.equal((await gw.pollTask(ctx, input)).error?.code, 'request_state_unknown');
+  } finally {
+    Date.now = realNow;
+  }
 });
