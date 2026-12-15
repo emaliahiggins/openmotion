@@ -283,6 +283,7 @@ export function createPlatformModelGateway(
         | 'OPENROUTER_API_URL'
         | 'OPENROUTER_HTTP_REFERER'
         | 'OPENROUTER_APP_TITLE'
+        | 'MEDIA_CONCURRENCY'
       >
     >,
   options: CreateGatewayOptions = {},
@@ -304,6 +305,7 @@ export function createPlatformModelGateway(
       apiKey,
       httpReferer: config.OPENROUTER_HTTP_REFERER,
       appTitle: config.OPENROUTER_APP_TITLE,
+      workerConcurrency: config.MEDIA_CONCURRENCY,
       ...options.openrouter,
     });
   }

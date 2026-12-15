@@ -1485,7 +1485,7 @@ describe('worker-media: media-generate (remote_id persisted BEFORE polling + res
           bytes: Buffer.from(`foreign-${index}`), mimeType: 'image/png', idempotencyKey: `foreign-${index}`,
         });
         if (scenario === 'capacity') {
-          for (let i = 0; i < 63; i += 1) await upload(i);
+          for (let i = 0; i < 79; i += 1) await upload(i);
         }
         let cancel: (() => void) | undefined;
         let reads = 0;
@@ -1522,7 +1522,7 @@ describe('worker-media: media-generate (remote_id persisted BEFORE polling + res
         assert.equal(reads, 2);
         assert.ok(updates.some((update) => update.state === (scenario === 'capacity' ? 'failed' : 'cancelled')));
         // Previously staged worker-owned references no longer consume slots; foreign ones remain intact.
-        const freeSlots = scenario === 'capacity' ? 1 : 64;
+        const freeSlots = scenario === 'capacity' ? 1 : 80;
         for (let i = 0; i < freeSlots; i += 1) await upload(100 + i);
         await assert.rejects(upload(999), { code: 'openrouter_capacity' });
       }

@@ -34,13 +34,16 @@ const SYNC_GENERATE_TIMEOUT_MS = 120_000;
 const VIDEO_OP_TIMEOUT_MS = 30_000;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
-const MAX_STORED_REFS = 64;
-const MAX_STORED_REF_BYTES = 128 * 1024 * 1024;
+const DEFAULT_WORKER_CONCURRENCY = 20;
+const DEFAULT_MAX_REFS_PER_JOB = 4;
 const REF_TTL_MS = 15 * 60_000;
-const MAX_SYNC_TASKS = 32;
 const MAX_SYNC_OUTPUT_BYTES = MAX_JSON_BYTES;
-const MAX_SYNC_TASK_BYTES = 128 * 1024 * 1024;
 const SYNC_TASK_TTL_MS = 10 * 60_000;
+const MIN_STORED_REFS = 64;
+const MIN_STORED_REF_BYTES = 128 * 1024 * 1024;
+const MIN_SYNC_TASKS = 32;
+const MIN_SYNC_TASK_BYTES = 128 * 1024 * 1024;
+const DEFAULT_REF_BYTES_PER_SLOT = 8 * 1024 * 1024;
 const MAX_JOB_TRACKING = 512;
 
 export interface OpenRouterGatewayOptions {
@@ -49,6 +52,12 @@ export interface OpenRouterGatewayOptions {
   httpReferer?: string;
   appTitle?: string;
   maxRefImageBytes?: number;
+  workerConcurrency?: number;
+  maxRefsPerJob?: number;
+  maxSyncTasks?: number;
+  maxSyncTaskBytes?: number;
+  maxStoredRefs?: number;
+  maxStoredRefBytes?: number;
   fetcher?: Fetcher;
   mediaStreamer?: (url: string, init: RequestInit) => Promise<Response>;
   cache?: ModelCatalogCache;
@@ -253,6 +262,10 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   private readonly httpReferer: string;
   private readonly appTitle: string;
   private readonly maxRefImageBytes: number;
+  private readonly maxSyncTasks: number;
+  private readonly maxSyncTaskBytes: number;
+  private readonly maxStoredRefs: number;
+  private readonly maxStoredRefBytes: number;
   private readonly fetcher: Fetcher;
   private readonly mediaStreamer: (url: string, init: RequestInit) => Promise<Response>;
   private readonly cache?: ModelCatalogCache;
@@ -272,6 +285,16 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     this.httpReferer = options.httpReferer || DEFAULT_HTTP_REFERER;
     this.appTitle = options.appTitle || DEFAULT_APP_TITLE;
     this.maxRefImageBytes = options.maxRefImageBytes ?? MAX_REF_IMAGE_BYTES;
+    const concurrency = Math.max(1, Math.floor(options.workerConcurrency ?? DEFAULT_WORKER_CONCURRENCY));
+    const refsPerJob = Math.max(1, Math.floor(options.maxRefsPerJob ?? DEFAULT_MAX_REFS_PER_JOB));
+    // Every configured concurrent job must be able to reserve a full-size output slot and stage its inputs.
+    const rawSyncTasks = Math.max(MIN_SYNC_TASKS, concurrency * 2);
+    this.maxSyncTasks = Math.max(concurrency, options.maxSyncTasks !== undefined ? Math.floor(options.maxSyncTasks) : rawSyncTasks);
+    const minSyncTaskBytes = concurrency * MAX_SYNC_OUTPUT_BYTES;
+    this.maxSyncTaskBytes = Math.max(MIN_SYNC_TASK_BYTES, minSyncTaskBytes, options.maxSyncTaskBytes ?? minSyncTaskBytes);
+    const minStoredRefs = concurrency * refsPerJob;
+    this.maxStoredRefs = Math.max(MIN_STORED_REFS, minStoredRefs, options.maxStoredRefs !== undefined ? Math.floor(options.maxStoredRefs) : minStoredRefs);
+    this.maxStoredRefBytes = Math.max(MIN_STORED_REF_BYTES, options.maxStoredRefBytes ?? this.maxStoredRefs * DEFAULT_REF_BYTES_PER_SLOT);
     this.fetcher = options.fetcher ?? ((url, init) => publicProviderFetch(url, init, 60_000, MAX_SYNC_OUTPUT_BYTES));
     this.mediaStreamer = options.mediaStreamer ?? ((url, init) => streamMedia(url, init));
     this.cache = options.cache;
@@ -321,7 +344,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   private reserveSyncTask(key: string, modality: Modality, retentionToken?: string): SyncTaskSlot {
     this.pruneSyncTasks();
     const reservedBytes = [...this.syncTasks.values()].reduce((total, slot) => total + slot.bytes, 0);
-    if (this.syncTasks.size >= MAX_SYNC_TASKS || reservedBytes + MAX_SYNC_OUTPUT_BYTES > MAX_SYNC_TASK_BYTES) {
+    if (this.syncTasks.size >= this.maxSyncTasks || reservedBytes + MAX_SYNC_OUTPUT_BYTES > this.maxSyncTaskBytes) {
       throw new GatewayError('openrouter_capacity', 'OpenRouter synchronous result capacity is full; no generation was submitted.', { status: 503 });
     }
     // Reserve the maximum before any await or paid POST; in-flight slots do not expire.
@@ -583,7 +606,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     }
     const prefix = `data:${input.mimeType};base64,`;
     const bytes = (prefix.length + 4 * Math.ceil(input.bytes.byteLength / 3)) * 2;
-    if (this.refs.size >= MAX_STORED_REFS || retainedBytes + bytes > MAX_STORED_REF_BYTES) {
+    if (this.refs.size >= this.maxStoredRefs || retainedBytes + bytes > this.maxStoredRefBytes) {
       throw new GatewayError('openrouter_capacity', 'OpenRouter reference capacity is full; no generation was submitted.', { status: 503 });
     }
     const id = `or-ref-${++this.refCounter}`;

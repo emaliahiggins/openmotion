@@ -447,11 +447,11 @@ test('reserves synchronous byte capacity before concurrent paid POSTs and never 
       responses.push(() => resolve(imageResponse(prompt)));
     }),
   });
-  // 8 maximum-size reservations fill the byte budget, well below the result count limit.
-  const pending = Array.from({ length: 8 }, (_, i) => gw.submitTask(ctx, imageRequest(`active-${i}`)));
+  // Default concurrency (20) allocates 20 * 16 MiB = 320 MiB so all 20 concurrent workers can reserve concurrently.
+  const pending = Array.from({ length: 20 }, (_, i) => gw.submitTask(ctx, imageRequest(`active-${i}`)));
   const overflow = imageRequest('overflow');
   await assert.rejects(gw.submitTask(ctx, overflow), { code: 'openrouter_capacity' });
-  assert.equal(responses.length, 8, 'capacity failure must not issue a POST');
+  assert.equal(responses.length, 20, 'capacity failure must not issue a POST');
   const firstId = 'or-img-active-0';
   assert.equal((await gw.pollTask(ctx, { modality: 'image', remoteTaskId: firstId })).status, 'running');
   for (const finish of responses) finish();
@@ -461,8 +461,8 @@ test('reserves synchronous byte capacity before concurrent paid POSTs and never 
     assert.equal(result.outputs?.[0]?.inlineBytes?.toString(), `active-${i}`);
   }
   const admitted = gw.submitTask(ctx, overflow);
-  assert.equal(responses.length, 9, 'settlement returns unused reserved bytes');
-  responses[8]();
+  assert.equal(responses.length, 21, 'settlement returns unused reserved bytes');
+  responses[20]();
   await admitted;
 });
 
@@ -481,21 +481,21 @@ test('result and reference count pressure reject admission without evicting vali
   const upload = (index: number) => gw.uploadReference(ctx, {
     bytes: Buffer.from(`ref-${index}`), mimeType: 'image/png', idempotencyKey: `ref-${index}`,
   });
-  const refs = await Promise.all(Array.from({ length: 64 }, (_, i) => upload(i)));
-  await assert.rejects(upload(64), { code: 'openrouter_capacity' });
+  const refs = await Promise.all(Array.from({ length: 80 }, (_, i) => upload(i)));
+  await assert.rejects(upload(80), { code: 'openrouter_capacity' });
   assert.equal(postCount, 0);
   const first = await gw.submitTask(ctx, { ...imageRequest('first'), inputs: [refs[0]] });
   assert.deepEqual(sentBody.input_references, [{
     type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from('ref-0').toString('base64')}` },
   }]);
-  for (let i = 1; i < 32; i += 1) await gw.submitTask(ctx, imageRequest(`result-${i}`));
+  for (let i = 1; i < 40; i += 1) await gw.submitTask(ctx, imageRequest(`result-${i}`));
   await assert.rejects(gw.submitTask(ctx, imageRequest('full')), { code: 'openrouter_capacity' });
-  assert.equal(postCount, 32);
+  assert.equal(postCount, 40);
   const poll = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: first.remoteTaskId });
   assert.equal(poll.outputs?.[0]?.inlineBytes?.toString(), 'first');
   gw.releaseTaskResult(ctx, first.remoteTaskId);
   await gw.submitTask(ctx, { ...imageRequest('full'), inputs: [refs[1]] });
-  assert.equal(postCount, 33);
+  assert.equal(postCount, 41);
 });
 
 test('active save claims and in-flight references survive TTL and capacity pressure', async () => {
@@ -517,7 +517,7 @@ test('active save claims and in-flight references survive TTL and capacity press
     const pending = gw.submitTask(ctx, { ...imageRequest('active'), inputs: [ref] });
     now += 16 * 60_000;
     // The submitted reference remains in-flight even beyond its TTL.
-    for (let i = 0; i < 63; i += 1) {
+    for (let i = 0; i < 79; i += 1) {
       await gw.uploadReference(ctx, { bytes: Buffer.from('x'), mimeType: 'image/png', idempotencyKey: `other-${i}` });
     }
     await assert.rejects(gw.uploadReference(ctx, { bytes: Buffer.from('x'), mimeType: 'image/png', idempotencyKey: 'full' }), { code: 'openrouter_capacity' });
@@ -675,4 +675,46 @@ test('unpolled sync results expire after TTL and pre-poll pins survive release u
   } finally {
     Date.now = realNow;
   }
+});
+
+test('createPlatformModelGateway scales sync capacity and stored refs from MEDIA_CONCURRENCY', async () => {
+  const pending: Array<() => void> = [];
+  const gw = createPlatformModelGateway(
+    parseConfig({
+      AUTH_MODE: 'dev',
+      DATABASE_URL: 'postgres://localhost/test',
+      REDIS_URL: 'redis://localhost:6379',
+      S3_ENDPOINT: 'http://localhost:9000',
+      S3_ACCESS_KEY_ID: 'key',
+      S3_SECRET_ACCESS_KEY: 'secret',
+      MODEL_GATEWAY_MODE: 'openrouter',
+      OPENROUTER_API_KEY: 'sk-or-test',
+      MEDIA_CONCURRENCY: '35',
+    }),
+    {
+      openrouter: {
+        fetcher: async (_url, init) => new Promise<Response>((resolve) => {
+          const { prompt } = JSON.parse(String(init?.body));
+          pending.push(() => resolve(imageResponse(prompt)));
+        }),
+      },
+    },
+  );
+  // All 35 concurrent sync jobs must reserve concurrently without openrouter_capacity.
+  const tasks = Array.from({ length: 35 }, (_, i) => gw.submitTask(ctx, imageRequest(`c-${i}`)));
+  await assert.rejects(gw.submitTask(ctx, imageRequest('overflow')), { code: 'openrouter_capacity' });
+  assert.equal(pending.length, 35);
+  for (const finish of pending) finish();
+  await Promise.all(tasks);
+  // References scale to concurrency * 4 = 140.
+  const refs = await Promise.all(
+    Array.from({ length: 140 }, (_, i) =>
+      gw.uploadReference(ctx, { bytes: Buffer.from(`r-${i}`), mimeType: 'image/png', idempotencyKey: `r-${i}` }),
+    ),
+  );
+  assert.equal(refs.length, 140);
+  await assert.rejects(
+    gw.uploadReference(ctx, { bytes: Buffer.from('r-extra'), mimeType: 'image/png', idempotencyKey: 'r-extra' }),
+    { code: 'openrouter_capacity' },
+  );
 });
