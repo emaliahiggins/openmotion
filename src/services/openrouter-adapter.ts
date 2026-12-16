@@ -12,7 +12,6 @@ import type { Modality, Model } from '../../shared/gateway.ts';
 import {
   GatewayError,
   buildGatewayPollError,
-  normalizeGatewayErrorMessage,
   type GatewayBillingSummary,
   type GatewayCallContext,
   type GatewaySubmitInput,
@@ -60,6 +59,7 @@ export interface OpenRouterGatewayOptions {
   maxRefsPerJob?: number;
   maxSyncTasks?: number;
   maxSyncTaskBytes?: number;
+  maxRetainedSyncTaskBytes?: number;
   maxStoredRefs?: number;
   maxStoredRefBytes?: number;
   fetcher?: Fetcher;
@@ -243,6 +243,30 @@ function normalizeSpeechCapabilities(row: Record<string, unknown>): Record<strin
   return Object.keys(caps).length > 0 ? caps : undefined;
 }
 
+/** Errors in MODEL_GATEWAY_MODE=openrouter name the deployment key and OpenRouter, not OpenDesign accounts. */
+const OPENROUTER_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  unauthorized:
+    'OpenRouter rejected the deployment OPENROUTER_API_KEY. Ask the deployment operator to check the key.',
+  forbidden_api_key:
+    'OpenRouter refused the deployment OPENROUTER_API_KEY. Ask the deployment operator to check the key and its limits on OpenRouter.',
+  insufficient_balance:
+    "The deployment's OpenRouter credits or key limit are too low for this request. Ask the deployment operator to add OpenRouter credits or raise the key limit, then try again.",
+  rate_limited: 'OpenRouter rate limit reached for the deployment key. Wait a moment, then try again.',
+  invalid_request: 'OpenRouter rejected this request for the selected model. Choose another model or adjust parameters.',
+  asset_too_large: 'The reference image exceeds the OpenRouter gateway upload size limit.',
+  request_state_unknown:
+    'OpenRouter could not confirm whether this request ran, so it was not resubmitted. Inspect the original task before retrying.',
+  provider_error: 'OpenRouter could not complete this request. Try again later or choose another model.',
+};
+
+export function openRouterErrorMessage(code: string, status?: number): string {
+  if (Object.hasOwn(OPENROUTER_ERROR_MESSAGES, code)) return OPENROUTER_ERROR_MESSAGES[code];
+  if (status === 401) return OPENROUTER_ERROR_MESSAGES.unauthorized;
+  if (status === 403) return OPENROUTER_ERROR_MESSAGES.forbidden_api_key;
+  if (status === 429) return OPENROUTER_ERROR_MESSAGES.rate_limited;
+  return OPENROUTER_ERROR_MESSAGES.provider_error;
+}
+
 function mapErrorCode(status: number, bodyText: string): { code: string; retryable: boolean } {
   if (status === 401) return { code: 'unauthorized', retryable: false };
   if (status === 402) return { code: 'insufficient_balance', retryable: false };
@@ -269,6 +293,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   private readonly maxRefsPerJob: number;
   private readonly maxSyncTasks: number;
   private readonly maxSyncTaskBytes: number;
+  private readonly maxRetainedSyncTaskBytes: number;
   private readonly maxStoredRefs: number;
   private readonly maxStoredRefBytes: number;
   private readonly fetcher: Fetcher;
@@ -297,6 +322,12 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     this.maxSyncTasks = Math.max(concurrency, options.maxSyncTasks !== undefined ? Math.floor(options.maxSyncTasks) : rawSyncTasks);
     const minSyncTaskBytes = concurrency * MAX_SYNC_OUTPUT_BYTES;
     this.maxSyncTaskBytes = Math.max(MIN_SYNC_TASK_BYTES, minSyncTaskBytes, options.maxSyncTaskBytes ?? minSyncTaskBytes);
+    // Retained results (awaiting a poll, save or retry_save) have their own budget, so a
+    // retained result never takes headroom from in-flight reservations.
+    this.maxRetainedSyncTaskBytes = Math.max(
+      MIN_SYNC_TASK_BYTES,
+      options.maxRetainedSyncTaskBytes ?? this.maxSyncTaskBytes,
+    );
     const minStoredRefs = concurrency * this.maxRefsPerJob;
     this.maxStoredRefs = Math.max(MIN_STORED_REFS, minStoredRefs, options.maxStoredRefs !== undefined ? Math.floor(options.maxStoredRefs) : minStoredRefs);
     const minStoredRefBytes = this.maxStoredRefs * maxAccountedRefBytes(this.maxRefImageBytes);
@@ -349,8 +380,17 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
 
   private reserveSyncTask(key: string, modality: Modality, retentionToken?: string): SyncTaskSlot {
     this.pruneSyncTasks();
-    const reservedBytes = [...this.syncTasks.values()].reduce((total, slot) => total + slot.bytes, 0);
-    if (this.syncTasks.size >= this.maxSyncTasks || reservedBytes + MAX_SYNC_OUTPUT_BYTES > this.maxSyncTaskBytes) {
+    let inFlightBytes = 0;
+    let retainedBytes = 0;
+    for (const slot of this.syncTasks.values()) {
+      if (slot.result) retainedBytes += slot.bytes;
+      else inFlightBytes += slot.bytes;
+    }
+    if (
+      this.syncTasks.size >= this.maxSyncTasks ||
+      inFlightBytes + MAX_SYNC_OUTPUT_BYTES > this.maxSyncTaskBytes ||
+      retainedBytes > this.maxRetainedSyncTaskBytes
+    ) {
       throw new GatewayError('openrouter_capacity', 'OpenRouter synchronous result capacity is full; no generation was submitted.', { status: 503 });
     }
     // Reserve the maximum before any await or paid POST; in-flight slots do not expire.
@@ -431,6 +471,11 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     if (!found) return;
     if (ctx.retentionToken && !found.slot.activeTokens.delete(ctx.retentionToken)) return;
     if (found.slot.result && found.slot.activeTokens.size === 0) {
+      if (found.slot.result.status === 'failed') {
+        // A failed result has no output to save or retry; keeping it would only hold capacity.
+        this.syncTasks.delete(JSON.stringify([ctx.workspaceId, found.remoteTaskId]));
+        return;
+      }
       found.slot.expiresAt = Date.now() + SYNC_TASK_TTL_MS;
     }
   }
@@ -474,7 +519,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     const text = await readCappedText(response, MAX_JSON_BYTES);
     if (!response.ok) {
       const mapped = mapErrorCode(response.status, text);
-      throw new GatewayError(mapped.code, normalizeGatewayErrorMessage(mapped.code, response.status), {
+      throw new GatewayError(mapped.code, openRouterErrorMessage(mapped.code, response.status), {
         status: response.status,
         retryable: mapped.retryable,
       });
@@ -604,12 +649,23 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     return models;
   }
 
+  /** The worker submits without catalogue metadata; read it from the cached catalogue so
+   *  frame-role validation runs. An unavailable catalogue leaves validation to OpenRouter. */
+  private async findVideoModel(ctx: GatewayCallContext, modelId: string): Promise<Model | undefined> {
+    try {
+      const models = await this.listMediaModels(ctx);
+      return models.find((m) => m.modality === 'video' && m.modelId === modelId);
+    } catch {
+      return undefined;
+    }
+  }
+
   async uploadReference(
     ctx: GatewayCallContext,
     input: { bytes: Buffer; mimeType: string; idempotencyKey: string },
   ): Promise<{ remoteAssetId: string }> {
     if (input.bytes.byteLength > this.maxRefImageBytes) {
-      throw new GatewayError('asset_too_large', undefined, { status: 413 });
+      throw new GatewayError('asset_too_large', openRouterErrorMessage('asset_too_large'), { status: 413 });
     }
     ctx.signal?.throwIfAborted();
     let retainedBytes = 0;
@@ -813,7 +869,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
           this.recordSyncTask(slot, {
             status: 'failed',
             errorCode: mapped.code,
-            errorMessage: normalizeGatewayErrorMessage(mapped.code, response.status),
+            errorMessage: openRouterErrorMessage(mapped.code, response.status),
           });
         } else {
           const bytes = await readCappedBuffer(response, MAX_SYNC_OUTPUT_BYTES);
@@ -869,7 +925,8 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       body.generate_audio = genAudio;
     }
 
-    const declaredFrameRoles = stringList(asRecord(input.model?.nativeOptions)?.frame_roles);
+    const catalogueModel = input.model ?? (await this.findVideoModel(ctx, input.modelId));
+    const declaredFrameRoles = stringList(asRecord(catalogueModel?.nativeOptions)?.frame_roles);
     const frameImages: Array<{ type: 'image_url'; image_url: { url: string }; frame_type: string }> = [];
     const inputReferences: Array<{ type: 'image_url'; image_url: { url: string } }> = [];
 
@@ -948,6 +1005,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
           error: buildGatewayPollError({
             modality: input.modality,
             code: 'request_state_unknown',
+            message: openRouterErrorMessage('request_state_unknown'),
           }),
         };
       }
@@ -971,7 +1029,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         error: buildGatewayPollError({
           modality: input.modality,
           code: record.errorCode ?? 'provider_error',
-          message: record.errorMessage,
+          message: record.errorMessage ?? openRouterErrorMessage(record.errorCode ?? 'provider_error'),
         }),
       };
     }
@@ -1007,7 +1065,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         error: buildGatewayPollError({
           modality: 'video',
           code: 'provider_error',
-          message: msg,
+          message: msg || openRouterErrorMessage('provider_error'),
         }),
       };
     }

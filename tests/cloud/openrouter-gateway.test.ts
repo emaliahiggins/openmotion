@@ -799,3 +799,113 @@ test('default concurrency stages max-size multi-megabyte references and enforces
     ),
   );
 });
+
+test('a retained result does not take in-flight headroom, and failed results are not retained', async () => {
+  const responses: Array<() => void> = [];
+  let failNext = true;
+  const gw = new OpenRouterModelGateway({
+    apiUrl: 'https://openrouter.ai/api/v1',
+    apiKey: 'sk-or-test',
+    fetcher: async (_url, init) => {
+      if (failNext) {
+        failNext = false;
+        return Response.json({ data: [] }); // a paid response with no image settles as a small failed record
+      }
+      return new Promise<Response>((resolve) => {
+        const { prompt } = JSON.parse(String(init?.body));
+        responses.push(() => resolve(imageResponse(prompt)));
+      });
+    },
+  });
+  const claim = { ...ctx, retentionToken: 'claim-failed' };
+  const failed = await gw.submitTask(claim, imageRequest('failed-0'));
+  assert.equal((await gw.pollTask(claim, { modality: 'image', remoteTaskId: failed.remoteTaskId })).status, 'failed');
+
+  // While a claim still holds the failed record, all 20 default-concurrency jobs are admitted.
+  const pending = Array.from({ length: 20 }, (_, i) => gw.submitTask(ctx, imageRequest(`active-${i}`)));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(responses.length, 20, 'a retained failed record must not block the 20th concurrent job');
+
+  // Once its claim lets go, the failed record has nothing to save or retry, so it is dropped.
+  gw.retainTaskResult(claim, failed.remoteTaskId, { jobId: 'failed-0' });
+  assert.equal(
+    (await gw.pollTask(ctx, { modality: 'image', remoteTaskId: failed.remoteTaskId })).error?.code,
+    'request_state_unknown',
+  );
+  for (const finish of responses) finish();
+  await Promise.all(pending);
+});
+
+test('video frame roles are validated from the cached catalogue when the worker passes no model', async () => {
+  let videoPosts = 0;
+  const gw = new OpenRouterModelGateway({
+    apiUrl: 'https://openrouter.ai/api/v1',
+    apiKey: 'sk-or-test',
+    fetcher: async (url) => {
+      if (String(url).endsWith('/videos/models')) {
+        return Response.json({
+          data: [{ id: 'test/first-frame-only', name: 'First frame only', supported_frame_images: ['first_frame'] }],
+        });
+      }
+      if (String(url).endsWith('/models')) return Response.json({ data: [] });
+      videoPosts += 1;
+      return new Response(JSON.stringify({ id: 'vid-1' }), { status: 202 });
+    },
+  });
+  const upload = (key: string) => gw.uploadReference(ctx, { bytes: Buffer.from('frame'), mimeType: 'image/png', idempotencyKey: key });
+  const request = (jobId: string, role: 'first_frame' | 'last_frame', frame: { remoteAssetId: string }): GatewaySubmitInput => ({
+    jobId,
+    modality: 'video',
+    mode: 'text-to-video',
+    modelId: 'test/first-frame-only',
+    prompt: 'clip',
+    parameters: {},
+    inputs: [{ remoteAssetId: frame.remoteAssetId, role }],
+  });
+  await assert.rejects(gw.submitTask(ctx, request('job-last', 'last_frame', await upload('f-1'))), {
+    code: 'invalid_request',
+    message: /does not support frame role 'last_frame'/,
+  });
+  assert.equal(videoPosts, 0, 'an unsupported frame role is rejected before the paid POST');
+  await gw.submitTask(ctx, request('job-first', 'first_frame', await upload('f-2')));
+  assert.equal(videoPosts, 1);
+});
+
+test('OpenRouter mode errors name the deployment key and OpenRouter, not OpenDesign', async () => {
+  for (const [status, code, pattern] of [
+    [402, 'insufficient_balance', /OpenRouter credits/],
+    [401, 'unauthorized', /OPENROUTER_API_KEY/],
+    [403, 'forbidden_api_key', /OPENROUTER_API_KEY/],
+    [429, 'rate_limited', /OpenRouter rate limit/],
+  ] as const) {
+    const gw = new OpenRouterModelGateway({
+      apiUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or-test',
+      fetcher: async (url) => {
+        if (String(url).endsWith('/models')) return Response.json({ data: [] });
+        return new Response(JSON.stringify({ error: { message: 'fixture' } }), { status });
+      },
+    });
+    const video: GatewaySubmitInput = {
+      jobId: `job-${status}`, modality: 'video', mode: 'text-to-video', modelId: 'test/video', prompt: 'clip', parameters: {}, inputs: [],
+    };
+    const err = await gw.submitTask(ctx, video).then(() => undefined, (e: unknown) => e as Error & { code?: string });
+    assert.equal(err?.code, code, String(status));
+    assert.match(err?.message ?? '', pattern, String(status));
+    assert.doesNotMatch(err?.message ?? '', /OpenDesign/, String(status));
+
+    const speech = await gw.submitTask(ctx, {
+      jobId: `tts-${status}`, modality: 'audio', mode: 'text-to-speech', modelId: 'test/tts', prompt: 'hi', parameters: { voice: 'v' }, inputs: [],
+    });
+    const polled = await gw.pollTask(ctx, { modality: 'audio', remoteTaskId: speech.remoteTaskId });
+    assert.equal(polled.error?.code, code, `speech ${status}`);
+    assert.doesNotMatch(polled.error?.message ?? '', /OpenDesign/, `speech ${status}`);
+  }
+  const gw = new OpenRouterModelGateway({ apiUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-test', fetcher: async () => Response.json({}) });
+  const missing = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: 'or-img-unknown' });
+  assert.match(missing.error?.message ?? '', /^OpenRouter could not confirm/);
+  await assert.rejects(
+    gw.uploadReference(ctx, { bytes: Buffer.alloc(5 * 1024 * 1024), mimeType: 'image/png', idempotencyKey: 'big' }),
+    { code: 'asset_too_large', message: /OpenRouter gateway upload size limit/ },
+  );
+});

@@ -1468,6 +1468,63 @@ describe('worker-media: media-generate (remote_id persisted BEFORE polling + res
     }
   });
 
+  it('clears the pre-submit marker only when submission was definitively rejected', async () => {
+    const tmpRoot = await mkdtemp(path.join(os.tmpdir(), 'om-test-gen-marker-'));
+    try {
+      const scenarios = [
+        // Local validation before the POST: nothing could have run.
+        { name: 'validation', modality: 'audio', mode: 'text-to-speech', status: 0, clears: true },
+        // A definitive HTTP 4xx answer from OpenRouter: the task was not accepted.
+        { name: 'http-4xx', modality: 'video', mode: 'text-to-video', status: 400, clears: true },
+        // An ambiguous 5xx may have run, so the marker must stay and resume must not resubmit.
+        { name: 'http-5xx', modality: 'video', mode: 'text-to-video', status: 503, clears: false },
+      ] as const;
+      for (const scenario of scenarios) {
+        let posts = 0;
+        const gateway = new OpenRouterModelGateway({
+          apiUrl: 'https://openrouter.ai/api/v1',
+          apiKey: 'sk-or-fixture',
+          fetcher: async (url) => {
+            if (String(url).endsWith('/models')) return Response.json({ data: [] });
+            posts += 1;
+            return new Response(JSON.stringify({ error: { message: 'fixture rejection' } }), { status: scenario.status });
+          },
+        });
+        const updates: Array<Record<string, unknown>> = [];
+        const db = createFakeDb({
+          onUpdate(table, values) {
+            const v = values as Record<string, unknown>;
+            if (table === jobs && typeof v.claimToken === 'string') {
+              return [{ id: JID_A, workspaceId: WID_A, projectId: null, remoteId: null, inputPayload: {
+                modality: scenario.modality, mode: scenario.mode, modelId: 'test/model', prompt: 'hello',
+                parameters: {}, references: [],
+              } }];
+            }
+            updates.push(v);
+            return [{ id: JID_A }];
+          },
+        });
+        await assert.rejects(processMediaGenerateJob({
+          db, storage: new InMemoryStorage(), gateway, logger: SILENT_LOGGER, workerId: 'worker', tmpBaseDir: tmpRoot,
+          eventBus: { publish: async () => 1, subscribe: async () => async () => {} },
+        }, 'generate_media', { jobId: JID_A, workspaceId: WID_A }));
+        assert.equal(posts, scenario.name === 'validation' ? 0 : 1, scenario.name);
+        assert.ok(updates.some((u) => u.remoteId === `openrouter-unconfirmed:${JID_A}`), `${scenario.name}: marker written before submit`);
+        const failed = updates.find((u) => u.state === 'failed');
+        assert.ok(failed, `${scenario.name}: job finalized as failed`);
+        if (scenario.clears) {
+          assert.equal(failed.remoteId, null, `${scenario.name}: marker cleared`);
+        } else {
+          assert.equal(Object.hasOwn(failed, 'remoteId'), false, `${scenario.name}: marker kept`);
+          assert.equal(failed.errorCode, 'request_state_unknown');
+        }
+      }
+      assert.deepEqual(await readdir(tmpRoot), []);
+    } finally {
+      await rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
   it('releases partial OpenRouter reference staging on capacity failure and cancellation without a paid POST', async () => {
     const tmpRoot = await mkdtemp(path.join(os.tmpdir(), 'om-test-gen-partial-'));
     try {

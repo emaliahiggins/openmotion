@@ -30,6 +30,14 @@ import {
   type ProbedMediaInfo,
 } from './media-ingest.ts';
 
+/** A submitTask error that proves no generation was accepted: local validation (HTTP 400 before
+ *  the POST), capacity, or a definitive HTTP 4xx answer. Ambiguous network/5xx outcomes are not. */
+export function isDefinitiveSubmitRejection(error: unknown): boolean {
+  if (!(error instanceof GatewayError) || error.outcomeUnknown) return false;
+  if (error.code === 'openrouter_capacity') return true;
+  return typeof error.status === 'number' && error.status >= 400 && error.status < 500;
+}
+
 // ---------------------------------------------------------------------------
 // PlatformModelGateway Port (structurally aligned with Spike 2 §3.3.1)
 // ---------------------------------------------------------------------------
@@ -353,6 +361,8 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
       : undefined;
   let pinnedTaskResult: string | undefined;
   let remoteId: string | null = null;
+  // Set when submitTask rejects before any paid request could have been accepted.
+  let submitRejectedDefinitively = false;
   const uploadedInputs: GatewayUploadedInput[] = [];
   const startedMs = Date.now();
   let parsedModality: AssetModality | null = null;
@@ -504,15 +514,21 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
           .returning({ id: jobs.id });
         if (!marked.length) throw new Error('CLAIM_TOKEN_LOST');
       }
-      const submitted = await deps.gateway.submitTask(callCtx, {
-        jobId,
-        modality: spec.modality,
-        mode: spec.mode,
-        modelId: spec.modelId,
-        prompt: spec.prompt,
-        parameters: spec.parameters,
-        inputs: uploadedInputs,
-      });
+      let submitted: { remoteTaskId: string };
+      try {
+        submitted = await deps.gateway.submitTask(callCtx, {
+          jobId,
+          modality: spec.modality,
+          mode: spec.mode,
+          modelId: spec.modelId,
+          prompt: spec.prompt,
+          parameters: spec.parameters,
+          inputs: uploadedInputs,
+        });
+      } catch (submitError) {
+        submitRejectedDefinitively = isDefinitiveSubmitRejection(submitError);
+        throw submitError;
+      }
 
       remoteId = submitted.remoteTaskId;
 
@@ -1003,8 +1019,9 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
                 stage: 'failed',
                 failureStage: savePending ? 'saving' : 'generate',
                 savePending,
-                // This adapter error is raised before a paid POST, so there is no task to resume.
-                ...(errorCode === 'openrouter_capacity' ? { remoteId: null } : {}),
+                // Capacity errors and definitive rejections (pre-POST validation or an HTTP 4xx answer)
+                // mean nothing ran, so drop the pre-submit marker; resume must not report "may have run".
+                ...(errorCode === 'openrouter_capacity' || submitRejectedDefinitively ? { remoteId: null } : {}),
                 errorCode,
                 errorMessage,
                 terminalAt: now,
