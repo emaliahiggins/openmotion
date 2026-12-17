@@ -363,6 +363,9 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
   let remoteId: string | null = null;
   // Set when submitTask rejects before any paid request could have been accepted.
   let submitRejectedDefinitively = false;
+  // Set while the OpenRouter pre-submit marker is the job's only remote ID: a failure then may have run a paid
+  // request that can never be checked, so it is persisted as terminal (resume is refused, nothing is resubmitted).
+  let unconfirmedOpenRouterSubmit = false;
   const uploadedInputs: GatewayUploadedInput[] = [];
   const startedMs = Date.now();
   let parsedModality: AssetModality | null = null;
@@ -485,7 +488,11 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
         : null);
 
     if (remoteId === `openrouter-unconfirmed:${jobId}`) {
-      throw new GatewayError('request_state_unknown', 'OpenRouter submission may have run; it was not resubmitted.');
+      unconfirmedOpenRouterSubmit = true;
+      throw new GatewayError(
+        'request_state_unknown',
+        'OpenRouter submission may have run; it was not resubmitted. Generate again to create a new request.',
+      );
     }
 
     if (!remoteId) {
@@ -513,6 +520,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
           .where(and(eq(jobs.id, jobId), eq(jobs.workspaceId, workspaceId), eq(jobs.claimToken, claimToken), eq(jobs.state, 'running')))
           .returning({ id: jobs.id });
         if (!marked.length) throw new Error('CLAIM_TOKEN_LOST');
+        unconfirmedOpenRouterSubmit = true;
       }
       let submitted: { remoteTaskId: string };
       try {
@@ -531,6 +539,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
       }
 
       remoteId = submitted.remoteTaskId;
+      unconfirmedOpenRouterSubmit = false;
 
       // CRITICAL INVARIANT: Persist remote_id to PG BEFORE entering the poll loop!
       const persisted = await deps.db
@@ -1009,6 +1018,8 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
           typeof rawCode === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(rawCode) ? rawCode : null;
         const errorCode = isCloudError(error) ? error.code : (gatewayCode ?? 'MEDIA_GENERATE_FAILED');
         const errorMessage = error instanceof Error ? error.message : 'Media generation failed';
+        const dropSubmitMarker = errorCode === 'openrouter_capacity' || submitRejectedDefinitively;
+        const failedRemoteTerminal = unconfirmedOpenRouterSubmit && !dropSubmitMarker;
         let finalizedState: 'failed' | 'cancelled' | null = null;
         try {
           const updatedFailed = await deps.db
@@ -1021,7 +1032,8 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
                 savePending,
                 // Capacity errors and definitive rejections (pre-POST validation or an HTTP 4xx answer)
                 // mean nothing ran, so drop the pre-submit marker; resume must not report "may have run".
-                ...(errorCode === 'openrouter_capacity' || submitRejectedDefinitively ? { remoteId: null } : {}),
+                ...(dropSubmitMarker ? { remoteId: null } : {}),
+                ...(failedRemoteTerminal ? { remoteTerminal: true } : {}),
                 errorCode,
                 errorMessage,
                 terminalAt: now,
@@ -1077,7 +1089,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
           await publishProgress('failed', 'failed', 0, {
             errorCode,
             errorMessage,
-            remoteTerminal: false,
+            remoteTerminal: failedRemoteTerminal,
           });
           emitMediaResult('failed', 0, { errorCode, failureStage: savePending ? 'saving' : 'generating' });
         }

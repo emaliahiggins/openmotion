@@ -605,6 +605,9 @@ function createCloudMediaJobsPort(deps: {
   // OpenDesign settles a failed audio task once. Rows saved before audio failures recorded remoteTerminal still
   // carry the old message asking the user to check the original task.
   const settledAudioFailure = (row: typeof jobs.$inferSelect) => row.errorCode === 'audio_outcome_unknown';
+  // An OpenRouter pre-submit marker is not a remote task: the submission may have run and cannot be checked.
+  const unconfirmedOpenRouterSubmit = (row: typeof jobs.$inferSelect) =>
+    row.state === 'failed' && Boolean(row.remoteId?.startsWith('openrouter-unconfirmed:'));
   const serializeJob = (row: typeof jobs.$inferSelect): Record<string, unknown> => {
     const input = (row.inputPayload ?? {}) as Record<string, unknown>;
     const result = (row.resultJson ?? {}) as Record<string, unknown>;
@@ -671,7 +674,7 @@ function createCloudMediaJobsPort(deps: {
       assets: [],
       libraryAssets,
       remoteId: row.remoteId ?? null,
-      remoteTerminal: Boolean(row.remoteTerminal) || settledAudioFailure(row),
+      remoteTerminal: Boolean(row.remoteTerminal) || settledAudioFailure(row) || unconfirmedOpenRouterSubmit(row),
       savePending: row.savePending,
       ...(row.failureStage ? { failureStage: row.failureStage } : {}),
       requestId: row.requestId ?? null,
@@ -1137,7 +1140,8 @@ function createCloudMediaJobsPort(deps: {
         { status: 409, applied: false },
       );
     }
-    if (existing.remoteTerminal || settledAudioFailure(existing)) {
+    // Rows written before ambiguous OpenRouter submissions were persisted as terminal still carry only the marker.
+    if (existing.remoteTerminal || settledAudioFailure(existing) || unconfirmedOpenRouterSubmit(existing)) {
       throw new CloudError(
         'INVALID_ARGUMENT',
         'This task can no longer be checked. Generate again to create a new request.',

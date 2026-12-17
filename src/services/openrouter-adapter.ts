@@ -20,6 +20,7 @@ import {
   type PlatformModelGateway,
 } from './model-gateway.ts';
 import type { ModelCatalogCache } from './opendesign-adapter.ts';
+import { generationOptions } from '../../shared/generation-options.ts';
 
 const DEFAULT_HTTP_REFERER = 'https://github.com/nexu-io/openmotion';
 const DEFAULT_APP_TITLE = 'OpenMotion';
@@ -156,8 +157,12 @@ function normalizeImageCapabilities(row: Record<string, unknown>): Record<string
         default: profiles[0],
       },
     };
-  } else if (resolutions ?? sizes) {
-    caps.sizes = resolutions ?? sizes;
+  } else if (resolutions) {
+    // The shared schema offers a lone tier list as `size`; OpenRouter names this parameter `resolution`.
+    caps.sizes = resolutions;
+    caps.size_parameter = 'resolution';
+  } else if (sizes) {
+    caps.sizes = sizes;
   }
   if (quality) caps.quality = quality;
   const maxRefs = asRecord(params.input_references)?.max;
@@ -254,7 +259,7 @@ const OPENROUTER_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   invalid_request: 'OpenRouter rejected this request for the selected model. Choose another model or adjust parameters.',
   asset_too_large: 'The reference image exceeds the OpenRouter gateway upload size limit.',
   request_state_unknown:
-    'OpenRouter could not confirm whether this request ran, so it was not resubmitted. Inspect the original task before retrying.',
+    "OpenRouter could not confirm whether this request ran, so it was not resubmitted. Check the deployment's OpenRouter activity before generating again.",
   provider_error: 'OpenRouter could not complete this request. Try again later or choose another model.',
 };
 
@@ -264,6 +269,15 @@ export function openRouterErrorMessage(code: string, status?: number): string {
   if (status === 403) return OPENROUTER_ERROR_MESSAGES.forbidden_api_key;
   if (status === 429) return OPENROUTER_ERROR_MESSAGES.rate_limited;
   return OPENROUTER_ERROR_MESSAGES.provider_error;
+}
+
+/**
+ * Synchronous image and speech results exist only in the submitting worker's memory, and a failed slot is released.
+ * Once a poll reports a failure (or no slot), no later poll can return outputs, so the failure is terminal and the
+ * job is not offered for resume — matching how audio poll failures are already settled.
+ */
+function syncTaskPollError(modality: Modality, code: string, message: string) {
+  return { ...buildGatewayPollError({ modality, code, message }), remoteTerminal: true };
 }
 
 function mapErrorCode(status: number, bodyText: string): { code: string; retryable: boolean } {
@@ -541,7 +555,8 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   }
 
   async listMediaModels(ctx: GatewayCallContext, options?: { refresh?: boolean }): Promise<Model[]> {
-    const cacheKey = `om:openrouter:models`;
+    // v2: entries carry the shared generationOptions schema.
+    const cacheKey = `om:openrouter:models:v2`;
     if (!options?.refresh) {
       if (this.memModels && Date.now() < this.memModels.expiresAt) {
         return this.memModels.models;
@@ -641,6 +656,12 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       });
     }
 
+    // Same discovery contract as the OpenDesign adapter: Studio and MCP read the shared parameter schema.
+    for (const model of models) {
+      const opts = generationOptions(model);
+      if (opts) model.generationOptions = opts;
+    }
+
     this.memModels = { expiresAt: Date.now() + MODEL_CACHE_TTL_SEC * 1000, models };
     if (this.cache) {
       await this.cache.set(cacheKey, JSON.stringify(models), MODEL_CACHE_TTL_SEC);
@@ -649,11 +670,11 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
   }
 
   /** The worker submits without catalogue metadata; read it from the cached catalogue so
-   *  frame-role validation runs. An unavailable catalogue leaves validation to OpenRouter. */
-  private async findVideoModel(ctx: GatewayCallContext, modelId: string): Promise<Model | undefined> {
+   *  frame-role validation and parameter naming follow it. An unavailable catalogue leaves validation to OpenRouter. */
+  private async findCatalogueModel(ctx: GatewayCallContext, modality: Modality, modelId: string): Promise<Model | undefined> {
     try {
       const models = await this.listMediaModels(ctx);
-      return models.find((m) => m.modality === 'video' && m.modelId === modelId);
+      return models.find((m) => m.modality === modality && m.modelId === modelId);
     } catch {
       return undefined;
     }
@@ -767,7 +788,13 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         body.resolution = input.parameters.resolution;
       }
       if (typeof input.parameters.size === 'string') {
-        body.size = input.parameters.size;
+        const catalogueModel = input.model ?? (await this.findCatalogueModel(ctx, 'image', input.modelId));
+        // A resolution-only model lists its tiers as the shared `size` choice; send them as OpenRouter's `resolution`.
+        if (asRecord(catalogueModel?.nativeOptions)?.size_parameter === 'resolution' && body.resolution === undefined) {
+          body.resolution = input.parameters.size;
+        } else {
+          body.size = input.parameters.size;
+        }
       }
       if (typeof input.parameters.quality === 'string') {
         body.quality = input.parameters.quality;
@@ -924,7 +951,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       body.generate_audio = genAudio;
     }
 
-    const catalogueModel = input.model ?? (await this.findVideoModel(ctx, input.modelId));
+    const catalogueModel = input.model ?? (await this.findCatalogueModel(ctx, 'video', input.modelId));
     const declaredFrameRoles = stringList(asRecord(catalogueModel?.nativeOptions)?.frame_roles);
     const frameImages: Array<{ type: 'image_url'; image_url: { url: string }; frame_type: string }> = [];
     const inputReferences: Array<{ type: 'image_url'; image_url: { url: string } }> = [];
@@ -1001,11 +1028,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
         return {
           remoteTaskId: input.remoteTaskId,
           status: 'failed',
-          error: buildGatewayPollError({
-            modality: input.modality,
-            code: 'request_state_unknown',
-            message: openRouterErrorMessage('request_state_unknown'),
-          }),
+          error: syncTaskPollError(input.modality, 'request_state_unknown', openRouterErrorMessage('request_state_unknown')),
         };
       }
       const record = slot.result;
@@ -1025,11 +1048,11 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
       return {
         remoteTaskId: input.remoteTaskId,
         status: 'failed',
-        error: buildGatewayPollError({
-          modality: input.modality,
-          code: record.errorCode ?? 'provider_error',
-          message: record.errorMessage ?? openRouterErrorMessage(record.errorCode ?? 'provider_error'),
-        }),
+        error: syncTaskPollError(
+          input.modality,
+          record.errorCode ?? 'provider_error',
+          record.errorMessage ?? openRouterErrorMessage(record.errorCode ?? 'provider_error'),
+        ),
       };
     }
 

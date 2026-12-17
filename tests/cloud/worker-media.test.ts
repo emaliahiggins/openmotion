@@ -60,6 +60,7 @@ import {
   type UploadTicketRecord,
 } from '../../src/mcp/import-assets.ts';
 import { OpenRouterModelGateway } from '../../src/services/openrouter-adapter.ts';
+import { resumableJob, type GenerationJob } from '../../shared/gateway.ts';
 import {
   runBlobGcSweep,
   sweepExpiredUploads,
@@ -1514,10 +1515,111 @@ describe('worker-media: media-generate (remote_id persisted BEFORE polling + res
         assert.ok(failed, `${scenario.name}: job finalized as failed`);
         if (scenario.clears) {
           assert.equal(failed.remoteId, null, `${scenario.name}: marker cleared`);
+          assert.equal(Object.hasOwn(failed, 'remoteTerminal'), false, `${scenario.name}: a rejected submission stays plain failed`);
         } else {
           assert.equal(Object.hasOwn(failed, 'remoteId'), false, `${scenario.name}: marker kept`);
           assert.equal(failed.errorCode, 'request_state_unknown');
+          // The marker is not a remote task: persist the failure as terminal so resume is refused, never resubmitted.
+          assert.equal(failed.remoteTerminal, true, `${scenario.name}: ambiguous submission settled`);
         }
+      }
+      assert.deepEqual(await readdir(tmpRoot), []);
+    } finally {
+      await rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('settles a resumed OpenRouter pre-submit marker as terminal without resubmitting', async () => {
+    const tmpRoot = await mkdtemp(path.join(os.tmpdir(), 'om-test-gen-marker-resume-'));
+    try {
+      let posts = 0;
+      const gateway = new OpenRouterModelGateway({
+        apiUrl: 'https://openrouter.ai/api/v1',
+        apiKey: 'sk-or-fixture',
+        fetcher: async (url) => {
+          if (String(url).endsWith('/models')) return Response.json({ data: [] });
+          posts += 1;
+          return Response.json({ id: 'should-not-run' });
+        },
+      });
+      const marker = `openrouter-unconfirmed:${JID_A}`;
+      const updates: Array<Record<string, unknown>> = [];
+      const events: Array<Record<string, unknown>> = [];
+      const db = createFakeDb({
+        onUpdate(table, values) {
+          const v = values as Record<string, unknown>;
+          if (table === jobs && typeof v.claimToken === 'string') {
+            return [{ id: JID_A, workspaceId: WID_A, projectId: null, remoteId: marker, inputPayload: {
+              modality: 'video', mode: 'text-to-video', modelId: 'test/model', prompt: 'hello', parameters: {}, references: [],
+            } }];
+          }
+          updates.push(v);
+          return [{ id: JID_A }];
+        },
+      });
+      await assert.rejects(processMediaGenerateJob({
+        db, storage: new InMemoryStorage(), gateway, logger: SILENT_LOGGER, workerId: 'worker', tmpBaseDir: tmpRoot,
+        eventBus: { publish: async (_channel: string, event: Record<string, unknown>) => { events.push(event); return 1; }, subscribe: async () => async () => {} },
+      }, 'resume_generation', { jobId: JID_A, workspaceId: WID_A, remoteId: marker }), /Generate again to create a new request/);
+      assert.equal(posts, 0, 'an ambiguous paid submission is never resubmitted');
+      const failed = updates.find((u) => u.state === 'failed');
+      assert.equal(failed?.errorCode, 'request_state_unknown');
+      assert.equal(failed?.remoteTerminal, true);
+      assert.ok(events.some((e) => JSON.stringify(e).includes('"remoteTerminal":true')), 'failure event reports the settled state');
+      assert.deepEqual(await readdir(tmpRoot), []);
+    } finally {
+      await rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('persists failed synchronous OpenRouter image results as terminal so they are not offered for resume', async () => {
+    const tmpRoot = await mkdtemp(path.join(os.tmpdir(), 'om-test-gen-sync-terminal-'));
+    try {
+      const scenarios = [
+        // The image POST failed in flight: the recorded failure is request_state_unknown and its slot is released.
+        { name: 'recorded-failure', job: 'generate_media', remoteId: null },
+        // A later worker (or an expired slot) has no record of the synchronous result at all.
+        { name: 'missing-slot', job: 'resume_generation', remoteId: `or-img-${JID_A}` },
+      ] as const;
+      for (const scenario of scenarios) {
+        const gateway = new OpenRouterModelGateway({
+          apiUrl: 'https://openrouter.ai/api/v1',
+          apiKey: 'sk-or-fixture',
+          fetcher: async (url) => {
+            if (String(url).endsWith('/models')) return Response.json({ data: [] });
+            throw new TypeError('fetch failed');
+          },
+        });
+        const updates: Array<Record<string, unknown>> = [];
+        const db = createFakeDb({
+          onUpdate(table, values) {
+            const v = values as Record<string, unknown>;
+            if (table === jobs && typeof v.claimToken === 'string') {
+              return [{ id: JID_A, workspaceId: WID_A, projectId: null, remoteId: scenario.remoteId, inputPayload: {
+                modality: 'image', mode: 'text-to-image', modelId: 'test/image', prompt: 'hello', parameters: {}, references: [],
+              } }];
+            }
+            updates.push(v);
+            return [{ id: JID_A }];
+          },
+        });
+        const deps = {
+          db, storage: new InMemoryStorage(), gateway, logger: SILENT_LOGGER, workerId: 'worker', tmpBaseDir: tmpRoot,
+          eventBus: { publish: async () => 1, subscribe: async () => async () => {} },
+        };
+        await assert.rejects(scenario.job === 'generate_media'
+          ? processMediaGenerateJob(deps, 'generate_media', { jobId: JID_A, workspaceId: WID_A })
+          : processMediaGenerateJob(deps, 'resume_generation', { jobId: JID_A, workspaceId: WID_A, remoteId: `or-img-${JID_A}` }));
+        const failed = updates.find((u) => u.state === 'failed');
+        assert.equal(failed?.errorCode, 'request_state_unknown', scenario.name);
+        assert.equal(failed?.remoteTerminal, true, `${scenario.name}: settled, not resumable`);
+        const job = {
+          id: JID_A, state: 'failed', phase: 'failed', modality: 'image', prompt: 'hello', parameters: {}, requestHash: '',
+          createdAt: 1, updatedAt: 1, assets: [], remoteId: `or-img-${JID_A}`, remoteTerminal: failed?.remoteTerminal === true,
+          model: { id: 'opendesign:test/image', provider: 'opendesign', modelId: 'test/image', label: 'Image', modality: 'image', source: 'live', mode: 'text-to-image' },
+          ...(failed?.resultJson ? { result: failed.resultJson } : {}),
+        } as GenerationJob;
+        assert.equal(resumableJob(job), false, `${scenario.name}: Studio offers no Resume`);
       }
       assert.deepEqual(await readdir(tmpRoot), []);
     } finally {

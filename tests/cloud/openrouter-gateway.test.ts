@@ -173,11 +173,22 @@ test('listMediaModels normalizes real OpenRouter image, video frame-role, and sp
   assert.deepEqual((models[2]?.nativeOptions as Record<string, unknown>)?.voices, ['af_heart', 'bm_george']);
   assert.equal((models[2]?.nativeOptions as Record<string, unknown>)?.default_voice, 'af_heart');
 
-  const imgFields = generationOptions(models[0]!)?.fields.map((f) => f.key);
-  assert.deepEqual(imgFields, ['aspect_ratio', 'resolution']);
-  const vidFields = generationOptions(models[1]!)?.fields.map((f) => f.key);
-  assert.deepEqual(vidFields, ['ratio', 'resolution', 'duration', 'generate_audio']);
-  const ttsField = generationOptions(models[2]!)?.fields[0];
+  // Discovery attaches the shared schema exactly as the OpenDesign adapter does, for Studio and MCP callers.
+  for (const model of models) assert.deepEqual(model.generationOptions, generationOptions(model), model.id);
+  const choicesOf = (model: (typeof models)[number] | undefined, key: string) => {
+    const field = model?.generationOptions?.fields.find((f) => f.key === key);
+    return { kind: field?.kind, values: field?.choices?.map((c) => c.value), default: field?.default };
+  };
+  assert.equal(models[0]?.generationOptions?.delivery, 'provider');
+  assert.deepEqual(models[0]?.generationOptions?.fields.map((f) => f.key), ['aspect_ratio', 'resolution']);
+  assert.deepEqual(choicesOf(models[0], 'aspect_ratio'), { kind: 'choice', values: ['16:9', '1:1'], default: '16:9' });
+  assert.deepEqual(choicesOf(models[0], 'resolution'), { kind: 'choice', values: ['1K', '2K'], default: '1K' });
+  assert.deepEqual(models[1]?.generationOptions?.fields.map((f) => f.key), ['ratio', 'resolution', 'duration', 'generate_audio']);
+  assert.deepEqual(choicesOf(models[1], 'ratio'), { kind: 'choice', values: ['16:9', '9:16'], default: '16:9' });
+  assert.deepEqual(choicesOf(models[1], 'resolution'), { kind: 'choice', values: ['480p', '720p'], default: '480p' });
+  assert.deepEqual(choicesOf(models[1], 'duration'), { kind: 'choice', values: [4, 8], default: 4 });
+  assert.deepEqual(choicesOf(models[1], 'generate_audio'), { kind: 'boolean', values: undefined, default: true });
+  const ttsField = models[2]?.generationOptions?.fields[0];
   assert.equal(ttsField?.key, 'voice');
   assert.equal(ttsField?.kind, 'choice');
   assert.equal(ttsField?.default, 'af_heart');
@@ -203,6 +214,77 @@ test('listMediaModels normalizes real OpenRouter image, video frame-role, and sp
   // Second call uses cache
   await gw.listMediaModels(ctx);
   assert.equal(seen.length, 3);
+});
+
+test('advertised image, video and speech options reach the OpenRouter request under the names it accepts', async () => {
+  const bodies: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const gw = new OpenRouterModelGateway({
+    apiUrl: 'https://openrouter.ai/api/v1',
+    apiKey: 'sk-or-test',
+    fetcher: async (url, init) => {
+      const u = String(url);
+      if (u.endsWith('/images/models')) {
+        return Response.json({ data: [
+          { id: 'acme/tier-image', supported_parameters: { resolution: { values: ['1K', '2K'] } } },
+          { id: 'acme/size-image', supported_parameters: { size: { values: ['1024x1024', '1536x1024'] }, quality: { values: ['low', 'high'] } } },
+        ] });
+      }
+      if (u.endsWith('/videos/models')) {
+        return Response.json({ data: [{ id: 'acme/video', supported_aspect_ratios: ['16:9'], supported_resolutions: ['720p'], supported_durations: [5], generate_audio: true }] });
+      }
+      if (u.endsWith('/audio/speech/models')) return Response.json({ data: [{ id: 'acme/tts', voices: ['alloy'] }] });
+      bodies.push({ url: u, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      if (u.endsWith('/images')) return Response.json({ data: [{ b64_json: Buffer.from('png').toString('base64') }] });
+      if (u.endsWith('/audio/speech')) return new Response(Buffer.from('mp3'), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
+      return Response.json({ id: 'vid-task-1' });
+    },
+  });
+  const models = await gw.listMediaModels(ctx);
+  const byId = new Map(models.map((m) => [m.modelId, m]));
+  // A tier-only image model is offered as the shared `size` choice but OpenRouter calls it `resolution`.
+  const tierField = byId.get('acme/tier-image')?.generationOptions?.fields;
+  assert.deepEqual(tierField?.map((f) => [f.key, f.label]), [['size', 'Resolution']]);
+  assert.deepEqual(byId.get('acme/size-image')?.generationOptions?.fields.map((f) => f.key), ['size', 'quality']);
+
+  const submit = (jobId: string, modelId: string, modality: GatewaySubmitInput['modality'], mode: GatewaySubmitInput['mode'], parameters: Record<string, unknown>) =>
+    gw.submitTask(ctx, { jobId, modality, mode, modelId, prompt: 'p', parameters, inputs: [] });
+  await submit('j-tier', 'acme/tier-image', 'image', 'text-to-image', { size: '2K' });
+  await submit('j-size', 'acme/size-image', 'image', 'text-to-image', { size: '1536x1024', quality: 'high' });
+  await submit('j-video', 'acme/video', 'video', 'text-to-video', { ratio: '16:9', resolution: '720p', duration: 5, generate_audio: false });
+  await submit('j-tts', 'acme/tts', 'audio', 'text-to-speech', { voice: 'alloy' });
+  const sent = (suffix: string, index = 0) => bodies.filter((b) => b.url.endsWith(suffix))[index]?.body;
+  assert.equal(sent('/images', 0)?.resolution, '2K');
+  assert.equal(sent('/images', 0)?.size, undefined);
+  assert.equal(sent('/images', 1)?.size, '1536x1024');
+  assert.equal(sent('/images', 1)?.quality, 'high');
+  assert.equal(sent('/images', 1)?.resolution, undefined);
+  assert.deepEqual(
+    { aspect_ratio: sent('/videos')?.aspect_ratio, resolution: sent('/videos')?.resolution, duration: sent('/videos')?.duration, generate_audio: sent('/videos')?.generate_audio },
+    { aspect_ratio: '16:9', resolution: '720p', duration: 5, generate_audio: false },
+  );
+  assert.equal(sent('/audio/speech')?.voice, 'alloy');
+});
+
+test('failed or missing synchronous image and speech results are terminal, not resumable', async () => {
+  const gw = new OpenRouterModelGateway({
+    apiUrl: 'https://openrouter.ai/api/v1',
+    apiKey: 'sk-or-test',
+    fetcher: async () => { throw new TypeError('fetch failed'); },
+  });
+  const failedImage = await gw.submitTask(ctx, { jobId: 'job-img-fail', modality: 'image', mode: 'text-to-image', modelId: 'acme/image', prompt: 'p', parameters: {}, inputs: [] });
+  const recorded = await gw.pollTask(ctx, { modality: 'image', remoteTaskId: failedImage.remoteTaskId });
+  assert.equal(recorded.status, 'failed');
+  assert.equal(recorded.error?.code, 'request_state_unknown');
+  assert.equal(recorded.error?.outcomeUnknown, true);
+  assert.equal(recorded.error?.remoteTerminal, true);
+  assert.doesNotMatch(recorded.error?.message ?? '', /original task/i);
+  for (const modality of ['image', 'audio'] as const) {
+    const missing = await gw.pollTask(ctx, { modality, remoteTaskId: modality === 'image' ? 'or-img-lost' : 'or-tts-lost' });
+    assert.equal(missing.status, 'failed', modality);
+    assert.equal(missing.error?.code, 'request_state_unknown', modality);
+    assert.equal(missing.error?.remoteTerminal, true, modality);
+    assert.doesNotMatch(missing.error?.message ?? '', /Inspect the original task/, modality);
+  }
 });
 
 test('image generation sends resolution field, reference data URIs, releases refs/outputs, and is idempotent per jobId', async () => {

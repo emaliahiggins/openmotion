@@ -5066,6 +5066,8 @@ describe('Cloud API Entrypoint — OpenDesign Console URL', () => {
     const savePendingJobId = seedJob({ save_pending: true, failure_stage: 'saving', error_code: 'SAVE_FAILED' });
     const terminalJobId = seedJob({ remote_terminal: true, error_code: 'provider_error' });
     const missingRemoteJobId = seedJob({ remote_id: null, failure_stage: 'generate' });
+    // A row left with only the OpenRouter pre-submit marker (written before such failures were settled as terminal).
+    const openRouterMarkerJobId = seedJob({ remote_id: 'openrouter-unconfirmed:legacy-row', remote_terminal: false });
 
     const runningRes = await callResume(runningJobId);
     assert.equal(runningRes.status, 409);
@@ -5085,6 +5087,17 @@ describe('Cloud API Entrypoint — OpenDesign Console URL', () => {
     const terminalText = await terminalRes.text();
     assert.match(terminalText, /can no longer be checked/);
     assert.match(terminalText, /Generate again to create a new request/);
+
+    const markerStatus = await app.request(`/motion-api/models/jobs/${openRouterMarkerJobId}`);
+    assert.equal(markerStatus.status, 200);
+    assert.equal(((await markerStatus.json()) as { job: { remoteTerminal?: boolean } }).job.remoteTerminal, true);
+    const markerRes = await callResume(openRouterMarkerJobId);
+    assert.equal(markerRes.status, 409);
+    const markerText = await markerRes.text();
+    assert.match(markerText, /can no longer be checked/);
+    assert.match(markerText, /Generate again to create a new request/);
+    const markerRow = pgClient.rows('jobs').find((row: Record<string, unknown>) => row.id === openRouterMarkerJobId);
+    assert.equal(markerRow?.state, 'failed', 'the marker job is not re-queued');
 
     const missingRemoteRes = await callResume(missingRemoteJobId);
     assert.equal(missingRemoteRes.status, 409);
