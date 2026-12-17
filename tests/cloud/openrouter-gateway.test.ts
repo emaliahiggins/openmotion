@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   buildGatewayStatus,
   createPlatformModelGateway,
@@ -55,6 +57,40 @@ test('config keeps opendesign default and requires OPENROUTER_API_KEY when openr
   const gw = createPlatformModelGateway(orCfg);
   assert.equal(gw.mode, 'openrouter');
   assert.equal(gw.providerId, 'opendesign');
+});
+
+test('k8s manifests project OpenRouter settings into api and worker-media via optional refs', async () => {
+  const read = (file: string) => readFile(path.resolve('deploy', file), 'utf8');
+  const [configmap, secret, compose, renderWorker] = await Promise.all([
+    read('k8s/configmap.yaml'),
+    read('k8s/secret.example.yaml'),
+    read('docker-compose.yml'),
+    read('k8s/worker-render-deployment.yaml'),
+  ]);
+  const nonSecret = ['OPENROUTER_API_URL', 'OPENROUTER_HTTP_REFERER', 'OPENROUTER_APP_TITLE'];
+  for (const key of nonSecret) {
+    const value = configmap.match(new RegExp(`^ {2}${key}: "([^"]+)"$`, 'm'))?.[1];
+    assert.ok(value, `configmap must define ${key}`);
+    assert.ok(compose.includes(`${key}: \${${key}:-${value}}`), `${key} default must match docker-compose`);
+  }
+  assert.doesNotMatch(configmap, /OPENROUTER_API_KEY:/, 'the API key belongs in the Secret, not the ConfigMap');
+  assert.match(secret, /^ {2}OPENROUTER_API_KEY: "CHANGE_ME_[A-Z_]+"$/m);
+  for (const workload of ['api-deployment.yaml', 'worker-media-deployment.yaml']) {
+    const manifest = await read(`k8s/${workload}`);
+    assert.match(
+      manifest,
+      /- name: OPENROUTER_API_KEY\s+valueFrom:\s+secretKeyRef:\s+name: openmotion-secrets\s+key: OPENROUTER_API_KEY\s+optional: true\n/,
+      `${workload} must read OPENROUTER_API_KEY from an optional secret ref`,
+    );
+    for (const key of nonSecret) {
+      assert.match(
+        manifest,
+        new RegExp(`- name: ${key}\\s+valueFrom:\\s+configMapKeyRef:\\s+name: openmotion-config\\s+key: ${key}\\s+optional: true\\n`),
+        `${workload} must read ${key} from the ConfigMap`,
+      );
+    }
+  }
+  assert.doesNotMatch(renderWorker, /OPENROUTER_/, 'worker-render must never receive OpenRouter settings');
 });
 
 test('listMediaModels normalizes real OpenRouter image, video frame-role, and speech voice schemas', async () => {

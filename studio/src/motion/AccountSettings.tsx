@@ -14,7 +14,7 @@ import { Select } from '../components/ui/Select';
 import { useMountEffect } from '../hooks/useMountEffect';
 import { useToast } from '../hooks/useToast';
 import { StudioToastViewport } from '../components/StudioToastViewport';
-import { gatewayRequest, type CloudApiError } from './gatewayClient';
+import { gatewayRequest, type CloudApiError, type GatewayMode } from './gatewayClient';
 import { notifyProvidersChanged } from './useProviderDirectory';
 import { clearPrivateSwrCache, getPrivateCacheEpoch, setPrivateSwrIdentity, subscribeAccountBoundaryChange } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
@@ -52,7 +52,7 @@ export interface CloudAccountSummary extends AccountSummary {
   mediaEntitlement?: 'included' | 'not-included' | 'unknown';
   modelGateway?: {
     provider: string;
-    mode: 'opendesign' | 'mock';
+    mode: GatewayMode;
     availableModelCount?: number;
   };
 }
@@ -107,7 +107,7 @@ interface CloudSummaryApiResponse {
   };
   modelGateway?: {
     provider: string;
-    mode: 'opendesign' | 'mock';
+    mode: GatewayMode;
     availableModelCount?: number;
   };
   // Legacy AccountSummary fields (accepted for mocked unit tests)

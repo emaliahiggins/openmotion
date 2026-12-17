@@ -61,6 +61,33 @@ it('shows Sync models instead of Upgrade to Plus when the workspace plan already
   expect(onSyncModels).toHaveBeenCalledOnce();
 });
 
+it('points self-hosted OpenRouter deployments at the deployment key instead of OpenDesign plan links', async () => {
+  const onSyncModels = vi.fn();
+  const onOpenSubscription = vi.fn();
+  const container = document.body.appendChild(document.createElement('div'));
+  root = createRoot(container);
+  await act(async () => root!.render(
+    <I18nProvider initialLocale="en">
+      <CloudEmptyModelsNotice
+        consoleUrl="https://open-design.ai/cloud"
+        mediaIncluded
+        gatewayMode="openrouter"
+        onSyncModels={onSyncModels}
+        onOpenSubscription={onOpenSubscription}
+      />
+    </I18nProvider>,
+  ));
+  expect(container.textContent).toContain('OPENROUTER_API_KEY');
+  expect(container.textContent).not.toContain('OpenDesign');
+  expect(container.textContent).not.toContain('Upgrade to Plus');
+  expect(container.textContent).not.toContain('Check account & plan');
+  expect(container.querySelector('a')).toBeNull();
+  const syncButton = [...container.querySelectorAll<HTMLButtonElement>('button')].find(btn => btn.textContent?.includes('Sync models'))!;
+  await act(async () => syncButton.click());
+  expect(onSyncModels).toHaveBeenCalledOnce();
+  expect(onOpenSubscription).not.toHaveBeenCalled();
+});
+
 it('reloads useMediaCatalog with ?refresh=true on motion:account-changed when switching from Free to Plus', async () => {
   const { useMediaCatalog } = await import('./useMediaCatalog');
   let plus = false;
