@@ -15,6 +15,7 @@ import { useMountEffect } from '../hooks/useMountEffect';
 import { useToast } from '../hooks/useToast';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { gatewayRequest, type CloudApiError, type GatewayMode } from './gatewayClient';
+import { publishDeploymentGatewayMode } from './deploymentGatewayMode';
 import { notifyProvidersChanged } from './useProviderDirectory';
 import { clearPrivateSwrCache, getPrivateCacheEpoch, setPrivateSwrIdentity, subscribeAccountBoundaryChange } from './swrCache';
 import { markAuthenticatedSession } from './authRecoveryStore';
@@ -273,6 +274,7 @@ let silentSignInRetry: Promise<void> | null = null;
 function publishAccountSummary(value: CloudAccountSummary | null, request = ++accountRequestSequence): void {
   lastPublishedRequest = request;
   cachedAccountSummary = value;
+  if (value?.modelGateway?.mode) publishDeploymentGatewayMode(value.modelGateway.mode);
   for (const listener of accountSummaryListeners) {
     listener(value);
   }

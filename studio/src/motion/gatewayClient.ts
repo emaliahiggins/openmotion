@@ -1,6 +1,7 @@
 import type { GatewayStatus, Model, GenerationJob, GenerateInput } from '../../../shared/gateway';
 import { getPrivateCacheEpoch, subscribePrivateCacheInvalidation } from './swrCache';
 import { classifyAuthHttpError, notifyAuthRecovery } from './authRecoveryStore';
+import { publishDeploymentGatewayMode } from './deploymentGatewayMode';
 export type { GatewayStatus, Model, GenerationJob, GenerateInput, Modality, GeneratedAsset } from '../../../shared/gateway';
 
 /** Server-side media gateway backing this deployment (`MODEL_GATEWAY_MODE`). */
@@ -167,6 +168,7 @@ export async function loadGateway(options?: { refresh?: boolean }): Promise<{ st
       models: Array.isArray(catalog.models) ? catalog.models : [],
       mode: gatewayModeOf(catalog.mode),
     };
+    if (result.mode) publishDeploymentGatewayMode(result.mode);
     if (cacheEnabled && generation === cacheGeneration) {
       cachedGateway = { value: result, expiresAt: Date.now() + GATEWAY_CACHE_TTL_MS };
     }

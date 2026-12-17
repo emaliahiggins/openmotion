@@ -8,7 +8,7 @@ import {
   streamMedia,
   type Fetcher,
 } from '../../gateway/network.ts';
-import type { Modality, Model } from '../../shared/gateway.ts';
+import { OPENROUTER_CREDIT_ERROR_MESSAGE, type Modality, type Model } from '../../shared/gateway.ts';
 import {
   GatewayError,
   buildGatewayPollError,
@@ -249,8 +249,7 @@ const OPENROUTER_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     'OpenRouter rejected the deployment OPENROUTER_API_KEY. Ask the deployment operator to check the key.',
   forbidden_api_key:
     'OpenRouter refused the deployment OPENROUTER_API_KEY. Ask the deployment operator to check the key and its limits on OpenRouter.',
-  insufficient_balance:
-    "The deployment's OpenRouter credits or key limit are too low for this request. Ask the deployment operator to add OpenRouter credits or raise the key limit, then try again.",
+  insufficient_balance: OPENROUTER_CREDIT_ERROR_MESSAGE,
   rate_limited: 'OpenRouter rate limit reached for the deployment key. Wait a moment, then try again.',
   invalid_request: 'OpenRouter rejected this request for the selected model. Choose another model or adjust parameters.',
   asset_too_large: 'The reference image exceeds the OpenRouter gateway upload size limit.',
