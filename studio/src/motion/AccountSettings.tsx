@@ -697,7 +697,9 @@ export function AccountSettings({
   const freeOrGoPlan = plan === 'free' || plan === 'go';
   const mediaIncluded = signedIn && !account?.billingUnavailable && account?.mediaEntitlement === 'included';
   const noAvailableModels = signedIn && !isDevMode && account?.modelGateway?.availableModelCount === 0;
-  const upgradeGuide = freeOrGoPlan || (noAvailableModels && !mediaIncluded);
+  // Self-hosted OpenRouter deployments bill the deployment key, never an OpenDesign plan or balance.
+  const openRouterGateway = account?.modelGateway?.mode === 'openrouter';
+  const upgradeGuide = !openRouterGateway && (freeOrGoPlan || (noAvailableModels && !mediaIncluded));
   const desktopBillingHint = isDesktopApp() && (
     <p className="om-muted" data-desktop-billing-hint="true">
       {account?.user?.email
@@ -729,12 +731,13 @@ export function AccountSettings({
   const email = account?.user?.email;
   const named = Boolean(name) && name!.toLowerCase() !== email?.toLowerCase();
   const showWorkspaces = workspaces.length > 1;
-  const displayPlanName =
-    signedIn && !account?.billingUnavailable && isDisplayablePlan(account?.plan)
+  const displayPlanName = openRouterGateway
+    ? (signedIn ? t('Deployment OpenRouter key') : null)
+    : signedIn && !account?.billingUnavailable && isDisplayablePlan(account?.plan)
       ? planLabel(account.plan, t, { suffix: false })
       : null;
   const displayBalance =
-    signedIn && !account?.billingUnavailable && account?.balance != null
+    signedIn && !openRouterGateway && !account?.billingUnavailable && account?.balance != null
       ? formatUsd(account.balance)
       : null;
 
@@ -814,7 +817,16 @@ export function AccountSettings({
                   </Tooltip>
                 )}
               </div>
-              {signedIn && !account.billingUnavailable && (
+              {signedIn && openRouterGateway && (
+                <section className="om-card om-card-stack" data-gateway-billing="openrouter">
+                  <div className="om-settings-row">
+                    <h3 className="om-subtitle">{t('OpenRouter Model Gateway')}</h3>
+                    <span className="om-badge" data-active="true">{t('Deployment OpenRouter key')}</span>
+                  </div>
+                  <p className="om-muted">{t('Media generation is billed to the deployment OPENROUTER_API_KEY on OpenRouter, not to OpenDesign credits.')}</p>
+                </section>
+              )}
+              {signedIn && !openRouterGateway && !account.billingUnavailable && (
                 <PlanUsagePanel
                   account={account}
                   upgradable={!freeOrGoPlan && Boolean(plan) && plan !== 'max'}
@@ -835,7 +847,7 @@ export function AccountSettings({
                   </div>
                 </div>
               )}
-              {signedIn && account.billingUnavailable && (
+              {signedIn && !openRouterGateway && account.billingUnavailable && (
                 <div className="om-settings-row">
                   <p className="om-muted">
                     {t(account.billingError?.status === 403
@@ -850,12 +862,12 @@ export function AccountSettings({
                   </Button>
                 </div>
               )}
-              {signedIn && account.billingUnavailable && !upgradeGuide && (
+              {signedIn && !openRouterGateway && account.billingUnavailable && !upgradeGuide && (
                 <a className="om-button" {...subscriptionLink('openmotion_manage_subscription', 'manage_subscription')}>
                   {t('Manage subscription')}<RemixIcon name="external-link-line" size={15} />
                 </a>
               )}
-              {signedIn && !upgradeGuide && desktopBillingHint}
+              {signedIn && !openRouterGateway && !upgradeGuide && desktopBillingHint}
             </section>
           ) : (
             <>
@@ -905,7 +917,9 @@ export function AccountSettings({
               <section className="om-card om-settings-row">
                 <div>
                   <h2 className="om-subtitle">{t('Unified model gateway')}</h2>
-                  <p className="om-muted">{t('All image, video, speech and music generation routes through the OpenDesign platform gateway. No third-party API keys are required.')}</p>
+                  <p className="om-muted">{t(openRouterGateway
+                    ? 'Self-hosted OpenRouter gateway (deployment OPENROUTER_API_KEY)'
+                    : 'All image, video, speech and music generation routes through the OpenDesign platform gateway. No third-party API keys are required.')}</p>
                 </div>
                 {openProviders && (
                   <Button variant="ghost" className="om-button h-auto" onClick={openProviders}>
