@@ -11,6 +11,7 @@ import type { ExecutionCompletion } from '../render-execution/results.ts';
 import { MAX_RENDER_INPUT_BYTES } from '../render-execution/contract.ts';
 import { runIsolatedExport, runIsolatedThumbnail, verifyIsolatedExport } from '../render-execution/broker-operations.ts';
 import {
+  ScratchLimitError,
   pluginRoot,
   resolveTemplateDefaultFps,
   runHyperframesIsolated,
@@ -37,6 +38,7 @@ import { asUpdate } from '../db/helpers.ts';
 import { jobs } from '../db/schema/jobs.ts';
 import { projectFiles, projectVersionFiles } from '../db/schema/project-files.ts';
 import { workRounds } from '../db/schema/projects.ts';
+import { allocatedBytes, recordRenderScratchWouldExceed, removeWorkDir, sampleStorage } from '../infra/temp-storage.ts';
 import type { Logger } from '../infra/logger.ts';
 import { cancelChannel, jobChannel, projectChannel, type RedisEventBus } from '../infra/redis.ts';
 import {
@@ -48,6 +50,7 @@ import { resolveBlobStorageKey } from '../services/project-files-service.ts';
 import type { BlobScope } from '../contracts/storage.ts';
 import { mimeTypeForExportFormat } from '../services/export-service.ts';
 import {
+  RENDER_FONT_CACHE_DIR,
   assertRenderSubprocessEnvClean,
   buildRenderSubprocessEnv,
   injectStudioRenderParityIntoHydratedDir,
@@ -200,6 +203,8 @@ export function selectReferencedMediaCandidates(
 }
 
 export interface RenderExportDeps {
+  readonly scratchLimitBytes?: number;
+  readonly scratchEnforce?: boolean;
   readonly executionAdapter?: RenderExecutionAdapter;
   readonly executionSignal?: AbortSignal;
   readonly assertLease?: () => Promise<void>;
@@ -244,6 +249,11 @@ export interface RenderExportDeps {
     env: Record<string, string>;
     signal?: AbortSignal;
   }) => Promise<void>;
+}
+
+// Leave 768 MiB for sampling delay, I/O bursts and shutdown on a 10 GiB volume.
+export function renderScratchBudget(total = 9472 * 1024 ** 2, concurrency = 1, sharedBytes = 0): number {
+  return Math.max(0, Math.floor((total - sharedBytes) / Math.max(1, concurrency)));
 }
 
 export interface RenderHealthHeartbeatHandle {
@@ -356,8 +366,7 @@ export async function sweepStaleRenderTempDirs(tmpBaseDir = os.tmpdir(), logger?
       ) {
         continue;
       }
-      await rm(path.join(tmpBaseDir, entry.name), { recursive: true, force: true }).catch(() => {});
-      removed += 1;
+      if (await removeWorkDir(path.join(tmpBaseDir, entry.name), logger)) removed += 1;
     }
   } catch (error) {
     logger?.warn('Failed to sweep stale render temp dirs', { tmpBaseDir, error });
@@ -379,6 +388,9 @@ export async function hydrateSnapshotFilesToDir(params: {
   onlyReferencedMedia?: boolean;
   isolated?: boolean;
   signal?: AbortSignal;
+  scratchLimitBytes?: number;
+  scratchEnforce?: boolean;
+  onScratchWouldExceed?: (bytes: number, limit: number) => void;
 }): Promise<HydratedWorkspaceResult> {
   if (params.isolated && (params.files.length > 4096 ||
       params.files.reduce((total, file) => total + file.sizeBytes, 0) > MAX_RENDER_INPUT_BYTES)) {
@@ -401,18 +413,25 @@ export async function hydrateSnapshotFilesToDir(params: {
     if (next) next();
   };
 
+  let selectedBytes = 0;
   const hydrateBatch = async (batch: readonly HydratedSnapshotFile[]): Promise<void> => {
     if (batch.length === 0) return;
+    selectedBytes += batch.reduce((sum, file) => sum + file.sizeBytes, 0);
+    if (params.scratchLimitBytes !== undefined && selectedBytes > params.scratchLimitBytes) {
+      if (params.scratchEnforce) throw new ScratchLimitError();
+      params.onScratchWouldExceed?.(selectedBytes, params.scratchLimitBytes);
+    }
     let cursor = 0;
     const workerCount = Math.min(HYDRATION_CONCURRENCY, Math.max(1, batch.length));
 
+    const failure = new AbortController();
+    const signal = params.signal ? AbortSignal.any([params.signal, failure.signal]) : failure.signal;
     const runWorker = async () => {
-      for (;;) {
+      while (!signal.aborted) {
         const idx = cursor;
         cursor += 1;
         if (idx >= batch.length) return;
         const file = batch[idx];
-        params.signal?.throwIfAborted();
 
         // Strict path normalization & directory containment check (zero path traversal).
         const safeRelPath = projectPath(file.path, true);
@@ -432,7 +451,9 @@ export async function hydrateSnapshotFilesToDir(params: {
           await acquireLargeSlot();
         }
         try {
-          const { stream } = await params.storage.getObjectStream(s3Key);
+          // A slot may be released by a failed sibling. Do not start another download.
+          signal.throwIfAborted();
+          const { stream } = await params.storage.getObjectStream(s3Key, undefined, signal);
           // Patch IDs are logical revisions. The storage reader validates their base digest
           // and each splice. Physical CAS objects also verify their content hash here.
           const hash = file.blobScope === 'patch' ? null : createHash('sha256');
@@ -441,7 +462,7 @@ export async function hydrateSnapshotFilesToDir(params: {
             transform(chunk: Buffer, _encoding, callback) {
               const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
               transferred += buf.length;
-              if (params.isolated && transferred > file.sizeBytes) {
+              if ((params.isolated || params.scratchEnforce) && transferred > file.sizeBytes) {
                 callback(new Error('Hydrated blob exceeds declared size'));
                 return;
               }
@@ -449,7 +470,7 @@ export async function hydrateSnapshotFilesToDir(params: {
               callback(null, buf);
             },
           });
-          await pipeline(stream, hasher, createWriteStream(destPath, { mode: 0o600 }), { signal: params.signal });
+          await pipeline(stream, hasher, createWriteStream(destPath, { mode: 0o600 }), { signal });
           const actualSha = hash?.digest('hex');
           if (transferred !== file.sizeBytes || (actualSha && actualSha !== file.sha256)) {
             const detail = transferred !== file.sizeBytes
@@ -462,6 +483,7 @@ export async function hydrateSnapshotFilesToDir(params: {
             );
           }
         } catch (error) {
+          failure.abort(error);
           await rm(destPath, { force: true }).catch(() => {});
           throw error;
         } finally {
@@ -472,7 +494,10 @@ export async function hydrateSnapshotFilesToDir(params: {
       }
     };
 
-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    // Do not let sibling downloads recreate files after the job's finally block.
+    await Promise.allSettled(Array.from({ length: workerCount }, () =>
+      runWorker().catch(error => failure.abort(error))));
+    signal.throwIfAborted();
   };
 
   let hydratedCount = 0;
@@ -663,6 +688,9 @@ export async function processExportRenderJob(
   const outputFilePath = path.join(outputDir, isolated ? `artifact-0.${format}` : safeOutputName);
   const abortController = new AbortController();
   const startedMs = Date.now();
+  const fontCacheDir = deps.tmpBaseDir ? path.join(deps.tmpBaseDir, 'hf-font-cache') : RENDER_FONT_CACHE_DIR;
+  const budget = (shared: number) => renderScratchBudget(deps.scratchLimitBytes, deps.concurrency, shared);
+  let stopGuard: (() => void) | undefined;
   let unsubscribeCancel: (() => Promise<void>) | null = null;
   let claimed = false;
   let verificationFailure: VerificationReport['checks'][number] | undefined;
@@ -899,6 +927,30 @@ export async function processExportRenderJob(
       mkdir(outputDir, { recursive: true, mode: 0o700 }),
     ]);
 
+    // Both preflight batches and every runtime sample share the same job-local latch.
+    let observed = false;
+    const observeOverrun = (bytes: number, scratchLimit: number, phase: 'hydration' | 'runtime') => {
+      if (observed) return;
+      observed = true;
+      recordRenderScratchWouldExceed();
+      deps.logger.warn('Export would exceed scratch budget', { jobId, phase, bytes, scratchLimit });
+    };
+    let scratchLimit: number | undefined;
+    if (!isolated && process.platform === 'linux') {
+      const initialShared = await allocatedBytes(fontCacheDir).catch(() => {
+        deps.logger.warn('Cannot measure shared render font cache');
+        return 0;
+      });
+      scratchLimit = budget(initialShared);
+      stopGuard = sampleStorage(renderRootDir, 2000, deps.logger, (bytes, sharedBytes) => {
+        const limit = budget(sharedBytes);
+        if (bytes > limit && !abortController.signal.aborted) {
+          if (!deps.scratchEnforce) return observeOverrun(bytes, limit, 'runtime');
+          deps.logger.warn('Export exceeded scratch budget', { jobId, bytes, sharedBytes, scratchLimit: limit });
+          abortController.abort(new ScratchLimitError());
+        }
+      }, fontCacheDir);
+    }
     const snapshotRows = await deps.db
       .select({
         path: projectVersionFiles.path,
@@ -937,7 +989,10 @@ export async function processExportRenderJob(
       })),
       onlyReferencedMedia: true,
       isolated: Boolean(isolated),
-      signal: isolatedSignal,
+      signal: isolatedSignal ?? abortController.signal,
+      scratchLimitBytes: scratchLimit,
+      scratchEnforce: deps.scratchEnforce,
+      onScratchWouldExceed: (bytes, limit) => observeOverrun(bytes, limit, 'hydration'),
     });
 
     abortController.signal.throwIfAborted();
@@ -951,6 +1006,7 @@ export async function processExportRenderJob(
     let renderArgs: string[] = [];
     if (!isolated) {
       renderEnv = buildRenderSubprocessEnv({
+        fontCacheDir,
         ephemeralHomeDir,
         ephemeralTmpDir,
         sourceEnv: deps.sourceEnv,
@@ -1095,10 +1151,12 @@ export async function processExportRenderJob(
         });
       }
     } finally {
+      stopGuard?.();
       renderActive = false;
       await Promise.allSettled([redisPublishChain, pendingDbPersist]);
     }
 
+    abortController.signal.throwIfAborted();
     const renderLogContent = `${renderResult.stdout}\n${renderResult.stderr}`.trim() + '\n';
     const logKey = isolated ? isolatedRenderExportKey(workspaceId, jobId, claimToken, 'render.log') : exportKey(workspaceId, jobId, 'render.log');
     const logBytes = Buffer.from(renderLogContent, 'utf8');
@@ -1274,9 +1332,12 @@ export async function processExportRenderJob(
     });
     return { jobId, state: 'completed', ...resultJson };
   } catch (error) {
+    if (abortController.signal.reason instanceof ScratchLimitError) error = abortController.signal.reason;
     if (claimed && !isolatedCommitted) {
+      if (error instanceof ScratchLimitError) failureCode = 'EXPORT_SCRATCH_LIMIT';
       const isCancelled = isolated ? explicitCancel :
-        abortController.signal.aborted || (error instanceof Error && error.message === 'COMMAND_CANCELLED');
+        !(error instanceof ScratchLimitError) && (abortController.signal.aborted ||
+          (error instanceof Error && error.message === 'COMMAND_CANCELLED'));
       const interrupted = isolated && !isCancelled && (deps.executionSignal?.aborted ||
         (abortController.signal.reason instanceof Error && abortController.signal.reason.message === 'RENDER_LEASE_LOST') ||
         (error instanceof Error && error.message === 'RENDER_LEASE_LOST'));
@@ -1388,12 +1449,13 @@ export async function processExportRenderJob(
     }
     throw error;
   } finally {
+    stopGuard?.();
     if (fenceCheck) clearInterval(fenceCheck);
     if (unsubscribeCancel) {
       await unsubscribeCancel().catch(() => {});
     }
-    // CRITICAL INVARIANT: ALWAYS wipe ephemeral /tmp/om-render-<jobId> on success, failure, or cancellation!
-    await rm(renderRootDir, { recursive: true, force: true }).catch(() => {});
+    // A duplicate delivery that lost the claim must leave the active worker alone.
+    if (claimed) await removeWorkDir(renderRootDir, deps.logger);
   }
 }
 
@@ -1530,7 +1592,7 @@ export async function processRenderThumbnailJob(
     return { key: destKey, bytes: pngBytes.byteLength };
   } finally {
     // CRITICAL INVARIANT: ALWAYS wipe ephemeral /tmp/om-thumb-* directory!
-    await rm(thumbRootDir, { recursive: true, force: true }).catch(() => {});
+    await removeWorkDir(thumbRootDir, deps.logger);
   }
 }
 
