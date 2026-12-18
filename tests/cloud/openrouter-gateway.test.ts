@@ -918,12 +918,45 @@ test('default concurrency stages max-size multi-megabyte references and enforces
   );
 });
 
-test('a retained result does not take in-flight headroom, and failed results are not retained', async () => {
+test('reserves retained capacity before sending a synchronous request that could exceed it', async () => {
+  let posts = 0;
+  const output = Buffer.alloc(15 * 1024 * 1024);
+  const gw = new OpenRouterModelGateway({
+    apiUrl: 'https://openrouter.ai/api/v1',
+    apiKey: 'sk-or-test',
+    workerConcurrency: 1,
+    maxSyncTasks: 10,
+    maxRetainedSyncTaskBytes: 128 * 1024 * 1024,
+    fetcher: async () => {
+      posts += 1;
+      return new Response(output, { headers: { 'content-type': 'audio/mpeg' } });
+    },
+  });
+  const speech = (i: number): GatewaySubmitInput => ({
+    jobId: `retained-${i}`, modality: 'audio', mode: 'text-to-speech', modelId: 'test/tts',
+    prompt: 'hello', parameters: { voice: 'alloy' }, inputs: [],
+  });
+  const retained = [];
+  for (let i = 0; i < 8; i++) retained.push(await gw.submitTask(ctx, speech(i)));
+  await assert.rejects(gw.submitTask(ctx, speech(8)), { code: 'openrouter_capacity' });
+  assert.equal(posts, 8, 'the ninth result must not be paid for if it could exceed the budget');
+  for (const { remoteTaskId } of retained) {
+    const result = await gw.pollTask(ctx, { modality: 'audio', remoteTaskId });
+    assert.equal(result.outputs?.[0]?.inlineBytes?.byteLength, output.byteLength);
+  }
+  gw.releaseTaskResult(ctx, retained[0].remoteTaskId);
+  const { remoteTaskId } = await gw.submitTask(ctx, speech(8));
+  assert.equal(posts, 9);
+  assert.equal((await gw.pollTask(ctx, { modality: 'audio', remoteTaskId })).status, 'succeeded');
+});
+
+test('failed results use only their actual reserved bytes and are dropped when unpinned', async () => {
   const responses: Array<() => void> = [];
   let failNext = true;
   const gw = new OpenRouterModelGateway({
     apiUrl: 'https://openrouter.ai/api/v1',
     apiKey: 'sk-or-test',
+    maxRetainedSyncTaskBytes: 321 * 1024 * 1024,
     fetcher: async (_url, init) => {
       if (failNext) {
         failNext = false;
@@ -939,7 +972,7 @@ test('a retained result does not take in-flight headroom, and failed results are
   const failed = await gw.submitTask(claim, imageRequest('failed-0'));
   assert.equal((await gw.pollTask(claim, { modality: 'image', remoteTaskId: failed.remoteTaskId })).status, 'failed');
 
-  // While a claim still holds the failed record, all 20 default-concurrency jobs are admitted.
+  // The small failed record fits alongside 20 full-size reservations, not as another 16 MiB reservation.
   const pending = Array.from({ length: 20 }, (_, i) => gw.submitTask(ctx, imageRequest(`active-${i}`)));
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(responses.length, 20, 'a retained failed record must not block the 20th concurrent job');

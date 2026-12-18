@@ -649,7 +649,8 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
         const errorMessage =
           pollResult.error?.message ?? `Upstream generation task failed (${errorCode})`;
         const terminalNow = new Date();
-        const failureStage = outcomeUnknown && savePending ? 'saving' : 'generating';
+        const canRetrySave = !remoteTerminal && savePending;
+        const failureStage = canRetrySave ? 'saving' : 'generating';
         const updatedFailed = await deps.db
           .update(jobs)
           .set(
@@ -657,7 +658,7 @@ export async function processMediaGenerateJob<K extends MediaGenerateJobName>(
               state: 'failed',
               stage: 'failed',
               remoteTerminal,
-              savePending: outcomeUnknown && savePending,
+              savePending: canRetrySave,
               failureStage,
               errorCode,
               errorMessage,

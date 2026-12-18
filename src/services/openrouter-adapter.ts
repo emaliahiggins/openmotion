@@ -335,8 +335,7 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     this.maxSyncTasks = Math.max(concurrency, options.maxSyncTasks !== undefined ? Math.floor(options.maxSyncTasks) : rawSyncTasks);
     const minSyncTaskBytes = concurrency * MAX_SYNC_OUTPUT_BYTES;
     this.maxSyncTaskBytes = Math.max(MIN_SYNC_TASK_BYTES, minSyncTaskBytes, options.maxSyncTaskBytes ?? minSyncTaskBytes);
-    // Retained results (awaiting a poll, save or retry_save) have their own budget, so a
-    // retained result never takes headroom from in-flight reservations.
+    // Reserve room in a separate budget for settled results awaiting a poll, save or retry_save.
     this.maxRetainedSyncTaskBytes = Math.max(
       MIN_SYNC_TASK_BYTES,
       options.maxRetainedSyncTaskBytes ?? this.maxSyncTaskBytes,
@@ -402,11 +401,12 @@ export class OpenRouterModelGateway implements PlatformModelGateway {
     if (
       this.syncTasks.size >= this.maxSyncTasks ||
       inFlightBytes + MAX_SYNC_OUTPUT_BYTES > this.maxSyncTaskBytes ||
-      retainedBytes > this.maxRetainedSyncTaskBytes
+      retainedBytes + inFlightBytes + MAX_SYNC_OUTPUT_BYTES > this.maxRetainedSyncTaskBytes
     ) {
       throw new GatewayError('openrouter_capacity', 'OpenRouter synchronous result capacity is full; no generation was submitted.', { status: 503 });
     }
-    // Reserve the maximum before any await or paid POST; in-flight slots do not expire.
+    // Reserve room for the in-flight response and its eventual retention before any paid POST.
+    // Settlement shrinks the slot to actual bytes, so it cannot overflow the retained budget.
     const slot: SyncTaskSlot = {
       modality,
       bytes: MAX_SYNC_OUTPUT_BYTES,

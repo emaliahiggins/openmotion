@@ -48,6 +48,7 @@ import { parseConfig, type AppConfig } from '../../src/infra/config.ts';
 import { createLogger } from '../../src/infra/logger.ts';
 import { InMemoryMcpSessionStore } from '../../src/mcp/index.ts';
 import { MockModelGateway } from '../../src/services/mock-model-adapter.ts';
+import { OpenRouterModelGateway } from '../../src/services/openrouter-adapter.ts';
 import { ProjectArchiveService } from '../../src/services/project-archive-service.ts';
 import type { WelcomeBootstrapService } from '../../src/services/welcome-bootstrap.ts';
 import { processMediaGenerateJob } from '../../src/workers/media-generate.ts';
@@ -1066,6 +1067,73 @@ describe('Cloud media generation and library save', () => {
     });
     assert.equal(retryAfterCancel.status, 409);
   });
+
+  for (const legacyTerminal of [false, true]) {
+    it(legacyTerminal ? 'rejects retry_save on a legacy terminal job with a stale save flag' : 'ends retry_save when a different worker no longer has the synchronous result', async () => {
+      const { app, db, config, pgClient, storage, eventBus, enqueued } = createApiFixture();
+      const jobId = randomUUID();
+      const workspaceId = config.DEV_WORKSPACE_ID;
+      const now = new Date().toISOString();
+      const ctx = { workspaceId };
+      const submit = {
+        jobId, modality: 'image', mode: 'text-to-image', modelId: 'test/image', prompt: 'Yellow flower',
+        parameters: {}, inputs: [],
+      } as const;
+      const gatewayOptions = { apiUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-fixture' };
+      let submissions = 0;
+      const originalGateway = new OpenRouterModelGateway({
+        ...gatewayOptions,
+        fetcher: async () => {
+          submissions += 1;
+          return Response.json({ data: [{ b64_json: Buffer.from('fixture-result').toString('base64') }] });
+        },
+      });
+      const { remoteTaskId } = await originalGateway.submitTask(ctx, { ...submit, inputs: [] });
+      let retryRequests = 0;
+      const retryGateway = new OpenRouterModelGateway({
+        ...gatewayOptions,
+        fetcher: async () => {
+          retryRequests += 1;
+          throw new Error('unexpected provider request');
+        },
+      });
+      pgClient.seed('jobs', {
+        id: jobId, workspace_id: workspaceId, kind: 'media_generate', state: 'failed', stage: 'failed',
+        remote_id: remoteTaskId, remote_terminal: legacyTerminal, save_pending: true, failure_stage: 'saving',
+        request_id: jobId, idempotency_key: jobId,
+        input_payload: { ...submit, references: [] }, created_at: now, updated_at: now,
+      });
+      const retry = (requestId: string) => app.request('/motion-api/phase1/call', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'openmotion_assets_use', arguments: { action: 'retry_save', jobId, requestId } }),
+      });
+      if (!legacyTerminal) {
+        const queued = await retry('retry-on-another-worker');
+        assert.equal(queued.status, 200, await queued.text());
+        await assert.rejects(processMediaGenerateJob({
+          db, storage, eventBus, gateway: retryGateway, logger: SILENT_LOGGER, workerId: 'another-worker',
+        }, 'retry_save_generation', { jobId, workspaceId }));
+      }
+      const status = await app.request(`/motion-api/models/jobs/${jobId}`);
+      assert.equal(status.status, 200);
+      const { job } = await status.json();
+      assert.equal(job.state, 'failed');
+      assert.equal(job.remoteTerminal, true);
+      assert.equal(job.savePending, false);
+      if (!legacyTerminal) {
+        const row = pgClient.rows('jobs').find((row) => row.id === jobId);
+        assert.equal(row?.save_pending, false, 'the worker clears the persisted retry flag');
+        assert.equal(row?.error_code, 'request_state_unknown');
+      }
+      const rejected = await retry('retry-after-terminal');
+      assert.equal(rejected.status, 409, await rejected.text());
+      assert.equal(enqueued.filter((entry) => entry.queue === 'media-generate').length, legacyTerminal ? 0 : 1);
+      assert.equal(submissions, 1);
+      assert.equal(retryRequests, 0);
+      assert.equal((await originalGateway.pollTask(ctx, { modality: 'image', remoteTaskId })).status, 'succeeded');
+    });
+  }
 
   it('uses distinct caller requestIds for sequential retry_save attempts without millisecond collisions', async (t) => {
     const { app, db, queues, gateway, config, pgClient, storage, eventBus } = createApiFixture();
